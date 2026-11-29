@@ -27,8 +27,47 @@ export function pathnameOf(path: string): string {
   return path.split(/[?#]/, 1)[0] ?? "";
 }
 
+export type NormalizedRequestPath = {
+  /** Percent-decoded once, repeated slashes collapsed, case kept. */
+  pathname: string;
+  /** Whether the request belongs to `/api`, judged on the normalized path. */
+  isApi: boolean;
+};
+
+function decodeOnce(pathname: string): string | null {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+}
+
+function collapseSlashes(pathname: string): string {
+  return pathname.replace(/\/{2,}/g, "/");
+}
+
+function hasApiPrefix(pathname: string): boolean {
+  const lowered = pathname.toLowerCase();
+  return lowered === API_PATH || lowered.startsWith(`${API_PATH}/`);
+}
+
+/**
+ * The one reading of a request path that the page middleware, the API
+ * middleware, `isPublicApiPath`, and the webhook check all share, so they
+ * cannot disagree. A path that fails to decode is treated as an API path, so
+ * it gets the stricter handling; its `pathname` is then the raw one.
+ */
+export function normalizeRequestPath(path: string): NormalizedRequestPath {
+  const raw = pathnameOf(path);
+  const decoded = decodeOnce(raw);
+  if (decoded === null) {
+    return { pathname: collapseSlashes(raw), isApi: true };
+  }
+  const pathname = collapseSlashes(decoded);
+  return { pathname, isApi: hasApiPrefix(pathname) };
+}
+
 /** `/api` itself counts, because Nitro serves `server/api/index.ts` there. */
 export function isApiPath(path: string): boolean {
-  const pathname = pathnameOf(path);
-  return pathname === API_PATH || pathname.startsWith(`${API_PATH}/`);
+  return normalizeRequestPath(path).isApi;
 }

@@ -241,6 +241,36 @@ describe("the API middleware", () => {
     expect((await get("/api", sessionToken("user_index"))).status).toBe(200);
   });
 
+  it.each([
+    "/api/me",
+    "/API/me",
+    "/%61pi/me",
+    "//api/me",
+    "/api//me",
+    "/api/%zz",
+    "/api/me?x=1",
+    "/API",
+    "/%61pi",
+  ])(
+    "answers %s with no token like the plain spelling, never as a page",
+    async (path) => {
+      const status = (await get(path)).status;
+      expect([401, 404]).toContain(status);
+      expect(status).not.toBe(200);
+    },
+  );
+
+  it("hands the store's isPublicApiPath the normalized pathname", async () => {
+    // The store accepted it, so the middleware let it through; the router
+    // then has no route for that spelling.
+    expect((await get("/%61pi//public?x=1")).status).toBe(404);
+    expect((await get("/API/public")).status).toBe(401);
+  });
+
+  it("does not treat /apix as an API path", async () => {
+    expect((await get("/apix", "a.b.c")).status).toBe(404);
+  });
+
   it("does not turn a store failure into a 401", async () => {
     expect((await get("/api/me", sessionToken("user_broken"))).status).toBe(
       500,

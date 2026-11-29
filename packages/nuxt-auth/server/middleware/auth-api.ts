@@ -1,8 +1,4 @@
-import {
-  isApiPath,
-  looksLikeJwt,
-  pathnameOf,
-} from "../../shared/lib/bearer.ts";
+import { looksLikeJwt, normalizeRequestPath } from "../../shared/lib/bearer.ts";
 import { assertUserId } from "../../shared/lib/user-resolution.ts";
 import { isClerkWebhookRequest } from "../../shared/lib/webhook.ts";
 import {
@@ -53,7 +49,8 @@ async function authenticateOther(
 // Authenticates `/api/` by the bearer header only and never reads a cookie.
 // Pages are handled by auth-pages.ts.
 export default defineEventHandler(async (event) => {
-  if (!isApiPath(event.path)) {
+  const { pathname, isApi } = normalizeRequestPath(event.path);
+  if (!isApi) {
     return;
   }
   // The webhook route verifies its own signature.
@@ -61,7 +58,7 @@ export default defineEventHandler(async (event) => {
     return;
   }
   const store = await withNitroErrors(() => authStoreRegistry.require());
-  if (store.isPublicApiPath?.(pathnameOf(event.path), event.method)) {
+  if (store.isPublicApiPath?.(pathname, event.method)) {
     return;
   }
   const token = readBearerToken(event);

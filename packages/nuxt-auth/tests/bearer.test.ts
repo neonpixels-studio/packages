@@ -3,6 +3,7 @@ import {
   isApiPath,
   looksLikeJwt,
   parseBearerToken,
+  normalizeRequestPath,
   pathnameOf,
 } from "../shared/lib/bearer.ts";
 
@@ -59,5 +60,54 @@ describe("isApiPath and pathnameOf", () => {
 
   it("drops the query string and fragment", () => {
     expect(pathnameOf("/api/x?a=1#top")).toBe("/api/x");
+  });
+});
+
+describe("normalizeRequestPath", () => {
+  const apiSpellings = [
+    "/api",
+    "/api/x",
+    "/API/x",
+    "/%61pi/x",
+    "/%61pi",
+    "//api/x",
+    "/api//x",
+    "/api/%zz",
+    "/%",
+  ];
+
+  it.each(apiSpellings)("classifies %s as the API", (spelling) => {
+    expect(normalizeRequestPath(spelling).isApi).toBe(true);
+    expect(normalizeRequestPath(`${spelling}?a=1#top`).isApi).toBe(true);
+    expect(isApiPath(spelling)).toBe(true);
+  });
+
+  it.each(["/apix", "/", "/pages/api/x", "/%2561pi/x", "/?next=/api/x"])(
+    "classifies %s as a page",
+    (spelling) => {
+      expect(normalizeRequestPath(spelling).isApi).toBe(false);
+      expect(normalizeRequestPath(`${spelling}?a=1`).isApi).toBe(false);
+    },
+  );
+
+  it("hands back a decoded pathname with repeated slashes collapsed", () => {
+    expect(normalizeRequestPath("/%61pi//x?a=1").pathname).toBe("/api/x");
+    expect(normalizeRequestPath("//api///x").pathname).toBe("/api/x");
+    expect(normalizeRequestPath("/api/Public").pathname).toBe("/api/Public");
+  });
+
+  it("decodes only once", () => {
+    expect(normalizeRequestPath("/api/%2561").pathname).toBe("/api/%61");
+  });
+
+  it("keeps a question mark that was encoded in the path", () => {
+    expect(normalizeRequestPath("/api/a%3Fb?c=1").pathname).toBe("/api/a?b");
+  });
+
+  it("treats a malformed escape as an API path and keeps the raw pathname", () => {
+    expect(normalizeRequestPath("/api//x/%zz?a=1")).toEqual({
+      pathname: "/api/x/%zz",
+      isApi: true,
+    });
   });
 });

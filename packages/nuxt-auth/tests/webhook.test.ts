@@ -11,6 +11,11 @@ describe("isClerkWebhookRequest", () => {
     expect(isClerkWebhookRequest("/api/webhooks/clerk/", "POST")).toBe(true);
   });
 
+  it("reads the path the way the API middleware does", () => {
+    expect(isClerkWebhookRequest("/api//webhooks/clerk", "POST")).toBe(true);
+    expect(isClerkWebhookRequest("/%61pi/webhooks/clerk", "POST")).toBe(true);
+  });
+
   it.each([
     ["/api/webhooks/clerk", "GET"],
     ["/api/webhooks/clerk/extra", "POST"],
