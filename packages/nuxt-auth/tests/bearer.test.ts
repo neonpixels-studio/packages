@@ -115,6 +115,28 @@ describe("normalizeRequestPath", () => {
     expect(result.isAmbiguous).toBe(true);
   });
 
+  it.each([
+    "/./api/me",
+    "/%2e/api/me",
+    "/x/../api/me",
+    "/%5Capi/me",
+    "/api%5Cme",
+    "/api/public\\..\\me",
+  ])(
+    "fails closed on %s, which is ambiguous and has an api segment",
+    (spelling) => {
+      const result = normalizeRequestPath(spelling);
+      expect(result.isApi).toBe(true);
+      expect(result.isAmbiguous).toBe(true);
+    },
+  );
+
+  it("does not turn an ambiguous page path into an API path", () => {
+    const result = normalizeRequestPath("/docs/a%2Fb");
+    expect(result.isApi).toBe(false);
+    expect(result.isAmbiguous).toBe(true);
+  });
+
   it("treats a malformed escape as an API path and keeps the raw pathname", () => {
     expect(normalizeRequestPath("/api//x/%zz?a=1")).toEqual({
       pathname: "/api/x/%zz",

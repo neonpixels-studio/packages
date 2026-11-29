@@ -35,7 +35,8 @@ export type NormalizedRequestPath = {
   /**
    * The spelling cannot be trusted to mean the same thing to the router: an
    * escape that does not decode, an encoded slash or backslash, or a dot
-   * segment. Such a path is an API path but is never exempted.
+   * segment. Such a path is never exempted, and it is an API path when it
+   * has an `api` segment anywhere.
    */
   isAmbiguous: boolean;
 };
@@ -52,10 +53,20 @@ function collapseSlashes(pathname: string): string {
   return pathname.replace(/\/{2,}/g, "/");
 }
 
-const ENCODED_SEPARATOR = /%2f|%5c/i;
+const AMBIGUOUS_SEPARATOR = /%2f|%5c|\\/i;
 
 function hasDotSegment(pathname: string): boolean {
-  return pathname.split("/").some((segment) => /^\.{1,2}$/.test(segment));
+  return splitSegments(pathname).some((segment) => /^\.{1,2}$/.test(segment));
+}
+
+function hasApiSegment(pathname: string): boolean {
+  return splitSegments(pathname).some(
+    (segment) => segment.toLowerCase() === "api",
+  );
+}
+
+function splitSegments(pathname: string): string[] {
+  return pathname.split(/[/\\]/);
 }
 
 function hasApiPrefix(pathname: string): boolean {
@@ -76,10 +87,11 @@ export function normalizeRequestPath(path: string): NormalizedRequestPath {
     return { pathname: collapseSlashes(raw), isApi: true, isAmbiguous: true };
   }
   const pathname = collapseSlashes(decoded);
+  const isAmbiguous = AMBIGUOUS_SEPARATOR.test(raw) || hasDotSegment(pathname);
   return {
     pathname,
-    isApi: hasApiPrefix(pathname),
-    isAmbiguous: ENCODED_SEPARATOR.test(raw) || hasDotSegment(pathname),
+    isApi: hasApiPrefix(pathname) || (isAmbiguous && hasApiSegment(pathname)),
+    isAmbiguous,
   };
 }
 

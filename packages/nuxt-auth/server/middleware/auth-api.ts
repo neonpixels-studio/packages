@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
     return;
   }
   // The webhook route verifies its own signature.
-  if (!isAmbiguous && isClerkWebhookRequest(event.path, event.method)) {
+  if (isClerkWebhookRequest(event.path, event.method)) {
     return;
   }
   const store = await withNitroErrors(() => authStoreRegistry.require());

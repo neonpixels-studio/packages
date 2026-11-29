@@ -22,6 +22,8 @@ describe("isClerkWebhookRequest", () => {
     ["/api/webhooks/other", "POST"],
     ["/api/webhooks", "POST"],
     ["/API/webhooks/clerk", "POST"],
+    ["/api/webhooks%2Fclerk", "POST"],
+    ["/api/./webhooks/clerk", "POST"],
     ["/api/webhooks/clerk/%zz", "POST"],
     ["/%2561pi/webhooks/clerk", "POST"],
   ])("is false for %s %s", (path, method) => {
