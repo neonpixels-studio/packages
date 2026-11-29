@@ -14,6 +14,24 @@ export interface GateResult {
 
 const REPORTED_SEVERITIES = ["critical", "high", "moderate", "low"];
 
+/** Console warning for one stale entry; a production run cannot see dev-only advisories. */
+export function describeStaleEntry(
+  entry: AllowlistEntry,
+  scope: AuditScope,
+): string {
+  if (scope === "production") {
+    return `stale allowlist entry ${entry.id} matched nothing in ${SCOPE_LABELS[scope]}; an --include-dev run may still need it`;
+  }
+  return `stale allowlist entry ${entry.id}, remove it`;
+}
+
+function staleHeading(scope: AuditScope): string {
+  if (scope === "production") {
+    return `Allowlist entries that matched nothing in ${SCOPE_LABELS[scope]} (an --include-dev run may still need them):`;
+  }
+  return "Stale allowlist entries (safe to remove):";
+}
+
 function describeAdvisory(advisory: Advisory): string {
   return `${advisory.id} [${advisory.severity}] ${advisory.packageName}`;
 }
@@ -97,7 +115,7 @@ export function formatSummary(
     );
   }
   if (result.staleEntries.length > 0) {
-    lines.push("", "Stale allowlist entries (safe to remove):");
+    lines.push("", staleHeading(scope));
     lines.push(...result.staleEntries.map((entry) => `- ${entry.id}`));
   }
   if (result.failures.length > 0) {

@@ -22,7 +22,7 @@ Run it from the project root. It picks the package manager from the lockfile (`p
 
 `--include-dev` audits every dependency, dev dependencies included, with `pnpm audit --json` or `npm audit --json`. Use it for a site whose framework and build tooling are all dev dependencies, so the default scope covers almost nothing. The default scope is unchanged. The allowlist format, expiry, stale-entry reporting, fail-closed handling, and step summary are the same in both modes, and one allowlist file serves both. The printed result and the step summary heading name the audited scope (`production dependencies` or `all dependencies`), so two runs in one workflow can be told apart.
 
-An allowlist entry for an advisory that only exists in a dev dependency is reported as stale in a production-only run, because that run never sees the advisory. Treat the stale warning as expected when you run both scopes from one allowlist.
+An allowlist entry for an advisory that only exists in a dev dependency is reported as stale in a production-only run, because that run never sees the advisory. In that run the warning says the entry matched nothing in production dependencies and that an `--include-dev` run may still need it, and the step summary heading says the same instead of "safe to remove". Treat it as expected when you run both scopes from one allowlist.
 
 The gate fails closed: empty output, an audit error (registry down), or an unrecognized JSON shape fails instead of passing, an advisory it cannot identify is never allowlisted, and any severity other than info, low, or moderate blocks.
 
@@ -48,7 +48,7 @@ By default the gate reads `audit-allowlist.json` in the working directory. The f
 - `package` (optional, but never blank) limits the entry to the advisory in that package. Without it the entry covers the advisory in every package.
 - `buildTimeOnly` (optional, `true` or `false`) records that the package never ships in the built server output. It needs `package` and does not change what the gate allows; `np-check-absent-dependency` reads it to verify the claim.
 
-Unknown fields are rejected, so a typo cannot widen an entry. An entry that no longer matches any high or critical advisory is reported as stale. It does not fail the gate, but you should remove it.
+Unknown fields are rejected, so a typo cannot widen an entry. An entry that no longer matches any high or critical advisory is reported as stale. It does not fail the gate. In an `--include-dev` run the report says to remove it; in a production-only run it only says the entry matched nothing in production dependencies, because an `--include-dev` run may still need it.
 
 ## `np-check-absent-dependency`
 
