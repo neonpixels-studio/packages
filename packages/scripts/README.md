@@ -211,10 +211,39 @@ It touches only these files, and refuses any path that is a symlink or resolves 
 
 Lines between `# np-sync:begin <name>` and `# np-sync:end <name>` are kept when the file is synced, and everything else is overwritten. A file that has no markers yet is overwritten whole, so run `--check` and move any lines you want to keep into a section before the first sync. A section the repository does not have yet starts empty from the template. The synced files offer:
 
-- `.gitleaks.toml`: `extra-rules` (more `[[rules]]`) and `allowlist` (more keys for the `[allowlist]` table, such as `commits` or `regexes`; do not repeat `paths`).
+- `.gitleaks.toml`: `extra-rules` (more `[[rules]]`) and `repo-allowlists` (whole `[[allowlists]]` entries of your own).
 - `.husky/pre-commit` and `.husky/pre-push`: `repo-specific`, for extra steps before the shared ones.
 - `.github/dependabot.yml`: `repo-groups` (your own npm `groups` entries, indented six spaces like the template's groups) and `repo-ignores` (your npm `ignore:` list, including the `ignore:` key, indented four spaces; the key lives in the section so an empty section leaves no `ignore: null` behind).
 
 Dependabot puts a dependency in the first group that matches it, and `repo-groups` sits after `neon-pixels` and before `minor-and-patch`. Use it for dependencies that only install together, such as `vitest` with `@vitest/*`, `eslint` with `typescript-eslint`, `vue` with `vue-tsc` and `@vue/*`, or `tailwindcss` with `@tailwindcss/*`. A group with no `update-types` takes every update, so a major bump of one member opens one pull request with all of them. A version-update group placed after `minor-and-patch` would only ever receive major bumps, because the minor and patch bumps are claimed first. Patterns only apply to scheduled updates, so add a second group with `applies-to: security-updates` for security pull requests. The `vitepress` template already groups `vite`, `vitepress`, `@tailwindcss/vite`, `@vitejs/plugin-vue`, `vitest`, and `@vitest/*` in `vite-vitepress` and `vite-vitepress-security`. Because `repo-groups` comes first, a group of yours that matches one of those packages takes it away from them, so keep those packages out of your groups on that stack (or add `exclude-patterns` for them). Never reuse a template group name (`neon-pixels`, `minor-and-patch`, and on `vitepress` also `vite-vitepress` and `vite-vitepress-security`): the sync does not parse the section, and a duplicate key is invalid YAML.
 
 Broken markers (unclosed, nested, duplicated, or unmatched) and sections with content that the template does not know stop the sync with an error before anything is written, so lines inside a section are never dropped.
+
+#### Gitleaks allowlists
+
+The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template's own entry allowlists example env files, `*.example` files, and fixture directories. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs.
+
+An entry limited to one path and one value for the rules that match it (a `sk_test_` key matches both the Clerk rule and gitleaks' default Stripe rule, so list both):
+
+```toml
+# np-sync:begin repo-allowlists
+[[allowlists]]
+description = "Documented sample key in one test helper"
+targetRules = ["clerk-secret-key", "stripe-access-token"]
+condition = "AND"
+paths = ['''^tests/helpers/session\.ts$''']
+regexes = ['''^sk_test_example[a-z]*$''']
+# np-sync:end repo-allowlists
+```
+
+An extra allowlisted path for every rule:
+
+```toml
+# np-sync:begin repo-allowlists
+[[allowlists]]
+description = "Mock data"
+paths = ['''(^|/)mocks/''']
+# np-sync:end repo-allowlists
+```
+
+Upgrading from the older template: it had an `allowlist` section that took bare keys (`commits = [...]`, `regexes = [...]`) for the `[allowlist]` table. The sync stops with an error while that section still has lines in it, and writes nothing. Move those lines into a `[[allowlists]]` entry (add a `description`; if your old lines relied on `condition = "AND"` with the template's `paths`, copy those `paths` into the entry, because they no longer share a table) between `# np-sync:begin repo-allowlists` and `# np-sync:end repo-allowlists` lines, delete the old `# np-sync:begin allowlist` and `# np-sync:end allowlist` lines, and run the sync again. Lines in `repo-allowlists` that are not whole `[[allowlists]]` entries are rejected too, because bare keys would attach to the template's own entry. A bare-key section that is empty is replaced by the new section automatically.
