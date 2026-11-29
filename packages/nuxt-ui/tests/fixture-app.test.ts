@@ -90,7 +90,7 @@ async function waitForServer(
   fixtureOrigin: string,
 ): Promise<void> {
   for (let attempt = 0; attempt < STARTUP_ATTEMPTS; attempt += 1) {
-    if (child.exitCode !== null) {
+    if (hasExited(child)) {
       throw new Error(`the built fixture server exited with ${child.exitCode}`);
     }
     const reachable = await fetch(fixtureOrigin).then(
@@ -129,8 +129,12 @@ async function startServer(directory: string): Promise<RunningFixture> {
   return { child, origin: fixtureOrigin };
 }
 
+function hasExited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
 async function stopServer(running: RunningFixture | undefined): Promise<void> {
-  if (!running) {
+  if (!running || hasExited(running.child)) {
     return;
   }
   const exited = new Promise((done) => running.child.once("exit", done));
@@ -166,8 +170,10 @@ beforeAll(async () => {
 }, BUILD_TIMEOUT_MS);
 
 afterAll(async () => {
-  await stopServer(server);
-  await stopServer(appearanceOffServer);
+  await Promise.allSettled([
+    stopServer(server),
+    stopServer(appearanceOffServer),
+  ]);
   removeGenerated(FIXTURE_DIRECTORY);
   removeGenerated(APPEARANCE_OFF_DIRECTORY);
 });
