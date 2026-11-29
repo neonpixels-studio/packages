@@ -53,6 +53,42 @@ function queueCommand(dataLayer: unknown[], ...args: unknown[]) {
   gtag(...args);
 }
 
+function hasEnabledAnalytics(browserWindow: BrowserWindow): boolean {
+  const target = browserWindow as DataLayerWindow;
+  for (const measurementId of configuredIds.get(browserWindow) ?? []) {
+    if (target[disableFlagName(measurementId)] !== true) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Queues a gtag `event` command on a window that loadGoogleAnalytics has
+ * configured. It does nothing before the tag is loaded or once analytics is
+ * disabled (after deny()), so nothing queued before a grant is sent after a
+ * later one. It never throws.
+ */
+export function trackGoogleAnalyticsEvent(
+  browserWindow: BrowserWindow,
+  eventName: string,
+  params?: Record<string, unknown>,
+) {
+  try {
+    const dataLayer = (browserWindow as DataLayerWindow).dataLayer;
+    if (!Array.isArray(dataLayer) || !hasEnabledAnalytics(browserWindow)) {
+      return;
+    }
+    if (params === undefined) {
+      queueCommand(dataLayer, "event", eventName);
+      return;
+    }
+    queueCommand(dataLayer, "event", eventName, params);
+  } catch {
+    // Analytics must never break the app.
+  }
+}
+
 /**
  * Injects gtag.js once per window, however often it is called. Google signals
  * and ad personalization are off. No Consent Mode commands are sent: the

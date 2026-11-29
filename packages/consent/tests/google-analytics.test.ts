@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { loadGoogleAnalytics } from "../src/index.ts";
+import {
+  createConsent,
+  loadGoogleAnalytics,
+  trackGoogleAnalyticsEvent,
+} from "../src/index.ts";
+import { createMemoryStorage, stubPrivacySignal } from "../src/testing.ts";
+import { createFakeWindow } from "./fakes.ts";
 
 function createFakeBrowser() {
   const appended: { async: boolean; src: string }[] = [];
@@ -105,5 +111,84 @@ describe("loadGoogleAnalytics", () => {
     loadGoogleAnalytics("G-TEST", browser);
     expect(browser.window["ga-disable-G-TEST"]).toBe(false);
     expect(browser.appended).toHaveLength(1);
+  });
+});
+
+describe("trackGoogleAnalyticsEvent", () => {
+  function queued(browser: ReturnType<typeof createFakeBrowser>) {
+    return (browser.window.dataLayer ?? []) as unknown[];
+  }
+
+  it("queues an event as an arguments object, not an array", () => {
+    const browser = createFakeBrowser();
+    loadGoogleAnalytics("G-TEST", browser);
+    trackGoogleAnalyticsEvent(browser.window, "sign_up", { method: "email" });
+    const entry = queued(browser).at(-1) as ArrayLike<unknown>;
+    expect(Array.isArray(entry)).toBe(false);
+    expect(Object.prototype.toString.call(entry)).toBe("[object Arguments]");
+    expect(Array.from(entry)).toEqual([
+      "event",
+      "sign_up",
+      { method: "email" },
+    ]);
+  });
+
+  it("omits params when none are given", () => {
+    const browser = createFakeBrowser();
+    loadGoogleAnalytics("G-TEST", browser);
+    trackGoogleAnalyticsEvent(browser.window, "page_ready");
+    expect(Array.from(queued(browser).at(-1) as ArrayLike<unknown>)).toEqual([
+      "event",
+      "page_ready",
+    ]);
+  });
+
+  it("does nothing on a window loadGoogleAnalytics has not configured", () => {
+    const browser = createFakeBrowser();
+    trackGoogleAnalyticsEvent(browser.window, "sign_up");
+    expect(browser.window.dataLayer).toBeUndefined();
+    browser.window.dataLayer = [];
+    trackGoogleAnalyticsEvent(browser.window, "sign_up");
+    expect(browser.window.dataLayer).toHaveLength(0);
+  });
+
+  it("does nothing after deny(), and resumes after a later load", () => {
+    const browser = createFakeBrowser();
+    const fakeWindow = {
+      ...createFakeWindow(),
+      dataLayer: undefined,
+    } as unknown as typeof browser.window & ReturnType<typeof createFakeWindow>;
+    const consent = createConsent({
+      app: "demo",
+      services: { analytics: { measurementId: "G-TEST" } },
+      storage: createMemoryStorage(),
+      navigator: stubPrivacySignal(),
+      window: fakeWindow,
+    });
+    loadGoogleAnalytics("G-TEST", {
+      document: browser.document,
+      window: fakeWindow,
+    });
+    consent.deny();
+    const before = fakeWindow.dataLayer!.length;
+    trackGoogleAnalyticsEvent(fakeWindow, "sign_up");
+    expect(fakeWindow.dataLayer).toHaveLength(before);
+    loadGoogleAnalytics("G-TEST", {
+      document: browser.document,
+      window: fakeWindow,
+    });
+    trackGoogleAnalyticsEvent(fakeWindow, "sign_up");
+    expect(fakeWindow.dataLayer).toHaveLength(before + 1);
+  });
+
+  it("never throws", () => {
+    const browser = createFakeBrowser();
+    loadGoogleAnalytics("G-TEST", browser);
+    Object.defineProperty(browser.window, "dataLayer", {
+      get() {
+        throw new Error("blocked");
+      },
+    });
+    expect(() => trackGoogleAnalyticsEvent(browser.window, "x")).not.toThrow();
   });
 });
