@@ -22,7 +22,7 @@ keywords = ["postgres://", "postgresql://"]
 # np-sync:begin extra-rules
 # np-sync:end extra-rules
 
-[allowlist]
+[[allowlists]]
 description = "Allow documented placeholders and test fixtures"
 # Example and sample env files hold documented placeholders, and fixture
 # directories hold synthetic secrets. Test source files are still scanned.
@@ -31,7 +31,8 @@ paths = [
   '''\.example$''',
   '''(^|/)(fixtures?|__fixtures__|test-fixtures?)/''',
 ]
-# Add reviewed fingerprints or regexes for this repository here, for example
-# `commits = [...]` or `regexes = [...]`. Do not repeat the `paths` key.
-# np-sync:begin allowlist
-# np-sync:end allowlist
+
+# Add whole `[[allowlists]]` entries for this repository here. Each entry can
+# carry its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`.
+# np-sync:begin repo-allowlists
+# np-sync:end repo-allowlists

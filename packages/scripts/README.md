@@ -211,7 +211,36 @@ It touches only these files, and refuses any path that is a symlink or resolves 
 
 Lines between `# np-sync:begin <name>` and `# np-sync:end <name>` are kept when the file is synced, and everything else is overwritten. A file that has no markers yet is overwritten whole, so run `--check` and move any lines you want to keep into a section before the first sync. A section the repository does not have yet starts empty from the template. The synced files offer:
 
-- `.gitleaks.toml`: `extra-rules` (more `[[rules]]`) and `allowlist` (more keys for the `[allowlist]` table, such as `commits` or `regexes`; do not repeat `paths`).
+- `.gitleaks.toml`: `extra-rules` (more `[[rules]]`) and `repo-allowlists` (whole `[[allowlists]]` entries of your own).
 - `.husky/pre-commit` and `.husky/pre-push`: `repo-specific`, for extra steps before the shared ones.
 
 Broken markers (unclosed, nested, duplicated, or unmatched) and sections with content that the template does not know stop the sync with an error before anything is written, so lines inside a section are never dropped.
+
+#### Gitleaks allowlists
+
+The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template's own entry allowlists example env files, `*.example` files, and fixture directories. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs.
+
+An entry limited to one rule and one path:
+
+```toml
+# np-sync:begin repo-allowlists
+[[allowlists]]
+description = "Documented sample key in one test helper"
+targetRules = ["clerk-secret-key"]
+condition = "AND"
+paths = ['''tests/helpers/session\.ts$''']
+regexes = ['''sk_test_example[a-z]*''']
+# np-sync:end repo-allowlists
+```
+
+An extra allowlisted path for every rule:
+
+```toml
+# np-sync:begin repo-allowlists
+[[allowlists]]
+description = "Mock data"
+paths = ['''(^|/)mocks/''']
+# np-sync:end repo-allowlists
+```
+
+Upgrading from the older template: it had an `allowlist` section that took bare keys (`commits = [...]`, `regexes = [...]`) for the `[allowlist]` table. The sync stops with an error while that section still has lines in it, and writes nothing. Move those lines into a `[[allowlists]]` entry (add a `description`) inside a `repo-allowlists` section, delete the old `allowlist` markers, and run the sync again. A bare-key section that is empty is replaced by the new section automatically.

@@ -1,6 +1,12 @@
 const BEGIN_PATTERN = /^\s*# np-sync:begin ([\w-]+)\s*$/;
 const END_PATTERN = /^\s*# np-sync:end ([\w-]+)\s*$/;
 
+/** Sections an older template offered, with what a repository must do with their lines. */
+const RETIRED_SECTIONS: Record<string, string> = {
+  allowlist:
+    'Move its lines into a whole `[[allowlists]]` entry inside the "repo-allowlists" section (for example `[[allowlists]]`, `description = "..."`, then your `commits = [...]` or `regexes = [...]`), then delete the old "allowlist" markers. The template no longer has an `[allowlist]` table, which gitleaks refuses to load next to `[[allowlists]]`.',
+};
+
 interface Section {
   name: string;
   begin: number;
@@ -67,6 +73,11 @@ function assertNoUnknownSections(
   const known = new Set(templateSections.map((section) => section.name));
   for (const [name, lines] of kept) {
     const isEmpty = lines.every((line) => line.trim() === "");
+    if (RETIRED_SECTIONS[name] && !isEmpty) {
+      throw new Error(
+        `${label}: section "${name}" is retired and holds lines that would be dropped. ${RETIRED_SECTIONS[name]}`,
+      );
+    }
     if (!known.has(name) && !isEmpty) {
       throw new Error(
         `${label}: section "${name}" is not in the template, so its lines would be dropped.`,
