@@ -232,6 +232,7 @@ function editDependabot(edit: (text: string) => string): void {
 }
 
 function driftInterval(text: string): string {
+  expect(text).toContain("interval: weekly");
   return text.replace("interval: weekly", "interval: daily");
 }
 
@@ -272,8 +273,8 @@ describe("dependabot repository sections", () => {
       syncWithRepositorySections(stack);
       editDependabot(driftInterval);
       expect(sync(["--stack", stack])).toBe(0);
-      expect(read(".github/dependabot.yml")).not.toContain("interval: daily");
-      const entry = npmEntry(read(".github/dependabot.yml"));
+      expect(read(DEPENDABOT_PATH)).not.toContain("interval: daily");
+      const entry = npmEntry(read(DEPENDABOT_PATH));
       const names = Object.keys(entry.groups);
       expect(names).toEqual([
         "neon-pixels",
@@ -296,7 +297,7 @@ describe("dependabot repository sections", () => {
     "parses as today's config with empty sections for %s",
     (stack) => {
       sync(["--stack", stack]);
-      const entry = npmEntry(read(".github/dependabot.yml"));
+      const entry = npmEntry(read(DEPENDABOT_PATH));
       expect(entry.ignore).toBeUndefined();
       expect(Object.keys(entry.groups)).toEqual(expectedGroups(stack));
       expect(entry.groups["neon-pixels"]).toEqual({
