@@ -74,7 +74,7 @@ Injects gtag.js once per window however often it is called, with Google signals 
 
 ### `trackGoogleAnalyticsEvent(window, eventName, params?)`
 
-Queues a gtag `event` command on `window.dataLayer` in the `arguments`-object shape gtag.js requires (a plain array is silently ignored). It does nothing when `loadGoogleAnalytics` has not configured that window, so an event is never queued before a grant and sent after a later one, and it does nothing while analytics is disabled after `deny()`. It never throws.
+Queues a gtag `event` command on `window.dataLayer` in the `arguments`-object shape gtag.js requires (a plain array is silently ignored). It does nothing when `loadGoogleAnalytics` has not configured that window, so an event is never queued before a grant and sent after a later one, and it does nothing while analytics is disabled for any measurement id on the window (as after `deny()`). It never throws.
 
 ```ts
 trackGoogleAnalyticsEvent(window, "sign_up", { method: "email" });

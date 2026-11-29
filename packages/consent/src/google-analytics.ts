@@ -55,12 +55,13 @@ function queueCommand(dataLayer: unknown[], ...args: unknown[]) {
 
 function hasEnabledAnalytics(browserWindow: BrowserWindow): boolean {
   const target = browserWindow as DataLayerWindow;
-  for (const measurementId of configuredIds.get(browserWindow) ?? []) {
-    if (target[disableFlagName(measurementId)] !== true) {
-      return true;
-    }
-  }
-  return false;
+  const measurementIds = Array.from(configuredIds.get(browserWindow) ?? []);
+  return (
+    measurementIds.length > 0 &&
+    measurementIds.every(
+      (measurementId) => target[disableFlagName(measurementId)] !== true,
+    )
+  );
 }
 
 /**

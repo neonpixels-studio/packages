@@ -177,8 +177,25 @@ describe("trackGoogleAnalyticsEvent", () => {
       document: browser.document,
       window: fakeWindow,
     });
+    const afterReload = fakeWindow.dataLayer!.length;
     trackGoogleAnalyticsEvent(fakeWindow, "sign_up");
-    expect(fakeWindow.dataLayer).toHaveLength(before + 1);
+    expect(fakeWindow.dataLayer).toHaveLength(afterReload + 1);
+    expect(
+      Array.from(fakeWindow.dataLayer!.at(-1) as ArrayLike<unknown>),
+    ).toEqual(["event", "sign_up"]);
+  });
+
+  it("does nothing while any configured measurement id is disabled", () => {
+    const browser = createFakeBrowser();
+    loadGoogleAnalytics("G-A", browser);
+    loadGoogleAnalytics("G-B", browser);
+    browser.window["ga-disable-G-A"] = true;
+    const before = queued(browser).length;
+    trackGoogleAnalyticsEvent(browser.window, "sign_up");
+    expect(queued(browser)).toHaveLength(before);
+    browser.window["ga-disable-G-A"] = false;
+    trackGoogleAnalyticsEvent(browser.window, "sign_up");
+    expect(queued(browser)).toHaveLength(before + 1);
   });
 
   it("never throws", () => {
