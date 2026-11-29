@@ -1,5 +1,18 @@
 # @neon-pixels/nuxt-auth
 
+## 0.9.0
+
+### Patch Changes
+
+- d038721: Update development dependencies to their latest minor and patch releases, and let the `db` package's optional `@electric-sql/pglite` peer range accept 0.6 alongside 0.5. Other peer dependency ranges are unchanged.
+- 9c54d80: Classify API requests on a normalized pathname (percent-decoded once, repeated slashes collapsed, `/api` matched case-insensitively), so spellings like `/API/x` or `/%61pi/x` get API handling instead of being treated as pages. `isPublicApiPath` now receives that normalized pathname.
+
+  A path with a malformed percent escape is now treated as an API path, and a path with an encoded slash, a backslash, or a dot segment is never exempted (and is an API path when it has an `api` segment) from authentication.
+
+- dfb58f4: Never defer Clerk on a request whose URL carries a `__clerk`-prefixed query parameter (`__clerk_handshake`, `__clerk_db_jwt`, and the rest). Such a request is mid-handshake and usually has no session cookie yet, so a listed page used to skip `clerkMiddleware` and leave the handshake unfinished. The server middleware and the client plugin now both read the query string, so they agree. `shouldDeferClerk` takes an optional fourth `search` argument, and `hasClerkQueryParameter` is exported. Navigating to a listed page whose URL carries a `__clerk` parameter is now a full page load, so Clerk is installed for it.
+- Updated dependencies [d038721]
+  - @neon-pixels/nuxt-base@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

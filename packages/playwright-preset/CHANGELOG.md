@@ -1,5 +1,13 @@
 # @neon-pixels/playwright-preset
 
+## 0.9.0
+
+### Patch Changes
+
+- d038721: Update development dependencies to their latest minor and patch releases, and let the `db` package's optional `@electric-sql/pglite` peer range accept 0.6 alongside 0.5. Other peer dependency ranges are unchanged.
+- Updated dependencies [deb64b0]
+  - @neon-pixels/consent@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes
