@@ -443,18 +443,31 @@ describe("repo-specific sections", () => {
 describe("gitleaks allowlists", () => {
   const GITLEAKS_AVAILABLE = spawnSync("gitleaks", ["version"]).status === 0;
 
-  function loadsInGitleaks(): boolean {
-    const emptyDirectory = join(sandbox, "scan-target");
-    mkdirSync(emptyDirectory, { recursive: true });
+  const LEAKS_FOUND_EXIT_CODE = 42;
+
+  function runGitleaks(target: string): number {
     const result = spawnSync("gitleaks", [
       "dir",
-      emptyDirectory,
+      target,
       "--config",
       join(repository, ".gitleaks.toml"),
       "--redact",
       "--no-banner",
+      "--exit-code",
+      String(LEAKS_FOUND_EXIT_CODE),
     ]);
-    return result.status === 0;
+    if (result.status !== 0 && result.status !== LEAKS_FOUND_EXIT_CODE) {
+      throw new Error(
+        `gitleaks failed (status ${result.status}): ${result.stderr}`,
+      );
+    }
+    return result.status;
+  }
+
+  function loadsInGitleaks(): boolean {
+    const emptyDirectory = join(sandbox, "scan-target");
+    mkdirSync(emptyDirectory, { recursive: true });
+    return runGitleaks(emptyDirectory) === 0;
   }
 
   function oldSectionFile(lines: string): string {
@@ -471,32 +484,20 @@ describe("gitleaks allowlists", () => {
     },
   );
 
-  function scanFinds(
-    config: string,
-    path: string,
-    key: string = FAKE_CLERK_KEY,
-  ): boolean {
+  function scanFinds(path: string, key: string = FAKE_CLERK_KEY): boolean {
     const target = join(sandbox, "scan-behavior");
     rmSync(target, { recursive: true, force: true });
     mkdirSync(dirname(join(target, path)), { recursive: true });
     writeFileSync(join(target, path), `const key = "${key}";\n`);
-    const result = spawnSync("gitleaks", [
-      "dir",
-      target,
-      "--config",
-      join(repository, config),
-      "--redact",
-      "--no-banner",
-    ]);
-    return result.status === 1;
+    return runGitleaks(target) === LEAKS_FOUND_EXIT_CODE;
   }
 
   it.runIf(GITLEAKS_AVAILABLE)(
     "allowlists the default paths and still reports the same secret elsewhere",
     () => {
       sync(["--stack", "node"]);
-      expect(scanFinds(".gitleaks.toml", "fixtures/session.ts")).toBe(false);
-      expect(scanFinds(".gitleaks.toml", "src/session.ts")).toBe(true);
+      expect(scanFinds("fixtures/session.ts")).toBe(false);
+      expect(scanFinds("src/session.ts")).toBe(true);
     },
   );
 
@@ -508,15 +509,11 @@ describe("gitleaks allowlists", () => {
         ".gitleaks.toml",
         withRepoAllowlists(read(".gitleaks.toml"), SCOPED_ALLOWLIST),
       );
-      expect(scanFinds(".gitleaks.toml", "src/mocks/session.ts")).toBe(false);
-      expect(scanFinds(".gitleaks.toml", "src/other.ts")).toBe(true);
-      expect(
-        scanFinds(
-          ".gitleaks.toml",
-          "src/mocks/session.ts",
-          OTHER_FAKE_CLERK_KEY,
-        ),
-      ).toBe(true);
+      expect(scanFinds("src/mocks/session.ts")).toBe(false);
+      expect(scanFinds("src/other.ts")).toBe(true);
+      expect(scanFinds("src/mocks/session.ts", OTHER_FAKE_CLERK_KEY)).toBe(
+        true,
+      );
     },
   );
 
@@ -547,6 +544,20 @@ describe("gitleaks allowlists", () => {
     expect(sync(["--stack", "node"])).toBe(1);
     expect(errors.join("\n")).toContain("must start with a");
   });
+
+  it.each(["[[rules.allowlists]]", "[[rules]]", "[extend]", '["allowlist"]'])(
+    "rejects a %s table after a valid entry",
+    (header) => {
+      sync(["--stack", "node"]);
+      const config = withRepoAllowlists(
+        read(".gitleaks.toml"),
+        `[[allowlists]]\ndescription = "ok"\n${header}\nregexes = ['x']\n`,
+      );
+      put(".gitleaks.toml", config);
+      expect(sync(["--stack", "node"])).toBe(1);
+      expect(read(".gitleaks.toml")).toBe(config);
+    },
+  );
 
   it("accepts a header with a trailing comment and leading comments", () => {
     sync(["--stack", "node"]);
@@ -618,17 +629,28 @@ describe("gitleaks allowlists", () => {
     expect(errors.join("\n")).toContain('section "allowlist" is retired');
   });
 
-  it("keeps the bare keys once they are moved as the error says", () => {
-    sync(["--stack", "node"]);
+  it("migrates a file by following the documented steps", () => {
+    put(".gitleaks.toml", oldSectionFile('commits = ["abc123"]\n'));
+    expect(sync(["--stack", "node"])).toBe(1);
+
     put(
       ".gitleaks.toml",
-      withRepoAllowlists(
-        read(".gitleaks.toml"),
-        '[[allowlists]]\ndescription = "moved"\ncommits = ["abc123"]\n',
-      ),
+      [
+        "[extend]",
+        "useDefault = true",
+        "# np-sync:begin repo-allowlists",
+        "[[allowlists]]",
+        'description = "moved"',
+        'commits = ["abc123"]',
+        "# np-sync:end repo-allowlists",
+        "",
+      ].join("\n"),
     );
     expect(sync(["--stack", "node"])).toBe(0);
-    expect(read(".gitleaks.toml")).toContain('commits = ["abc123"]');
+    const synced = read(".gitleaks.toml");
+    expect(synced).toContain('commits = ["abc123"]');
+    expect(synced).not.toMatch(/^\[allowlist\]/m);
+    expect(sync(["--stack", "node", "--check"])).toBe(0);
   });
 
   it("replaces an empty old section with the new one", () => {

@@ -5,12 +5,12 @@ const END_PATTERN = /^\s*# np-sync:end ([\w-]+)\s*$/;
 const RETIRED_SECTIONS = new Map<string, string>([
   [
     "allowlist",
-    "Move its lines into a whole `[[allowlists]]` entry (add a `description`) and wrap that entry in the new markers, `# np-sync:begin repo-allowlists` and `# np-sync:end repo-allowlists`, on lines of their own. Then delete the old `# np-sync:begin allowlist` and `# np-sync:end allowlist` lines. The template no longer has an `[allowlist]` table, which gitleaks refuses to load next to `[[allowlists]]`.",
+    'Move its lines into a whole `[[allowlists]]` entry (add a `description`) and wrap that entry in the new markers, `# np-sync:begin repo-allowlists` and `# np-sync:end repo-allowlists`, on lines of their own. If the old lines used `condition = "AND"`, also copy the template\'s `paths` into the entry, since they no longer share a table. Then delete the old `# np-sync:begin allowlist` and `# np-sync:end allowlist` lines. The template no longer has an `[allowlist]` table, which gitleaks refuses to load next to `[[allowlists]]`.',
   ],
 ]);
 
 const ALLOWLISTS_ENTRY_HEADER = /^\[\[\s*allowlists\s*\]\]\s*(#.*)?$/;
-const LEGACY_ALLOWLIST_HEADER = /^\[\s*allowlist\s*\]/;
+const TABLE_HEADER = /^\[{1,2}[^[\]]+\]{1,2}\s*(#.*)?$/;
 
 /** Sections that may only hold whole TOML entries, so bare keys cannot attach to a template table above them. */
 const WHOLE_TABLE_SECTIONS = new Map<string, RegExp>([
@@ -118,14 +118,15 @@ function assertWholeTable(name: string, lines: string[], label: string): void {
   if (!header || content.length === 0) {
     return;
   }
-  if (
-    !header.test(content[0] ?? "") ||
-    content.some((line) => LEGACY_ALLOWLIST_HEADER.test(line))
-  ) {
-    throw new Error(
-      `${label}: section "${name}" must start with a \`[[allowlists]]\` line and hold only whole \`[[allowlists]]\` entries. Bare keys would change the template's own table above it, and an \`[allowlist]\` table makes gitleaks refuse the file.`,
-    );
+  const hasForeignTable = content.some(
+    (line) => TABLE_HEADER.test(line) && !header.test(line),
+  );
+  if (header.test(content[0] ?? "") && !hasForeignTable) {
+    return;
   }
+  throw new Error(
+    `${label}: section "${name}" must start with a \`[[allowlists]]\` line and hold only whole \`[[allowlists]]\` entries. Bare keys would change the template's own table above it, and any other table header (such as \`[allowlist]\` or \`[[rules.allowlists]]\`) would change the config around it.`,
+  );
 }
 
 function assertWholeTables(kept: Map<string, string[]>, label: string): void {
