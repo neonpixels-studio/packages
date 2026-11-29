@@ -38,6 +38,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "yaml": "2.9.1"
+    "yaml": "^2.9.1"
   }
 }

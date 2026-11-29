@@ -20,8 +20,8 @@ updates:
       # `minor-and-patch` on purpose: a group of your own that takes every
       # update type (for example `vitest` with `@vitest/*`, so a major bump
       # moves them together) claims its packages before `minor-and-patch` can
-      # split them. A group placed after `minor-and-patch` only receives major
-      # bumps. Add `applies-to: security-updates` twins here for security PRs.
+      # split them. A version-update group placed after `minor-and-patch` only
+      # receives major bumps. Add `applies-to: security-updates` twins here for security PRs.
       # np-sync:begin repo-groups
       # np-sync:end repo-groups
       # Collapse all minor and patch bumps into a single PR to reduce churn.

@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeDifference } from "../src/template-sync/diff.ts";
-import { TEMPLATE_FILES } from "../src/template-sync/manifest.ts";
+import { STACKS, TEMPLATE_FILES } from "../src/template-sync/manifest.ts";
 import { preserveSections } from "../src/template-sync/markers.ts";
 import { applyPackageFields } from "../src/template-sync/package-fields.ts";
 import { runSyncTemplates } from "../src/template-sync/run.ts";
@@ -182,7 +182,6 @@ describe("dependabot neon-pixels group", () => {
   });
 });
 
-const STACK_NAMES = ["nuxt", "vitepress", "node"] as const;
 const VITE_GROUP_PATTERNS = [
   "vite",
   "vitepress",
@@ -240,7 +239,7 @@ function expectedGroups(stack: string): string[] {
 }
 
 describe("dependabot repository sections", () => {
-  it.each(STACK_NAMES)(
+  it.each(STACKS)(
     "keeps a coupled group and an ignore entry across a sync for %s, with the groups in order",
     (stack) => {
       sync(["--stack", stack]);
@@ -248,7 +247,15 @@ describe("dependabot repository sections", () => {
         ".github/dependabot.yml",
         withRepositorySections(read(".github/dependabot.yml")),
       );
+      put(
+        ".github/dependabot.yml",
+        read(".github/dependabot.yml").replace(
+          "interval: weekly",
+          "interval: daily",
+        ),
+      );
       expect(sync(["--stack", stack])).toBe(0);
+      expect(read(".github/dependabot.yml")).not.toContain("interval: daily");
       const entry = npmEntry(read(".github/dependabot.yml"));
       const names = Object.keys(entry.groups);
       expect(names).toEqual([
@@ -268,7 +275,7 @@ describe("dependabot repository sections", () => {
     },
   );
 
-  it.each(STACK_NAMES)(
+  it.each(STACKS)(
     "parses as today's config with empty sections for %s",
     (stack) => {
       sync(["--stack", stack]);
@@ -312,7 +319,7 @@ describe("dependabot repository sections", () => {
     }
   });
 
-  it.each(STACK_NAMES)(
+  it.each(STACKS)(
     "--check reports no drift when only the sections were edited for %s",
     (stack) => {
       sync(["--stack", stack]);
@@ -329,9 +336,15 @@ describe("dependabot repository sections", () => {
     sync(["--stack", "node"]);
     put(
       ".github/dependabot.yml",
-      read(".github/dependabot.yml").replace("weekly", "daily"),
+      withRepositorySections(read(".github/dependabot.yml")).replace(
+        "interval: weekly",
+        "interval: daily",
+      ),
     );
     expect(sync(["--stack", "node", "--check"])).toBe(1);
+    const reported = errors.join("\n");
+    expect(reported).toContain("interval");
+    expect(reported).not.toContain("vue-tooling");
   });
 });
 
