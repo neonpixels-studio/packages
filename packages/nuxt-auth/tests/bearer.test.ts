@@ -104,12 +104,23 @@ describe("normalizeRequestPath", () => {
     expect(normalizeRequestPath("/api/a%3Fb?c=1").pathname).toBe("/api/a?b");
   });
 
+  it.each([
+    "/api/public%2Fx",
+    "/api/a%5Cb",
+    "/api/public/%2e%2e/me",
+    "/api/./x",
+  ])("marks %s ambiguous but still an API path", (spelling) => {
+    const result = normalizeRequestPath(spelling);
+    expect(result.isApi).toBe(true);
+    expect(result.isAmbiguous).toBe(true);
+  });
+
   it("treats a malformed escape as an API path and keeps the raw pathname", () => {
     expect(normalizeRequestPath("/api//x/%zz?a=1")).toEqual({
       pathname: "/api/x/%zz",
       isApi: true,
-      isMalformed: true,
+      isAmbiguous: true,
     });
-    expect(normalizeRequestPath("/api/x").isMalformed).toBe(false);
+    expect(normalizeRequestPath("/api/x").isAmbiguous).toBe(false);
   });
 });

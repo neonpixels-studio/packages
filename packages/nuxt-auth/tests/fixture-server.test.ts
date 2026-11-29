@@ -254,21 +254,23 @@ describe("the API middleware", () => {
   ])(
     "answers %s with no token like the plain spelling, never as a page",
     async (path) => {
-      const status = (await get(path)).status;
-      expect([401, 404]).toContain(status);
-      expect(status).not.toBe(200);
+      expect((await get(path)).status).toBe(401);
     },
   );
 
   it("hands the store's isPublicApiPath the normalized pathname", async () => {
-    // The store accepted it, so the middleware let it through; the router
-    // then has no route for that spelling.
-    expect((await get("/%61pi//public?x=1")).status).toBe(404);
+    // Not 401: the middleware let them through as the store's public path.
+    expect((await get("/api//public?x=1")).status).not.toBe(401);
+    expect((await get("/api/%70ublic")).status).not.toBe(401);
     expect((await get("/API/public")).status).toBe(401);
   });
 
-  it("never exempts a malformed path, even a public-looking one", async () => {
+  it("never exempts an ambiguous path, even a public-looking one", async () => {
     expect((await get("/api/public/%zz")).status).toBe(401);
+    expect(
+      (await fetch(`${origin}/api/webhooks%2Fclerk`, { method: "POST" }))
+        .status,
+    ).toBe(401);
   });
 
   it("does not treat /apix as an API path", async () => {

@@ -32,8 +32,12 @@ export type NormalizedRequestPath = {
   pathname: string;
   /** Whether the request belongs to `/api`, judged on the normalized path. */
   isApi: boolean;
-  /** The path had an escape that does not decode; it is never exempted. */
-  isMalformed: boolean;
+  /**
+   * The spelling cannot be trusted to mean the same thing to the router: an
+   * escape that does not decode, an encoded slash or backslash, or a dot
+   * segment. Such a path is an API path but is never exempted.
+   */
+  isAmbiguous: boolean;
 };
 
 function decodeOnce(pathname: string): string | null {
@@ -46,6 +50,12 @@ function decodeOnce(pathname: string): string | null {
 
 function collapseSlashes(pathname: string): string {
   return pathname.replace(/\/{2,}/g, "/");
+}
+
+const ENCODED_SEPARATOR = /%2f|%5c/i;
+
+function hasDotSegment(pathname: string): boolean {
+  return pathname.split("/").some((segment) => /^\.{1,2}$/.test(segment));
 }
 
 function hasApiPrefix(pathname: string): boolean {
@@ -63,10 +73,14 @@ export function normalizeRequestPath(path: string): NormalizedRequestPath {
   const raw = pathnameOf(path);
   const decoded = decodeOnce(raw);
   if (decoded === null) {
-    return { pathname: collapseSlashes(raw), isApi: true, isMalformed: true };
+    return { pathname: collapseSlashes(raw), isApi: true, isAmbiguous: true };
   }
   const pathname = collapseSlashes(decoded);
-  return { pathname, isApi: hasApiPrefix(pathname), isMalformed: false };
+  return {
+    pathname,
+    isApi: hasApiPrefix(pathname),
+    isAmbiguous: ENCODED_SEPARATOR.test(raw) || hasDotSegment(pathname),
+  };
 }
 
 /** `/api` itself counts, because Nitro serves `server/api/index.ts` there. */

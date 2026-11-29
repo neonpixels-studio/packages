@@ -132,7 +132,7 @@ The hook's payload is typed by the layer (`ClerkWebhookPayload`, narrowed by `ty
 
 ## What the middleware does
 
-`/api` and the paths under it are the API. Everything else is a page. A request is classified on a normalized pathname: percent-decoded once, repeated slashes collapsed, and the `/api` prefix matched case-insensitively, so `/API/x`, `/%61pi/x`, and `//api/x` are API requests. A path with a malformed escape is treated as an API path and is never exempted: `isPublicApiPath` is not asked about it and it is not the webhook. The page middleware, `isPublicApiPath`, and the webhook check all use that same normalized value. The layer's two middleware files run before the app's own server middleware and route handlers.
+`/api` and the paths under it are the API. Everything else is a page. A request is classified on a normalized pathname: percent-decoded once, repeated slashes collapsed, and the `/api` prefix matched case-insensitively, so `/API/x`, `/%61pi/x`, and `//api/x` are API requests. A path with a malformed escape is treated as an API path. So is any path with an encoded slash or backslash (`%2F`, `%5C`) or a `.` or `..` segment, because the router may read those differently; such a path is never exempted: `isPublicApiPath` is not asked about it and it is not the webhook. The page middleware, `isPublicApiPath`, and the webhook check all use that same normalized value. The layer's two middleware files run before the app's own server middleware and route handlers.
 
 **API requests** (`server/middleware/auth-api.ts`). It does nothing when `isPublicApiPath` returns `true`. Otherwise it reads the `Authorization: Bearer` header and never reads a cookie.
 

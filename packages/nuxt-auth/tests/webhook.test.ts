@@ -21,6 +21,9 @@ describe("isClerkWebhookRequest", () => {
     ["/api/webhooks/clerk/extra", "POST"],
     ["/api/webhooks/other", "POST"],
     ["/api/webhooks", "POST"],
+    ["/API/webhooks/clerk", "POST"],
+    ["/api/webhooks/clerk/%zz", "POST"],
+    ["/%2561pi/webhooks/clerk", "POST"],
   ])("is false for %s %s", (path, method) => {
     expect(isClerkWebhookRequest(path, method)).toBe(false);
   });
