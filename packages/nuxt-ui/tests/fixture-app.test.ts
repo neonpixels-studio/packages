@@ -4,7 +4,11 @@ import { join, resolve } from "node:path";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LAYER_ENVIRONMENT_NAMES } from "../../nuxt-base/tests/helpers.ts";
-import { buildAppearanceScript } from "../shared/lib/index.ts";
+import {
+  accentStorageKey,
+  buildAppearanceScript,
+  themeStorageKey,
+} from "../shared/lib/index.ts";
 import {
   APPEARANCE_OFF_DIRECTORY,
   CONFIG,
@@ -17,6 +21,9 @@ import { describeComponentsInBrowser } from "./ui-browser.ts";
 
 const BUILD_TIMEOUT_MS = 240_000;
 const BROWSER_TIMEOUT_MS = 60_000;
+const TEST_TIMEOUT_MS = 30_000;
+// Appears in every script `buildAppearanceScript` writes, whatever the config.
+const APPEARANCE_SCRIPT_MARKER = "function systemDark()";
 const FAKE_MEASUREMENT_ID = "G-FIXTURE1";
 const FAKE_DSN = "https://fixture@sentry.example.invalid/1";
 const STARTUP_ATTEMPTS = 100;
@@ -113,7 +120,12 @@ async function startServer(directory: string): Promise<RunningFixture> {
       stdio: "ignore",
     },
   );
-  await waitForServer(child, fixtureOrigin);
+  try {
+    await waitForServer(child, fixtureOrigin);
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
   return { child, origin: fixtureOrigin };
 }
 
@@ -207,13 +219,15 @@ describe("a rendered page of an app that extends the layer", () => {
 describeComponentsInBrowser(() => origin);
 
 describe("a rendered page of an app that turned appearance off", () => {
-  it("has no appearance script and no reference to the appearance storage keys", async () => {
+  it("has no appearance script, where the app that left it on has one", async () => {
+    const withAppearance = await (await fetch(origin)).text();
+    expect(headOf(withAppearance)).toContain(APPEARANCE_SCRIPT_MARKER);
+
     const html = await (await fetch(appearanceOffOrigin)).text();
-    const head = headOf(html);
-    expect(head).not.toContain(buildAppearanceScript(CONFIG));
+    expect(html).not.toContain(APPEARANCE_SCRIPT_MARKER);
     expect(html).not.toContain("neon-pixels-appearance");
-    expect(html).not.toContain(`${CONFIG.storagePrefix}:theme`);
-    expect(html).not.toContain(`${CONFIG.storagePrefix}:accent`);
+    expect(html).not.toContain(themeStorageKey(CONFIG));
+    expect(html).not.toContain(accentStorageKey(CONFIG));
   });
 
   it("keeps the nonce policy: every script carries the response's nonce", async () => {
@@ -235,6 +249,13 @@ describe("a rendered page of an app that turned appearance off", () => {
     );
   });
 
+  it("makes defineAppearanceSync throw an error that names the option", async () => {
+    const html = await (await fetch(appearanceOffOrigin)).text();
+    expect(html).toMatch(
+      /defineAppearanceSync\(\) needs appearance, but appConfig\.appearance is false/,
+    );
+  });
+
   it("renders consent on the server", async () => {
     const html = await (await fetch(appearanceOffOrigin)).text();
     expect(html).toMatch(/analytics,sessionReplay\s+false/);
@@ -252,38 +273,45 @@ describe("a browser on a page of an app that turned appearance off", () => {
     await browser?.close();
   });
 
-  it("writes no dark class, no data-accent, and no appearance storage key, even with stored choices", async () => {
-    const stored = `
-      localStorage.setItem("${CONFIG.storagePrefix}:theme", "dark");
-      localStorage.setItem("${CONFIG.storagePrefix}:accent", "teal");
-      window.__before = Object.keys(localStorage).sort();
-    `;
-    const watched = await openWatchedPage(
-      browser,
-      `${appearanceOffOrigin}/components`,
-      stored,
-    );
-    try {
-      const outcome = await watched.page.evaluate(() => ({
-        isDark: document.documentElement.classList.contains("dark"),
-        accent: document.documentElement.getAttribute("data-accent"),
-        before: (window as unknown as { __before: string[] }).__before,
-        keys: Object.keys(localStorage).sort(),
-        values: [
-          localStorage.getItem("fixture:theme"),
-          localStorage.getItem("fixture:accent"),
-        ],
-      }));
-      expect(outcome.isDark).toBe(false);
-      expect(outcome.accent).toBeNull();
-      expect(outcome.values).toEqual(["dark", "teal"]);
-      expect(
-        outcome.keys.filter((key) => !outcome.before.includes(key)),
-      ).toEqual([]);
-    } finally {
-      await watched.close();
-    }
-  });
+  it(
+    "leaves the dark class and data-accent the app set, and writes no storage key, even with stored choices",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const theme = themeStorageKey(CONFIG);
+      const accent = accentStorageKey(CONFIG);
+      const stored = `
+        localStorage.setItem(${JSON.stringify(theme)}, "light");
+        localStorage.setItem(${JSON.stringify(accent)}, "teal");
+        window.__before = Object.keys(localStorage).sort();
+      `;
+      const watched = await openWatchedPage(
+        browser,
+        `${appearanceOffOrigin}/components`,
+        stored,
+      );
+      try {
+        const outcome = await watched.page.evaluate(
+          ([themeKey, accentKey]) => ({
+            isDark: document.documentElement.classList.contains("dark"),
+            accent: document.documentElement.getAttribute("data-accent"),
+            before: (window as unknown as { __before: string[] }).__before,
+            keys: Object.keys(localStorage).sort(),
+            values: [
+              localStorage.getItem(themeKey as string),
+              localStorage.getItem(accentKey as string),
+            ],
+          }),
+          [theme, accent],
+        );
+        expect(outcome.isDark).toBe(true);
+        expect(outcome.accent).toBe("custom");
+        expect(outcome.values).toEqual(["light", "teal"]);
+        expect(outcome.keys).toEqual(outcome.before);
+      } finally {
+        await watched.close();
+      }
+    },
+  );
 });
 
 describe("the components of an app that turned appearance off", () => {

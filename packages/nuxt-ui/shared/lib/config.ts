@@ -1,5 +1,9 @@
 import { PACKAGE_LABEL } from "./constants.ts";
-import type { AppearanceConfig, AppearanceConfigInput } from "./types.ts";
+import type {
+  AppearanceConfig,
+  AppearanceConfigInput,
+  AppearanceSetting,
+} from "./types.ts";
 
 function fail(message: string): never {
   throw new Error(`${PACKAGE_LABEL}: ${message}`);
@@ -34,7 +38,7 @@ function checkDefaultAccent(
 }
 
 export function isAppearanceOff(
-  input: AppearanceConfigInput | false | undefined,
+  input: AppearanceSetting | undefined,
 ): input is false {
   return input === false;
 }
