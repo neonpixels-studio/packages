@@ -2,10 +2,17 @@ const BEGIN_PATTERN = /^\s*# np-sync:begin ([\w-]+)\s*$/;
 const END_PATTERN = /^\s*# np-sync:end ([\w-]+)\s*$/;
 
 /** Sections an older template offered, with what a repository must do with their lines. */
-const RETIRED_SECTIONS: Record<string, string> = {
-  allowlist:
+const RETIRED_SECTIONS = new Map<string, string>([
+  [
+    "allowlist",
     'Move its lines into a whole `[[allowlists]]` entry inside the "repo-allowlists" section (for example `[[allowlists]]`, `description = "..."`, then your `commits = [...]` or `regexes = [...]`), then delete the old "allowlist" markers. The template no longer has an `[allowlist]` table, which gitleaks refuses to load next to `[[allowlists]]`.',
-};
+  ],
+]);
+
+/** Sections whose first line must open a table of their own, so bare keys cannot attach to a template table above them. */
+const WHOLE_TABLE_SECTIONS = new Map<string, string>([
+  ["repo-allowlists", "[[allowlists]]"],
+]);
 
 interface Section {
   name: string;
@@ -73,14 +80,29 @@ function assertNoUnknownSections(
   const known = new Set(templateSections.map((section) => section.name));
   for (const [name, lines] of kept) {
     const isEmpty = lines.every((line) => line.trim() === "");
-    if (RETIRED_SECTIONS[name] && !isEmpty) {
+    const retiredGuidance = RETIRED_SECTIONS.get(name);
+    if (retiredGuidance && !isEmpty) {
       throw new Error(
-        `${label}: section "${name}" is retired and holds lines that would be dropped. ${RETIRED_SECTIONS[name]}`,
+        `${label}: section "${name}" is retired and holds lines that would be dropped. ${retiredGuidance}`,
       );
     }
     if (!known.has(name) && !isEmpty) {
       throw new Error(
         `${label}: section "${name}" is not in the template, so its lines would be dropped.`,
+      );
+    }
+  }
+}
+
+function assertWholeTables(kept: Map<string, string[]>, label: string): void {
+  for (const [name, lines] of kept) {
+    const required = WHOLE_TABLE_SECTIONS.get(name);
+    const firstLine = lines
+      .map((line) => line.trim())
+      .find((line) => line !== "" && !line.startsWith("#"));
+    if (required && firstLine && firstLine !== required) {
+      throw new Error(
+        `${label}: section "${name}" must start with ${required}, not "${firstLine}". Bare keys would change the template's own table above it.`,
       );
     }
   }
@@ -106,6 +128,7 @@ export function preserveSections(
   }
   const kept = readSections(existing, label);
   assertNoUnknownSections(kept, sections, label);
+  assertWholeTables(kept, label);
   const output: string[] = [];
   let cursor = 0;
   for (const section of sections) {

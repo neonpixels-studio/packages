@@ -37,15 +37,25 @@ let repository: string;
 let errors: string[];
 let logs: string[];
 
+// Built at runtime so no secret-shaped literal is committed.
+const FAKE_CLERK_KEY = `sk_${"test"}_${"a".repeat(24)}`;
+
 const SCOPED_ALLOWLIST = [
   "[[allowlists]]",
   'description = "One fixture for one rule"',
   'targetRules = ["clerk-secret-key"]',
   'condition = "AND"',
   "paths = ['''src/mocks/session\\.ts$''']",
-  "regexes = ['''tok_[x]+''']",
+  `regexes = ['''${FAKE_CLERK_KEY}''']`,
   "",
 ].join("\n");
+
+function withRepoAllowlists(config: string, entries: string): string {
+  return config.replace(
+    "# np-sync:begin repo-allowlists\n",
+    () => `# np-sync:begin repo-allowlists\n${entries}`,
+  );
+}
 
 function sync(args: string[]): number {
   return runSyncTemplates(args, {
@@ -341,10 +351,7 @@ describe("--check", () => {
     sync(["--stack", "node"]);
     put(
       ".gitleaks.toml",
-      read(".gitleaks.toml").replace(
-        "# np-sync:begin repo-allowlists\n",
-        () => `# np-sync:begin repo-allowlists\n${SCOPED_ALLOWLIST}`,
-      ),
+      withRepoAllowlists(read(".gitleaks.toml"), SCOPED_ALLOWLIST),
     );
     expect(sync(["--stack", "node", "--check"])).toBe(0);
   });
@@ -357,16 +364,13 @@ describe("repo-specific sections", () => {
     sync(["--stack", "node"]);
     put(
       ".gitleaks.toml",
-      read(".gitleaks.toml")
-        .replace(
+      withRepoAllowlists(
+        read(".gitleaks.toml").replace(
           "# np-sync:begin extra-rules\n",
           `# np-sync:begin extra-rules\n${REPO_RULE}`,
-        )
-        .replace(
-          "# np-sync:begin repo-allowlists\n",
-          () => `# np-sync:begin repo-allowlists\n${SCOPED_ALLOWLIST}`,
-        )
-        .replace("useDefault = true", "useDefault = false"),
+        ),
+        SCOPED_ALLOWLIST,
+      ).replace("useDefault = true", "useDefault = false"),
     );
 
     expect(sync(["--stack", "node"])).toBe(0);
@@ -456,13 +460,65 @@ describe("gitleaks allowlists", () => {
     return `[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['''x''']\n# np-sync:begin allowlist\n${lines}# np-sync:end allowlist\n`;
   }
 
-  it("ships no [allowlist] table for any stack", () => {
-    for (const stack of ["nuxt", "vitepress", "node"]) {
-      sync(["--stack", stack]);
+  it.each(["nuxt", "vitepress", "node"])(
+    "ships no [allowlist] table for the %s stack",
+    (stack) => {
+      expect(sync(["--stack", stack])).toBe(0);
       const synced = read(".gitleaks.toml");
-      expect(synced, stack).not.toMatch(/^\[allowlist\]/m);
-      expect(synced, stack).toMatch(/^\[\[allowlists\]\]/m);
-    }
+      expect(synced).not.toMatch(/^\[allowlist\]/m);
+      expect(synced).toMatch(/^\[\[allowlists\]\]/m);
+    },
+  );
+
+  function scanFinds(config: string, path: string): boolean {
+    const target = join(sandbox, "scan-behavior");
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(dirname(join(target, path)), { recursive: true });
+    writeFileSync(join(target, path), `const key = "${FAKE_CLERK_KEY}";\n`);
+    const result = spawnSync("gitleaks", [
+      "dir",
+      target,
+      "--config",
+      join(repository, config),
+      "--redact",
+      "--no-banner",
+    ]);
+    return result.status === 1;
+  }
+
+  it.runIf(GITLEAKS_AVAILABLE)(
+    "allowlists the default paths and still reports the same secret elsewhere",
+    () => {
+      sync(["--stack", "node"]);
+      expect(scanFinds(".gitleaks.toml", "fixtures/session.ts")).toBe(false);
+      expect(scanFinds(".gitleaks.toml", "src/session.ts")).toBe(true);
+    },
+  );
+
+  it.runIf(GITLEAKS_AVAILABLE)(
+    "applies a rule-scoped entry only to its rule, path, and value",
+    () => {
+      sync(["--stack", "node"]);
+      put(
+        ".gitleaks.toml",
+        withRepoAllowlists(read(".gitleaks.toml"), SCOPED_ALLOWLIST),
+      );
+      expect(scanFinds(".gitleaks.toml", "src/mocks/session.ts")).toBe(false);
+      expect(scanFinds(".gitleaks.toml", "src/other.ts")).toBe(true);
+    },
+  );
+
+  it("rejects bare keys in repo-allowlists that would change the template's entry", () => {
+    sync(["--stack", "node"]);
+    const bare = withRepoAllowlists(
+      read(".gitleaks.toml"),
+      'commits = ["abc123"]\n',
+    );
+    put(".gitleaks.toml", bare);
+
+    expect(sync(["--stack", "node"])).toBe(1);
+    expect(errors.join("\n")).toContain("must start with [[allowlists]]");
+    expect(read(".gitleaks.toml")).toBe(bare);
   });
 
   it("keeps the default allowlisted paths and rules", () => {
@@ -484,10 +540,7 @@ describe("gitleaks allowlists", () => {
     sync(["--stack", "node"]);
     put(
       ".gitleaks.toml",
-      read(".gitleaks.toml").replace(
-        "# np-sync:begin repo-allowlists\n",
-        () => `# np-sync:begin repo-allowlists\n${SCOPED_ALLOWLIST}`,
-      ),
+      withRepoAllowlists(read(".gitleaks.toml"), SCOPED_ALLOWLIST),
     );
     const before = read(".gitleaks.toml");
 
@@ -519,6 +572,11 @@ describe("gitleaks allowlists", () => {
     expect(printed).toContain("repo-allowlists");
     expect(printed).toContain("[[allowlists]]");
     expect(read(".gitleaks.toml")).toBe(old);
+    expect(existsSync(join(repository, ".husky/pre-commit"))).toBe(false);
+
+    errors.length = 0;
+    expect(sync(["--stack", "node", "--check"])).toBe(1);
+    expect(errors.join("\n")).toContain('section "allowlist" is retired');
   });
 
   it("replaces an empty old section with the new one", () => {
@@ -527,6 +585,8 @@ describe("gitleaks allowlists", () => {
     const synced = read(".gitleaks.toml");
     expect(synced).not.toContain("np-sync:begin allowlist\n");
     expect(synced).toContain("np-sync:begin repo-allowlists");
+    expect(synced).not.toMatch(/^\[allowlist\]/m);
+    expect(synced).toMatch(/^\[\[allowlists\]\]/m);
   });
 });
 
