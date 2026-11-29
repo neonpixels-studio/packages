@@ -34,6 +34,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "svix": "^1.0.0"
+    "svix": "^2.11.1"
   }
 }

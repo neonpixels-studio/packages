@@ -64,9 +64,12 @@ describe("verifyInboundWebhook", () => {
     const request = buildSignedWebhookRequest({
       secret: SECRET,
     });
-    expect(
+    expect(() =>
       new Webhook(SECRET).verify(request.rawBody, request.headers),
-    ).toBeTruthy();
+    ).not.toThrow();
+    expect(() =>
+      new Webhook(OTHER_SECRET).verify(request.rawBody, request.headers),
+    ).toThrow();
     expect(
       verifyInboundWebhook({
         rawBody: request.rawBody,
