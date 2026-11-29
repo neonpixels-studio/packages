@@ -220,16 +220,16 @@ Broken markers (unclosed, nested, duplicated, or unmatched) and sections with co
 
 The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template's own entry allowlists example env files, `*.example` files, and fixture directories. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs.
 
-An entry limited to one rule and one path:
+An entry limited to one path and one value for the rules that match it (a `sk_test_` key matches both the Clerk rule and gitleaks' default Stripe rule, so list both):
 
 ```toml
 # np-sync:begin repo-allowlists
 [[allowlists]]
 description = "Documented sample key in one test helper"
-targetRules = ["clerk-secret-key"]
+targetRules = ["clerk-secret-key", "stripe-access-token"]
 condition = "AND"
-paths = ['''tests/helpers/session\.ts$''']
-regexes = ['''sk_test_example[a-z]*''']
+paths = ['''^tests/helpers/session\.ts$''']
+regexes = ['''^sk_test_example[a-z]*$''']
 # np-sync:end repo-allowlists
 ```
 
@@ -243,4 +243,4 @@ paths = ['''(^|/)mocks/''']
 # np-sync:end repo-allowlists
 ```
 
-Upgrading from the older template: it had an `allowlist` section that took bare keys (`commits = [...]`, `regexes = [...]`) for the `[allowlist]` table. The sync stops with an error while that section still has lines in it, and writes nothing. Move those lines into a `[[allowlists]]` entry (add a `description`) inside a `repo-allowlists` section, delete the old `allowlist` markers, and run the sync again. A bare-key section that is empty is replaced by the new section automatically.
+Upgrading from the older template: it had an `allowlist` section that took bare keys (`commits = [...]`, `regexes = [...]`) for the `[allowlist]` table. The sync stops with an error while that section still has lines in it, and writes nothing. Move those lines into a `[[allowlists]]` entry (add a `description`) between `# np-sync:begin repo-allowlists` and `# np-sync:end repo-allowlists` lines, delete the old `# np-sync:begin allowlist` and `# np-sync:end allowlist` lines, and run the sync again. Lines in `repo-allowlists` that are not whole `[[allowlists]]` entries are rejected too, because bare keys would attach to the template's own entry. A bare-key section that is empty is replaced by the new section automatically.

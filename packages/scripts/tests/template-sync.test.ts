@@ -38,12 +38,13 @@ let errors: string[];
 let logs: string[];
 
 // Built at runtime so no secret-shaped literal is committed.
-const FAKE_CLERK_KEY = `sk_${"test"}_${"a".repeat(24)}`;
+const FAKE_CLERK_KEY = `sk_${"test"}_exampleabcdefghij`;
+const OTHER_FAKE_CLERK_KEY = `sk_${"test"}_zzzzyyyyxxxxwwwwvvvv`;
 
 const SCOPED_ALLOWLIST = [
   "[[allowlists]]",
   'description = "One fixture for one rule"',
-  'targetRules = ["clerk-secret-key"]',
+  'targetRules = ["clerk-secret-key", "stripe-access-token"]',
   'condition = "AND"',
   "paths = ['''src/mocks/session\\.ts$''']",
   `regexes = ['''${FAKE_CLERK_KEY}''']`,
@@ -470,11 +471,15 @@ describe("gitleaks allowlists", () => {
     },
   );
 
-  function scanFinds(config: string, path: string): boolean {
+  function scanFinds(
+    config: string,
+    path: string,
+    key: string = FAKE_CLERK_KEY,
+  ): boolean {
     const target = join(sandbox, "scan-behavior");
     rmSync(target, { recursive: true, force: true });
     mkdirSync(dirname(join(target, path)), { recursive: true });
-    writeFileSync(join(target, path), `const key = "${FAKE_CLERK_KEY}";\n`);
+    writeFileSync(join(target, path), `const key = "${key}";\n`);
     const result = spawnSync("gitleaks", [
       "dir",
       target,
@@ -505,6 +510,13 @@ describe("gitleaks allowlists", () => {
       );
       expect(scanFinds(".gitleaks.toml", "src/mocks/session.ts")).toBe(false);
       expect(scanFinds(".gitleaks.toml", "src/other.ts")).toBe(true);
+      expect(
+        scanFinds(
+          ".gitleaks.toml",
+          "src/mocks/session.ts",
+          OTHER_FAKE_CLERK_KEY,
+        ),
+      ).toBe(true);
     },
   );
 
@@ -517,8 +529,35 @@ describe("gitleaks allowlists", () => {
     put(".gitleaks.toml", bare);
 
     expect(sync(["--stack", "node"])).toBe(1);
-    expect(errors.join("\n")).toContain("must start with [[allowlists]]");
+    expect(errors.join("\n")).toContain(
+      "must start with a `[[allowlists]]` line",
+    );
     expect(read(".gitleaks.toml")).toBe(bare);
+  });
+
+  it("rejects an [allowlist] table inside repo-allowlists", () => {
+    sync(["--stack", "node"]);
+    put(
+      ".gitleaks.toml",
+      withRepoAllowlists(
+        read(".gitleaks.toml"),
+        '[[allowlists]]\ndescription = "x"\n[allowlist]\npaths = []\n',
+      ),
+    );
+    expect(sync(["--stack", "node"])).toBe(1);
+    expect(errors.join("\n")).toContain("must start with a");
+  });
+
+  it("accepts a header with a trailing comment and leading comments", () => {
+    sync(["--stack", "node"]);
+    put(
+      ".gitleaks.toml",
+      withRepoAllowlists(
+        read(".gitleaks.toml"),
+        '# reviewed\n[[allowlists]] # one entry\ncommits = ["abc123"]\n',
+      ),
+    );
+    expect(sync(["--stack", "node", "--check"])).toBe(0);
   });
 
   it("keeps the default allowlisted paths and rules", () => {
@@ -577,6 +616,19 @@ describe("gitleaks allowlists", () => {
     errors.length = 0;
     expect(sync(["--stack", "node", "--check"])).toBe(1);
     expect(errors.join("\n")).toContain('section "allowlist" is retired');
+  });
+
+  it("keeps the bare keys once they are moved as the error says", () => {
+    sync(["--stack", "node"]);
+    put(
+      ".gitleaks.toml",
+      withRepoAllowlists(
+        read(".gitleaks.toml"),
+        '[[allowlists]]\ndescription = "moved"\ncommits = ["abc123"]\n',
+      ),
+    );
+    expect(sync(["--stack", "node"])).toBe(0);
+    expect(read(".gitleaks.toml")).toContain('commits = ["abc123"]');
   });
 
   it("replaces an empty old section with the new one", () => {

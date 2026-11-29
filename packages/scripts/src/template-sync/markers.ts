@@ -5,13 +5,16 @@ const END_PATTERN = /^\s*# np-sync:end ([\w-]+)\s*$/;
 const RETIRED_SECTIONS = new Map<string, string>([
   [
     "allowlist",
-    'Move its lines into a whole `[[allowlists]]` entry inside the "repo-allowlists" section (for example `[[allowlists]]`, `description = "..."`, then your `commits = [...]` or `regexes = [...]`), then delete the old "allowlist" markers. The template no longer has an `[allowlist]` table, which gitleaks refuses to load next to `[[allowlists]]`.',
+    "Move its lines into a whole `[[allowlists]]` entry (add a `description`) and wrap that entry in the new markers, `# np-sync:begin repo-allowlists` and `# np-sync:end repo-allowlists`, on lines of their own. Then delete the old `# np-sync:begin allowlist` and `# np-sync:end allowlist` lines. The template no longer has an `[allowlist]` table, which gitleaks refuses to load next to `[[allowlists]]`.",
   ],
 ]);
 
-/** Sections whose first line must open a table of their own, so bare keys cannot attach to a template table above them. */
-const WHOLE_TABLE_SECTIONS = new Map<string, string>([
-  ["repo-allowlists", "[[allowlists]]"],
+const ALLOWLISTS_ENTRY_HEADER = /^\[\[\s*allowlists\s*\]\]\s*(#.*)?$/;
+const LEGACY_ALLOWLIST_HEADER = /^\[\s*allowlist\s*\]/;
+
+/** Sections that may only hold whole TOML entries, so bare keys cannot attach to a template table above them. */
+const WHOLE_TABLE_SECTIONS = new Map<string, RegExp>([
+  ["repo-allowlists", ALLOWLISTS_ENTRY_HEADER],
 ]);
 
 interface Section {
@@ -72,6 +75,30 @@ function readSections(text: string, label: string): Map<string, string[]> {
   );
 }
 
+function isBlank(lines: string[]): boolean {
+  return lines.every((line) => line.trim() === "");
+}
+
+function assertKnownSection(
+  name: string,
+  lines: string[],
+  known: Set<string>,
+  label: string,
+): void {
+  if (known.has(name) || isBlank(lines)) {
+    return;
+  }
+  const retiredGuidance = RETIRED_SECTIONS.get(name);
+  if (retiredGuidance) {
+    throw new Error(
+      `${label}: section "${name}" is retired and holds lines that would be dropped. ${retiredGuidance}`,
+    );
+  }
+  throw new Error(
+    `${label}: section "${name}" is not in the template, so its lines would be dropped.`,
+  );
+}
+
 function assertNoUnknownSections(
   kept: Map<string, string[]>,
   templateSections: Section[],
@@ -79,32 +106,31 @@ function assertNoUnknownSections(
 ): void {
   const known = new Set(templateSections.map((section) => section.name));
   for (const [name, lines] of kept) {
-    const isEmpty = lines.every((line) => line.trim() === "");
-    const retiredGuidance = RETIRED_SECTIONS.get(name);
-    if (retiredGuidance && !isEmpty) {
-      throw new Error(
-        `${label}: section "${name}" is retired and holds lines that would be dropped. ${retiredGuidance}`,
-      );
-    }
-    if (!known.has(name) && !isEmpty) {
-      throw new Error(
-        `${label}: section "${name}" is not in the template, so its lines would be dropped.`,
-      );
-    }
+    assertKnownSection(name, lines, known, label);
+  }
+}
+
+function assertWholeTable(name: string, lines: string[], label: string): void {
+  const header = WHOLE_TABLE_SECTIONS.get(name);
+  const content = lines
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+  if (!header || content.length === 0) {
+    return;
+  }
+  if (
+    !header.test(content[0] ?? "") ||
+    content.some((line) => LEGACY_ALLOWLIST_HEADER.test(line))
+  ) {
+    throw new Error(
+      `${label}: section "${name}" must start with a \`[[allowlists]]\` line and hold only whole \`[[allowlists]]\` entries. Bare keys would change the template's own table above it, and an \`[allowlist]\` table makes gitleaks refuse the file.`,
+    );
   }
 }
 
 function assertWholeTables(kept: Map<string, string[]>, label: string): void {
   for (const [name, lines] of kept) {
-    const required = WHOLE_TABLE_SECTIONS.get(name);
-    const firstLine = lines
-      .map((line) => line.trim())
-      .find((line) => line !== "" && !line.startsWith("#"));
-    if (required && firstLine && firstLine !== required) {
-      throw new Error(
-        `${label}: section "${name}" must start with ${required}, not "${firstLine}". Bare keys would change the template's own table above it.`,
-      );
-    }
+    assertWholeTable(name, lines, label);
   }
 }
 
