@@ -62,15 +62,24 @@ export function isDeferredPath(
 
 /**
  * Whether the query string has a parameter whose name starts with `__clerk`
- * (`__clerk_handshake`, `__clerk_db_jwt`, and the rest). Clerk adds these to
- * complete a handshake or sync a development browser. Only names count, never
- * values. Accepts the string with or without its leading `?`.
+ * (`__clerk_handshake`, `__clerk_db_jwt`, and the rest), after decoding names
+ * the way Clerk reads them. Clerk adds these to complete a handshake or sync a
+ * development browser. Only names count, never values.
  */
 export function hasClerkQueryParameter(search: string): boolean {
-  const query = search.startsWith("?") ? search.slice(1) : search;
-  return query
-    .split("&")
-    .some((pair) => pair.split("=", 1)[0]?.startsWith(CLERK_QUERY_PREFIX));
+  return [...new URLSearchParams(search).keys()].some((name) =>
+    name.startsWith(CLERK_QUERY_PREFIX),
+  );
+}
+
+/**
+ * The query string of a request path or full path, with its leading `?` and
+ * without any fragment, or an empty string. The same shape as `location.search`.
+ */
+export function queryOf(path: string): string {
+  const withoutFragment = path.split("#", 1)[0] ?? "";
+  const queryStart = withoutFragment.indexOf("?");
+  return queryStart === -1 ? "" : withoutFragment.slice(queryStart);
 }
 
 /**
@@ -95,15 +104,19 @@ export function shouldDeferClerk(
 
 /**
  * Where a navigation must load as a full document, or `null` to stay in the
- * app. Leaving a deferred page does, so the destination starts with Clerk
- * installed. The absolute URL keeps a "//host" path on the site.
+ * app. Leaving a deferred page does, and so does reaching a listed page with a
+ * Clerk query parameter, so the destination starts with Clerk installed.
+ * The absolute URL keeps a "//host" path on the site.
  */
 export function reloadTargetFor(
   destination: { path: string; fullPath: string },
   origin: string,
   deferredPaths: readonly string[],
 ): string | null {
-  if (isDeferredPath(destination.path, deferredPaths)) {
+  const staysDeferred =
+    isDeferredPath(destination.path, deferredPaths) &&
+    !hasClerkQueryParameter(queryOf(destination.fullPath));
+  if (staysDeferred) {
     return null;
   }
   return `${origin}${destination.fullPath}`;

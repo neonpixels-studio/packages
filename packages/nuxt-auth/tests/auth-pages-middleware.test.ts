@@ -64,12 +64,17 @@ describe("the page middleware", () => {
       path: "/pricing/?a=1&__clerk_db_jwt=abc#top",
       headers: {},
     });
-    expect(clerk.authenticate).toHaveBeenCalledTimes(2);
+    await runMiddleware({
+      path: "/pricing?%5F%5Fclerk_handshake=abc",
+      headers: {},
+    });
+    expect(clerk.authenticate).toHaveBeenCalledTimes(3);
   });
 
   it("still skips a deferred page when `__clerk` is only in a value or the fragment", async () => {
     await runMiddleware({ path: "/pricing?next=__clerk_x", headers: {} });
-    await runMiddleware({ path: "/pricing#__clerk_x=1", headers: {} });
+    await runMiddleware({ path: "/pricing#?__clerk_x=1", headers: {} });
+    await runMiddleware({ path: "/pricing?a=1#&__clerk_x=1", headers: {} });
     expect(clerk.authenticate).not.toHaveBeenCalled();
   });
 

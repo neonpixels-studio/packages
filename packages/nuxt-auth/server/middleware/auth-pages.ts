@@ -1,6 +1,6 @@
 import { clerkMiddleware } from "@clerk/nuxt/server";
 import { isApiPath, pathnameOf } from "../../shared/lib/bearer.ts";
-import { shouldDeferClerk } from "../../shared/lib/clerk-deferral.ts";
+import { queryOf, shouldDeferClerk } from "../../shared/lib/clerk-deferral.ts";
 
 type PageAuthenticator = ReturnType<typeof clerkMiddleware>;
 
@@ -20,12 +20,6 @@ function pageAuthenticator(): PageAuthenticator {
       ? clerkMiddleware({ authorizedParties })
       : clerkMiddleware();
   return authenticatePage;
-}
-
-function queryOf(path: string): string {
-  const withoutFragment = path.split("#", 1)[0] ?? "";
-  const queryStart = withoutFragment.indexOf("?");
-  return queryStart === -1 ? "" : withoutFragment.slice(queryStart + 1);
 }
 
 // Clerk is not installed on a deferred page, so nothing reads this state.

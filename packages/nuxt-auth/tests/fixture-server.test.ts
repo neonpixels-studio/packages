@@ -492,6 +492,7 @@ describe("a deferred page", () => {
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('data-clerk="deferred"');
+    expect(html).toContain('data-server-auth="undefined"');
     expect(html).toContain('data-loaded="true"');
     expect(html).toContain('data-signed-in="false"');
     expect(html).toContain('data-user="none"');
@@ -522,7 +523,7 @@ describe("a deferred page", () => {
       expect(response.status).toBe(200);
       expect(html).not.toContain('data-clerk="deferred"');
       expect(html).toContain('data-clerk="installed"');
-      expect(html).toContain("clerk-initial-state");
+      expect(html).toContain('data-server-auth="function"');
     }
   });
 

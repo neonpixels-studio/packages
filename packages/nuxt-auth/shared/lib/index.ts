@@ -51,6 +51,7 @@ export {
   hasClerkQueryParameter,
   hasClerkSessionCookie,
   isDeferredPath,
+  queryOf,
   reloadTargetFor,
   shouldDeferClerk,
 } from "./clerk-deferral.ts";
