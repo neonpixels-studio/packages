@@ -1,5 +1,11 @@
 # @neon-pixels/consent
 
+## 0.9.0
+
+### Minor Changes
+
+- deb64b0: Adds `trackGoogleAnalyticsEvent(window, eventName, params?)`, which queues a gtag `event` command in the shape gtag.js requires. It does nothing until `loadGoogleAnalytics` has configured the window and after `deny()`, and never throws, so apps no longer need their own gtag queue code.
+
 ## 0.8.0
 
 ### Minor Changes

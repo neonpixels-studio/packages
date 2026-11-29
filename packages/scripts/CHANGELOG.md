@@ -1,5 +1,17 @@
 # @neon-pixels/scripts
 
+## 0.9.0
+
+### Minor Changes
+
+- 08026f7: `np-sync-templates` keeps a repository's own npm Dependabot groups and `ignore` entries placed inside the new `repo-groups` and `repo-ignores` sections of `.github/dependabot.yml`; entries outside them are still overwritten, so run `--check` and move existing ones into the sections before syncing (`github-actions` groups and ignores are still overwritten). The `vitepress` template now groups `@vitest/*` with `vitest`.
+- c6a2720: `np-sync-templates` adds a `.husky/post-checkout` hook that runs `npm install` when a branch switch changes `package.json` or `package-lock.json`. `post-merge` only fires on merges and merge-style pulls, so checking out a branch with new dependencies left `node_modules` stale. Run `np-sync-templates` after upgrading: until you do, `np-sync-templates --check` reports the new file as missing.
+- 15095ef: `np-sync-templates` now writes `.gitleaks.toml` with `[[allowlists]]` instead of the deprecated `[allowlist]` table, and the `allowlist` section is replaced by `repo-allowlists`, which holds whole `[[allowlists]]` entries so an entry can be limited to one rule and one path. If your `.gitleaks.toml` has lines in the old `allowlist` section, the sync stops and tells you to move them into a `[[allowlists]]` entry in `repo-allowlists` (see the README); an empty old section is replaced automatically.
+
+### Patch Changes
+
+- 800c1ab: `np-audit-gate` no longer tells you to remove a stale allowlist entry in a production-only run, where an entry for a dev-only advisory always looks stale. The warning and step summary now say the entry matched nothing in production dependencies and an `--include-dev` run may still need it. An `--include-dev` run still reports stale entries as safe to remove.
+
 ## 0.8.0
 
 No changes in this release.

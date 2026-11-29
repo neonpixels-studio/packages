@@ -1,5 +1,19 @@
 # @neon-pixels/nuxt-ui
 
+## 0.9.0
+
+### Minor Changes
+
+- d1df276: Add `appearance: false` to app config for an app that handles light and dark mode itself. The layer then adds no pre-paint script, never writes the `dark` class, `data-accent`, or the appearance storage keys, and `useAppearance()` and `defineAppearanceSync()` throw an error naming the option. Consent and the components keep working.
+
+### Patch Changes
+
+- d038721: Update development dependencies to their latest minor and patch releases, and let the `db` package's optional `@electric-sql/pglite` peer range accept 0.6 alongside 0.5. Other peer dependency ranges are unchanged.
+- Updated dependencies [deb64b0]
+- Updated dependencies [d038721]
+  - @neon-pixels/consent@0.9.0
+  - @neon-pixels/nuxt-base@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

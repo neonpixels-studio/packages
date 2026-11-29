@@ -1,5 +1,15 @@
 # @neon-pixels/rate-limit
 
+## 0.9.0
+
+### Minor Changes
+
+- e4a0b3a: Add a `clock: "database"` option to `createPostgresStore` that decides window start, end, and reset with the database's clock, so every instance sharing the table uses one clock. The default stays `"caller"`.
+
+### Patch Changes
+
+- d038721: Update development dependencies to their latest minor and patch releases, and let the `db` package's optional `@electric-sql/pglite` peer range accept 0.6 alongside 0.5. Other peer dependency ranges are unchanged.
+
 ## 0.8.0
 
 No changes in this release.

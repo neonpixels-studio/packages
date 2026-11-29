@@ -1,5 +1,11 @@
 # @neon-pixels/inbound-email
 
+## 0.9.0
+
+### Patch Changes
+
+- 3be456c: Update the svix dev dependency used by the tests to v2; nothing changes at runtime.
+
 ## 0.8.0
 
 No changes in this release.
