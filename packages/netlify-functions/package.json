@@ -35,6 +35,6 @@
   },
   "devDependencies": {
     "@dotenvx/dotenvx": "^2.0.0",
-    "@sentry/node": "^11.0.0"
+    "@sentry/node": "^11.18.0"
   }
 }
