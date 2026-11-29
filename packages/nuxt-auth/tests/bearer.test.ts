@@ -108,6 +108,8 @@ describe("normalizeRequestPath", () => {
     expect(normalizeRequestPath("/api//x/%zz?a=1")).toEqual({
       pathname: "/api/x/%zz",
       isApi: true,
+      isMalformed: true,
     });
+    expect(normalizeRequestPath("/api/x").isMalformed).toBe(false);
   });
 });

@@ -32,6 +32,8 @@ export type NormalizedRequestPath = {
   pathname: string;
   /** Whether the request belongs to `/api`, judged on the normalized path. */
   isApi: boolean;
+  /** The path had an escape that does not decode; it is never exempted. */
+  isMalformed: boolean;
 };
 
 function decodeOnce(pathname: string): string | null {
@@ -61,10 +63,10 @@ export function normalizeRequestPath(path: string): NormalizedRequestPath {
   const raw = pathnameOf(path);
   const decoded = decodeOnce(raw);
   if (decoded === null) {
-    return { pathname: collapseSlashes(raw), isApi: true };
+    return { pathname: collapseSlashes(raw), isApi: true, isMalformed: true };
   }
   const pathname = collapseSlashes(decoded);
-  return { pathname, isApi: hasApiPrefix(pathname) };
+  return { pathname, isApi: hasApiPrefix(pathname), isMalformed: false };
 }
 
 /** `/api` itself counts, because Nitro serves `server/api/index.ts` there. */

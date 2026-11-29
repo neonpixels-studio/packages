@@ -267,6 +267,10 @@ describe("the API middleware", () => {
     expect((await get("/API/public")).status).toBe(401);
   });
 
+  it("never exempts a malformed path, even a public-looking one", async () => {
+    expect((await get("/api/public/%zz")).status).toBe(401);
+  });
+
   it("does not treat /apix as an API path", async () => {
     expect((await get("/apix", "a.b.c")).status).toBe(404);
   });

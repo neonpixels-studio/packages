@@ -49,16 +49,17 @@ async function authenticateOther(
 // Authenticates `/api/` by the bearer header only and never reads a cookie.
 // Pages are handled by auth-pages.ts.
 export default defineEventHandler(async (event) => {
-  const { pathname, isApi } = normalizeRequestPath(event.path);
+  const { pathname, isApi, isMalformed } = normalizeRequestPath(event.path);
   if (!isApi) {
     return;
   }
   // The webhook route verifies its own signature.
-  if (isClerkWebhookRequest(event.path, event.method)) {
+  if (!isMalformed && isClerkWebhookRequest(event.path, event.method)) {
     return;
   }
   const store = await withNitroErrors(() => authStoreRegistry.require());
-  if (store.isPublicApiPath?.(pathname, event.method)) {
+  // A malformed path is never exempted, whatever the store says.
+  if (!isMalformed && store.isPublicApiPath?.(pathname, event.method)) {
     return;
   }
   const token = readBearerToken(event);
