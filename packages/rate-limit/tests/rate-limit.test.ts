@@ -232,9 +232,32 @@ describe("postgres store with the database clock", () => {
       await store.consume("a", POLICY);
     }
     await expireRow("a");
-    const result = await store.consume("a", POLICY);
+    const result = await store.consume("a", POLICY, FAR_FUTURE);
     expect(result).toMatchObject({ allowed: true, remaining: 2 });
-    expect(result.resetAt).toBeGreaterThan(Date.now());
+    expect(
+      Math.abs(result.resetAt - (Date.now() + POLICY.windowMs)),
+    ).toBeLessThan(10_000);
+  });
+
+  it("reads the clock per statement inside a long transaction", async () => {
+    const shortPolicy = { limit: 1, windowMs: 20 };
+    await database.transaction(async (transaction) => {
+      const transactionStore = createPostgresStore(transaction, table, {
+        clock: "database",
+      });
+      expect((await transactionStore.consume("a", shortPolicy)).allowed).toBe(
+        true,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const result = await transactionStore.consume("a", shortPolicy);
+      expect(result).toMatchObject({ allowed: true, remaining: 0 });
+    });
+  });
+
+  it("rejects an unknown clock", () => {
+    expect(() =>
+      createPostgresStore(database, table, { clock: "db" as "database" }),
+    ).toThrow(RangeError);
   });
 
   it("ignores a caller now far in the past or the future", async () => {

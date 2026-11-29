@@ -53,7 +53,7 @@ if (!result.allowed) {
 
 Both stores implement `consume(key, policy, now?)`, returning `{ allowed, limit, remaining, resetAt }`, and `refund(key)`, which gives back one hit and never takes the count below zero. A policy is `{ limit, windowMs }`.
 
-- `createPostgresStore(database, table)` for production. Any drizzle Postgres database works.
+- `createPostgresStore(database, table, options?)` for production. Any drizzle Postgres database works.
 - `createMemoryStore({ maxKeys })` for tests and local development. State is per process. At the key cap (default 10,000) it drops expired windows, then the least recently used key.
 
 ### Database clock
@@ -64,9 +64,9 @@ const store = createPostgresStore(database, rateLimitCounters, {
 });
 ```
 
-With `clock: "database"` the upsert decides window start, window end, and reset with the database's `now()`, so every instance sharing the table uses one clock. A `now` passed to `consume` or `prune` is ignored, and `resetAt` in the result comes from the same database clock that made the decision. `prune` also compares against the database's `now()`.
+With `clock: "database"` the upsert decides window start, window end, and reset with the database's `statement_timestamp()` (the database clock as of the current statement, so it stays correct inside a long transaction), so every instance sharing the table uses one clock. Every instance must set the option: during a rolling deploy, an instance still on the caller clock can reset or prune windows the others consider live. A `now` passed to `consume` or `prune` is ignored, and `resetAt` in the result comes from the same database clock that made the decision. `prune` also compares against the database clock.
 
-Choose it on serverless or autoscaled hosts where instance clocks can drift apart: with caller clocks, one instance can reset a counter that another still treats as live. Keep the default `"caller"` when you need to control time, for example in tests that step through windows with a fixed `now`. `resetAt` is still computed on the database host, so compare it with your own clock only to the accuracy those clocks agree.
+Choose it on serverless or autoscaled hosts where instance clocks can drift apart: with caller clocks, one instance can reset a counter that another still treats as live. Keep the default `"caller"` when you need to control time, for example in tests that step through windows with a fixed `now`. `resetAt` is still computed on the database host, so `rateLimitHeaders`, which subtracts your instance's `Date.now()` from `resetAt`, can be off by the skew between that instance and the database. `consumeFailOpen`'s fail-open result still reports reset time from the caller clock.
 
 ### Pruning
 

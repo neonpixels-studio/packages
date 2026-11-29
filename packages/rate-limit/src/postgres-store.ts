@@ -14,7 +14,7 @@ export const DEFAULT_PRUNE_BATCH_SIZE = 1000;
 export interface PruneOptions {
   /** Most rows to delete in this call. Defaults to 1000. */
   batchSize?: number;
-  /** Epoch milliseconds treated as the current time. Defaults to `Date.now()`. */
+  /** Epoch milliseconds treated as the current time. Defaults to `Date.now()`. Ignored with `clock: "database"`. */
   now?: number;
 }
 
@@ -24,7 +24,7 @@ export interface PostgresStoreOptions {
   /**
    * Which clock decides window start, end, and reset. `"caller"` (default) uses
    * the `now` passed to `consume` and `prune`. `"database"` uses the database's
-   * `now()`, ignores any caller `now`, and so keeps every instance on one clock.
+   * `statement_timestamp()`, ignores any caller `now`, and so keeps every instance on one clock.
    */
   clock?: RateLimitClock;
 }
@@ -34,14 +34,26 @@ export interface PostgresRateLimitStore extends RateLimitStore {
   prune(options?: PruneOptions): Promise<number>;
 }
 
-// The `now` passed to consume() is the window clock, so every instance that
-// shares a table should run on synced clocks. Timestamps travel as ISO strings.
+// With `clock: "caller"`, the `now` passed to consume() is the window clock, so
+// every instance that shares a table should run on synced clocks. Timestamps travel as ISO strings.
 function timestampSql(epochMs: number) {
   return sql`${new Date(epochMs).toISOString()}::timestamptz`;
 }
 
+// statement_timestamp() is the database clock as of this statement, so it stays
+// correct inside a long transaction, unlike now(), which is frozen at its start.
+const DATABASE_NOW_SQL = sql`statement_timestamp()`;
+
+function assertValidClock(clock: RateLimitClock | undefined) {
+  if (clock === undefined || clock === "caller" || clock === "database") {
+    return;
+  }
+
+  throw new RangeError('clock must be "caller" or "database"');
+}
+
 function databaseWindowEndSql(windowMs: number) {
-  return sql`now() + ${windowMs}::double precision * interval '1 millisecond'`;
+  return sql`statement_timestamp() + ${windowMs}::double precision * interval '1 millisecond'`;
 }
 
 /**
@@ -55,23 +67,24 @@ export function createPostgresStore(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   database: PgDatabase<PgQueryResultHKT, any, any>,
   table: RateLimitCountersTable,
-  options: PostgresStoreOptions = {},
+  storeOptions: PostgresStoreOptions = {},
 ): PostgresRateLimitStore {
-  const useDatabaseClock = options.clock === "database";
+  assertValidClock(storeOptions.clock);
+  const useDatabaseClock = storeOptions.clock === "database";
 
-  function windowClock(policy: RateLimitPolicy, now: number) {
+  function currentTimeSql(now: number) {
     if (useDatabaseClock) {
-      return {
-        nowSql: sql`now()`,
-        windowEndSql: databaseWindowEndSql(policy.windowMs),
-      };
+      return DATABASE_NOW_SQL;
     }
 
     assertValidNow(now);
-    return {
-      nowSql: timestampSql(now),
-      windowEndSql: timestampSql(now + policy.windowMs),
-    };
+    return timestampSql(now);
+  }
+
+  function windowEndSqlFor(policy: RateLimitPolicy, now: number) {
+    return useDatabaseClock
+      ? databaseWindowEndSql(policy.windowMs)
+      : timestampSql(now + policy.windowMs);
   }
 
   async function consume(
@@ -80,16 +93,15 @@ export function createPostgresStore(
     now: number = Date.now(),
   ): Promise<RateLimitResult> {
     assertValidPolicy(policy);
-    const { nowSql, windowEndSql } = windowClock(policy, now);
+    const nowSql = currentTimeSql(now);
+    const windowEndSql = windowEndSqlFor(policy, now);
     const expired = sql`${table.expiresAt} <= ${nowSql}`;
     const [row] = await database
       .insert(table)
       .values({
         key,
         count: 1,
-        expiresAt: useDatabaseClock
-          ? windowEndSql
-          : new Date(now + policy.windowMs),
+        expiresAt: windowEndSql,
       })
       .onConflictDoUpdate({
         target: table.key,
@@ -119,18 +131,13 @@ export function createPostgresStore(
       .where(eq(table.key, key));
   }
 
-  function validDate(now: number) {
-    assertValidNow(now);
-    return new Date(now);
-  }
-
   async function prune(options: PruneOptions = {}): Promise<number> {
     const { batchSize = DEFAULT_PRUNE_BATCH_SIZE, now = Date.now() } = options;
     if (!Number.isInteger(batchSize) || batchSize < 1) {
       throw new RangeError("batchSize must be a positive integer");
     }
 
-    const expiredBefore = useDatabaseClock ? sql`now()` : validDate(now);
+    const expiredBefore = currentTimeSql(now);
     const expiredKeys = database
       .select({ key: table.key })
       .from(table)
