@@ -16,7 +16,9 @@ export {
   createPostgresStore,
   DEFAULT_PRUNE_BATCH_SIZE,
   type PostgresRateLimitStore,
+  type PostgresStoreOptions,
   type PruneOptions,
+  type RateLimitClock,
 } from "./postgres-store.ts";
 export {
   RATE_LIMIT_TABLE_NAME,

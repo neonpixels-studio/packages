@@ -18,6 +18,17 @@ export interface PruneOptions {
   now?: number;
 }
 
+export type RateLimitClock = "caller" | "database";
+
+export interface PostgresStoreOptions {
+  /**
+   * Which clock decides window start, end, and reset. `"caller"` (default) uses
+   * the `now` passed to `consume` and `prune`. `"database"` uses the database's
+   * `now()`, ignores any caller `now`, and so keeps every instance on one clock.
+   */
+  clock?: RateLimitClock;
+}
+
 export interface PostgresRateLimitStore extends RateLimitStore {
   /** Deletes up to `batchSize` expired rows and returns how many it removed. */
   prune(options?: PruneOptions): Promise<number>;
@@ -27,6 +38,10 @@ export interface PostgresRateLimitStore extends RateLimitStore {
 // shares a table should run on synced clocks. Timestamps travel as ISO strings.
 function timestampSql(epochMs: number) {
   return sql`${new Date(epochMs).toISOString()}::timestamptz`;
+}
+
+function databaseWindowEndSql(windowMs: number) {
+  return sql`now() + ${windowMs}::double precision * interval '1 millisecond'`;
 }
 
 /**
@@ -40,20 +55,42 @@ export function createPostgresStore(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   database: PgDatabase<PgQueryResultHKT, any, any>,
   table: RateLimitCountersTable,
+  options: PostgresStoreOptions = {},
 ): PostgresRateLimitStore {
+  const useDatabaseClock = options.clock === "database";
+
+  function windowClock(policy: RateLimitPolicy, now: number) {
+    if (useDatabaseClock) {
+      return {
+        nowSql: sql`now()`,
+        windowEndSql: databaseWindowEndSql(policy.windowMs),
+      };
+    }
+
+    assertValidNow(now);
+    return {
+      nowSql: timestampSql(now),
+      windowEndSql: timestampSql(now + policy.windowMs),
+    };
+  }
+
   async function consume(
     key: string,
     policy: RateLimitPolicy,
     now: number = Date.now(),
   ): Promise<RateLimitResult> {
     assertValidPolicy(policy);
-    assertValidNow(now);
-    const nowSql = timestampSql(now);
-    const windowEndSql = timestampSql(now + policy.windowMs);
+    const { nowSql, windowEndSql } = windowClock(policy, now);
     const expired = sql`${table.expiresAt} <= ${nowSql}`;
     const [row] = await database
       .insert(table)
-      .values({ key, count: 1, expiresAt: new Date(now + policy.windowMs) })
+      .values({
+        key,
+        count: 1,
+        expiresAt: useDatabaseClock
+          ? windowEndSql
+          : new Date(now + policy.windowMs),
+      })
       .onConflictDoUpdate({
         target: table.key,
         set: {
@@ -82,14 +119,18 @@ export function createPostgresStore(
       .where(eq(table.key, key));
   }
 
+  function validDate(now: number) {
+    assertValidNow(now);
+    return new Date(now);
+  }
+
   async function prune(options: PruneOptions = {}): Promise<number> {
     const { batchSize = DEFAULT_PRUNE_BATCH_SIZE, now = Date.now() } = options;
     if (!Number.isInteger(batchSize) || batchSize < 1) {
       throw new RangeError("batchSize must be a positive integer");
     }
 
-    assertValidNow(now);
-    const expiredBefore = new Date(now);
+    const expiredBefore = useDatabaseClock ? sql`now()` : validDate(now);
     const expiredKeys = database
       .select({ key: table.key })
       .from(table)

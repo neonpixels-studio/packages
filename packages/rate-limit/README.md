@@ -47,7 +47,7 @@ if (!result.allowed) {
 }
 ```
 
-`consume` is a single `INSERT ... ON CONFLICT DO UPDATE` that opens a new window when the stored one has ended and increments otherwise, so concurrent requests each get a distinct count. Window timing uses the `now` you pass (default `Date.now()`), so instances that share a table should have synced clocks.
+`consume` is a single `INSERT ... ON CONFLICT DO UPDATE` that opens a new window when the stored one has ended and increments otherwise, so concurrent requests each get a distinct count. By default, window timing uses the `now` you pass (default `Date.now()`), so instances that share a table should have synced clocks. See [Database clock](#database-clock) to remove that requirement.
 
 ### Stores
 
@@ -55,6 +55,18 @@ Both stores implement `consume(key, policy, now?)`, returning `{ allowed, limit,
 
 - `createPostgresStore(database, table)` for production. Any drizzle Postgres database works.
 - `createMemoryStore({ maxKeys })` for tests and local development. State is per process. At the key cap (default 10,000) it drops expired windows, then the least recently used key.
+
+### Database clock
+
+```ts
+const store = createPostgresStore(database, rateLimitCounters, {
+  clock: "database",
+});
+```
+
+With `clock: "database"` the upsert decides window start, window end, and reset with the database's `now()`, so every instance sharing the table uses one clock. A `now` passed to `consume` or `prune` is ignored, and `resetAt` in the result comes from the same database clock that made the decision. `prune` also compares against the database's `now()`.
+
+Choose it on serverless or autoscaled hosts where instance clocks can drift apart: with caller clocks, one instance can reset a counter that another still treats as live. Keep the default `"caller"` when you need to control time, for example in tests that step through windows with a fixed `now`. `resetAt` is still computed on the database host, so compare it with your own clock only to the accuracy those clocks agree.
 
 ### Pruning
 

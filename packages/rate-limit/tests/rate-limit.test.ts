@@ -189,6 +189,98 @@ describe("postgres store", () => {
   });
 });
 
+describe("postgres store with the database clock", () => {
+  const store = createPostgresStore(database, table, { clock: "database" });
+  const FAR_PAST = START;
+  const FAR_FUTURE = Date.UTC(2100, 0, 1);
+
+  async function expireRow(key: string) {
+    await client.query(
+      "UPDATE rate_limit_counters SET expires_at = now() - interval '1 second' WHERE key = $1",
+      [key],
+    );
+  }
+
+  it("opens a window from the database clock on a first hit", async () => {
+    const before = Date.now();
+    const result = await store.consume("a", POLICY);
+    const after = Date.now();
+    expect(result).toMatchObject({ allowed: true, remaining: 2, limit: 3 });
+    expect(result.resetAt).toBeGreaterThanOrEqual(
+      before + POLICY.windowMs - 5_000,
+    );
+    expect(result.resetAt).toBeLessThanOrEqual(after + POLICY.windowMs + 5_000);
+  });
+
+  it("counts a hit inside the window and denies past the limit", async () => {
+    const results = [];
+    for (let hit = 0; hit < 4; hit += 1) {
+      results.push(await store.consume("a", POLICY));
+    }
+    expect(results.map((result) => result.allowed)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(results.map((result) => result.remaining)).toEqual([2, 1, 0, 0]);
+    expect(new Set(results.map((result) => result.resetAt)).size).toBe(1);
+  });
+
+  it("starts a new window after the stored one ends", async () => {
+    for (let hit = 0; hit < 4; hit += 1) {
+      await store.consume("a", POLICY);
+    }
+    await expireRow("a");
+    const result = await store.consume("a", POLICY);
+    expect(result).toMatchObject({ allowed: true, remaining: 2 });
+    expect(result.resetAt).toBeGreaterThan(Date.now());
+  });
+
+  it("ignores a caller now far in the past or the future", async () => {
+    const decisions = [];
+    for (const now of [FAR_PAST, FAR_FUTURE, undefined, FAR_PAST, FAR_FUTURE]) {
+      const { allowed, remaining } = await store.consume("a", POLICY, now);
+      decisions.push({ allowed, remaining });
+    }
+    expect(decisions).toEqual([
+      { allowed: true, remaining: 2 },
+      { allowed: true, remaining: 1 },
+      { allowed: true, remaining: 0 },
+      { allowed: false, remaining: 0 },
+      { allowed: false, remaining: 0 },
+    ]);
+    const stored = await client.query<{ expires_at: Date }>(
+      "SELECT expires_at FROM rate_limit_counters WHERE key = 'a'",
+    );
+    const expiresAt = stored.rows[0]!.expires_at.getTime();
+    expect(Math.abs(expiresAt - (Date.now() + POLICY.windowMs))).toBeLessThan(
+      10_000,
+    );
+  });
+
+  it("does not validate a caller now it ignores", async () => {
+    await expect(store.consume("a", POLICY, Number.NaN)).resolves.toMatchObject(
+      { allowed: true },
+    );
+  });
+
+  it("prunes by the database clock", async () => {
+    await store.consume("live", POLICY);
+    await store.consume("dead", POLICY);
+    await expireRow("dead");
+    expect(await store.prune({ now: FAR_FUTURE })).toBe(1);
+    const rows = await client.query("SELECT key FROM rate_limit_counters");
+    expect(rows.rows).toEqual([{ key: "live" }]);
+  });
+
+  it("leaves the caller clock as the default", async () => {
+    const defaultStore = createPostgresStore(database, table, {});
+    const result = await defaultStore.consume("a", POLICY, START);
+    expect(result.resetAt).toBe(START + POLICY.windowMs);
+  });
+});
+
 describe("memory store", () => {
   it("limits, rolls over, and refunds like the Postgres store", async () => {
     const store = createMemoryStore();
