@@ -36,5 +36,8 @@
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
   }
 }

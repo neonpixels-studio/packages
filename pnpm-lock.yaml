@@ -429,7 +429,11 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.1)(@opentelemetry/api@1.9.1)
 
-  packages/scripts: {}
+  packages/scripts:
+    devDependencies:
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/security: {}
 
