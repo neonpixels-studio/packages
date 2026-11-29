@@ -107,6 +107,35 @@ describe("runAuditGate", () => {
     });
   });
 
+  describe("a stale allowlist entry", () => {
+    const files = {
+      "audit-allowlist.json": JSON.stringify([
+        { id: "GHSA-aaaa-bbbb-cccc", reason: "No fix", expires: "2027-01-01" },
+      ]),
+    };
+
+    it("is not called removable in a production run", () => {
+      const environment = auditEnvironment({ files });
+      expect(runAuditGate([], environment)).toBe(0);
+      const warning = errors.join("\n");
+      expect(warning).toContain("GHSA-aaaa-bbbb-cccc");
+      expect(warning).toContain("--include-dev");
+      expect(warning).not.toContain("remove it");
+      expect(environment.summaries[0]).not.toContain("safe to remove");
+    });
+
+    it("is still called removable in an --include-dev run", () => {
+      const environment = auditEnvironment({ files });
+      expect(runAuditGate(["--include-dev"], environment)).toBe(0);
+      expect(errors.join("\n")).toContain(
+        "stale allowlist entry GHSA-aaaa-bbbb-cccc, remove it",
+      );
+      expect(environment.summaries[0]).toContain(
+        "Stale allowlist entries (safe to remove):",
+      );
+    });
+  });
+
   it("asks the audit for the scope the flag selects", () => {
     const scopes: string[] = [];
     const runAudit = (_manager: string, scope: string) => {

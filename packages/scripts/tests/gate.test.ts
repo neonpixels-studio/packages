@@ -109,4 +109,15 @@ describe("formatSummary", () => {
     expect(summary).toContain("- GHSA-old-old-old");
     expect(summary).toContain("GHSA-new-new-new [high] pkg is not allowlisted");
   });
+
+  it("words stale entries by scope", () => {
+    const result = evaluateAudit([], [ENTRY], NOW);
+    const production = formatSummary(result, "production");
+    expect(production).toContain("may still need");
+    expect(production).not.toContain("safe to remove");
+    expect(production).toContain("- GHSA-aaaa-bbbb-cccc");
+    const everything = formatSummary(result, "all");
+    expect(everything).toContain("Stale allowlist entries (safe to remove):");
+    expect(everything).toContain("- GHSA-aaaa-bbbb-cccc");
+  });
 });

@@ -2,7 +2,12 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parseAllowlist, type AllowlistEntry } from "./allowlist.ts";
-import { evaluateAudit, formatSummary, type GateResult } from "./gate.ts";
+import {
+  describeStaleEntry,
+  evaluateAudit,
+  formatSummary,
+  type GateResult,
+} from "./gate.ts";
 import {
   auditCommandFor,
   detectPackageManager,
@@ -90,7 +95,7 @@ function loadAllowlist(
 function printResult(result: GateResult, scope: AuditScope): void {
   console.log(`np-audit-gate: audited ${SCOPE_LABELS[scope]}`);
   for (const entry of result.staleEntries) {
-    console.warn(`np-audit-gate: stale allowlist entry ${entry.id}, remove it`);
+    console.warn(`np-audit-gate: ${describeStaleEntry(entry, scope)}`);
   }
   for (const failure of result.failures) {
     console.error(`np-audit-gate: ${failure}`);
