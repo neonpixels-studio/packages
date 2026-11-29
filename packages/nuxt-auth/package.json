@@ -44,11 +44,11 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@clerk/backend": "3.31.4",
-    "@clerk/nuxt": "3.1.30",
-    "@clerk/vue": "2.5.28",
+    "@clerk/backend": "3.33.1",
+    "@clerk/nuxt": "3.1.33",
+    "@clerk/vue": "2.5.29",
     "@nuxt/kit": "^4.7.0",
-    "@sentry/nuxt": "11.16.0",
+    "@sentry/nuxt": "11.18.0",
     "h3": "^1.15.4",
     "happy-dom": "^21.0.4",
     "nitropack": "^2.14.0",

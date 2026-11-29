@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@electric-sql/pglite": "^0.5.16",
+    "@electric-sql/pglite": "^0.6.0",
     "@neondatabase/serverless": "^1.2.0",
     "drizzle-orm": "^0.45.0"
   },
@@ -44,7 +44,7 @@
     }
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.16",
+    "@electric-sql/pglite": "^0.6.0",
     "@neondatabase/serverless": "^1.2.0",
     "drizzle-orm": "^0.45.4"
   }
