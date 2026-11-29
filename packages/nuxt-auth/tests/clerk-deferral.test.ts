@@ -40,6 +40,30 @@ describe("shouldDeferClerk", () => {
     expect(shouldDeferClerk("/", "", DEFERRED)).toBe(true);
   });
 
+  it("does not defer a request carrying a Clerk handshake or dev-browser parameter", () => {
+    expect(
+      shouldDeferClerk("/pricing", "", DEFERRED, "?__clerk_handshake=abc"),
+    ).toBe(false);
+    expect(
+      shouldDeferClerk("/pricing", "", DEFERRED, "a=1&__clerk_db_jwt=abc"),
+    ).toBe(false);
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "__clerk_x")).toBe(false);
+  });
+
+  it("does not count a value that merely contains __clerk", () => {
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "?next=__clerk_x")).toBe(
+      true,
+    );
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "?a__clerk=1")).toBe(
+      true,
+    );
+  });
+
+  it("still defers with an unrelated query and no cookies", () => {
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "?utm=x")).toBe(true);
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "")).toBe(true);
+  });
+
   it("does not defer when the request carries a session cookie", () => {
     expect(shouldDeferClerk("/pricing", "__session=abc", DEFERRED)).toBe(false);
   });

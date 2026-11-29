@@ -207,7 +207,7 @@ export default defineNuxtConfig({
 });
 ```
 
-A page is deferred only when its path is in the list (a trailing slash is ignored) and the request carries no Clerk session cookie (`__session`, or `__client_uat` with a value other than `0`). The decision is a pure function of the path and the `Cookie` header, so the server and the first client render agree. `shouldDeferClerk(path, cookieHeader, deferredPaths)` is exported from `@neon-pixels/nuxt-auth/build`.
+A page is deferred only when its path is in the list (a trailing slash is ignored), the request carries no Clerk session cookie (`__session`, or `__client_uat` with a value other than `0`), and the URL has no query parameter whose name starts with `__clerk` (`__clerk_handshake`, `__clerk_db_jwt`, and the rest). Those parameters mean Clerk is completing a handshake or syncing a development browser, which usually happens before a session cookie exists, so Clerk runs on that request. Only parameter names count, never values. The decision is a pure function of the path, the `Cookie` header, and the query string, so the server and the first client render agree. `shouldDeferClerk(path, cookieHeader, deferredPaths, search?)` is exported from `@neon-pixels/nuxt-auth/build`.
 
 On a deferred page:
 
@@ -336,4 +336,4 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 
 ## Pure functions
 
-`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, and the constants above.
+`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, and the constants above.

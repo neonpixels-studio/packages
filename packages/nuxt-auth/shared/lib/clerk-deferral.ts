@@ -2,6 +2,8 @@ const SESSION_COOKIE = "__session";
 const CLIENT_UAT_COOKIE = "__client_uat";
 // Clerk writes "0" to `__client_uat` once the visitor is signed out.
 const SIGNED_OUT_CLIENT_UAT = "0";
+// Clerk names its handshake and development-browser parameters with this prefix.
+const CLERK_QUERY_PREFIX = "__clerk";
 // Clerk suffixes its cookie names per instance (`__session_abc123`).
 const INSTANCE_SUFFIX = /^_[^=;\s]+$/;
 
@@ -59,17 +61,35 @@ export function isDeferredPath(
 }
 
 /**
- * Clerk is skipped only for a path the app lists and a visitor with no Clerk
- * session. It is a pure function of the path and the Cookie header, so the
- * server and the first client render always agree.
+ * Whether the query string has a parameter whose name starts with `__clerk`
+ * (`__clerk_handshake`, `__clerk_db_jwt`, and the rest). Clerk adds these to
+ * complete a handshake or sync a development browser. Only names count, never
+ * values. Accepts the string with or without its leading `?`.
+ */
+export function hasClerkQueryParameter(search: string): boolean {
+  const query = search.startsWith("?") ? search.slice(1) : search;
+  return query
+    .split("&")
+    .some((pair) => pair.split("=", 1)[0]?.startsWith(CLERK_QUERY_PREFIX));
+}
+
+/**
+ * Clerk is skipped only for a path the app lists, a visitor with no Clerk
+ * session, and a URL with no Clerk query parameter: a request mid-handshake
+ * usually has no session cookie yet but needs Clerk to finish. It is a pure
+ * function of the path, the Cookie header, and the query string, so the server
+ * and the first client render always agree.
  */
 export function shouldDeferClerk(
   path: string,
   cookieHeader: string,
   deferredPaths: readonly string[],
+  search = "",
 ): boolean {
   return (
-    isDeferredPath(path, deferredPaths) && !hasClerkSessionCookie(cookieHeader)
+    isDeferredPath(path, deferredPaths) &&
+    !hasClerkSessionCookie(cookieHeader) &&
+    !hasClerkQueryParameter(search)
   );
 }
 

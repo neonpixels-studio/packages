@@ -55,6 +55,24 @@ describe("the page middleware", () => {
     expect(clerk.authenticate).not.toHaveBeenCalled();
   });
 
+  it("runs clerkMiddleware on a deferred page whose URL carries a Clerk parameter", async () => {
+    await runMiddleware({
+      path: "/pricing?__clerk_handshake=abc",
+      headers: {},
+    });
+    await runMiddleware({
+      path: "/pricing/?a=1&__clerk_db_jwt=abc#top",
+      headers: {},
+    });
+    expect(clerk.authenticate).toHaveBeenCalledTimes(2);
+  });
+
+  it("still skips a deferred page when `__clerk` is only in a value or the fragment", async () => {
+    await runMiddleware({ path: "/pricing?next=__clerk_x", headers: {} });
+    await runMiddleware({ path: "/pricing#__clerk_x=1", headers: {} });
+    expect(clerk.authenticate).not.toHaveBeenCalled();
+  });
+
   it("runs clerkMiddleware on a deferred page when a session cookie is present", async () => {
     await runMiddleware({
       path: "/pricing",

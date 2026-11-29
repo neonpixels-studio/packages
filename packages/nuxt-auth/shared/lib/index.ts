@@ -48,6 +48,7 @@ export type {
   SessionAuthContext,
 } from "../types/auth.ts";
 export {
+  hasClerkQueryParameter,
   hasClerkSessionCookie,
   isDeferredPath,
   reloadTargetFor,

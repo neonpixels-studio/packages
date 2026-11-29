@@ -22,6 +22,12 @@ function pageAuthenticator(): PageAuthenticator {
   return authenticatePage;
 }
 
+function queryOf(path: string): string {
+  const withoutFragment = path.split("#", 1)[0] ?? "";
+  const queryStart = withoutFragment.indexOf("?");
+  return queryStart === -1 ? "" : withoutFragment.slice(queryStart + 1);
+}
+
 // Clerk is not installed on a deferred page, so nothing reads this state.
 function isDeferredPage(event: { path: string }): boolean {
   const { deferredPaths } = useRuntimeConfig(event as never).public.auth;
@@ -29,6 +35,7 @@ function isDeferredPage(event: { path: string }): boolean {
     pathnameOf(event.path),
     getHeader(event as never, "cookie") ?? "",
     deferredPaths,
+    queryOf(event.path),
   );
 }
 
