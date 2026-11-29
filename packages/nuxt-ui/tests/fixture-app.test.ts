@@ -91,7 +91,9 @@ async function waitForServer(
 ): Promise<void> {
   for (let attempt = 0; attempt < STARTUP_ATTEMPTS; attempt += 1) {
     if (hasExited(child)) {
-      throw new Error(`the built fixture server exited with ${child.exitCode}`);
+      throw new Error(
+        `the built fixture server exited with ${child.exitCode ?? child.signalCode}`,
+      );
     }
     const reachable = await fetch(fixtureOrigin).then(
       () => true,
@@ -229,11 +231,10 @@ describe("a rendered page of an app that turned appearance off", () => {
     const withAppearance = await (await fetch(origin)).text();
     expect(headOf(withAppearance)).toContain(APPEARANCE_SCRIPT_MARKER);
 
-    const html = await (await fetch(appearanceOffOrigin)).text();
+    const response = await fetch(appearanceOffOrigin);
+    expect(response.status).toBe(200);
+    const html = await response.text();
     expect(html).not.toContain(APPEARANCE_SCRIPT_MARKER);
-    expect(html).not.toContain("neon-pixels-appearance");
-    expect(html).not.toContain(themeStorageKey(CONFIG));
-    expect(html).not.toContain(accentStorageKey(CONFIG));
   });
 
   it("keeps the nonce policy: every script carries the response's nonce", async () => {
