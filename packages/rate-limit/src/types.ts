@@ -14,7 +14,7 @@ export interface RateLimitResult {
 }
 
 export interface RateLimitStore {
-  /** Counts one request against `key`. `now` is epoch milliseconds. */
+  /** Counts one request against `key`. `now` is epoch milliseconds; a store that uses its own clock ignores it. */
   consume(
     key: string,
     policy: RateLimitPolicy,
