@@ -70,7 +70,15 @@ Stores the denial and sets `ga-disable-<measurementId>` for the page. When an ea
 
 ### `loadGoogleAnalytics(measurementId, { document, window })`
 
-Injects gtag.js once per window however often it is called, with Google signals and ad personalization turned off. It sends no Consent Mode commands: call it only after a grant. It defines no `window.gtag`: push to `window.dataLayer` yourself to send events. A second measurement id on the same window is configured without a second tag. Calling it again after `deny()` clears the disable flag without adding a second tag.
+Injects gtag.js once per window however often it is called, with Google signals and ad personalization turned off. It sends no Consent Mode commands: call it only after a grant. It defines no `window.gtag`: send events with `trackGoogleAnalyticsEvent`. A second measurement id on the same window is configured without a second tag. Calling it again after `deny()` clears the disable flag without adding a second tag.
+
+### `trackGoogleAnalyticsEvent(window, eventName, params?)`
+
+Queues a gtag `event` command on `window.dataLayer` in the `arguments`-object shape gtag.js requires (a plain array is silently ignored). It does nothing when `loadGoogleAnalytics` has not configured that window, so an event is never queued before a grant and sent after a later one, and it does nothing while analytics is disabled for any measurement id on the window (as after `deny()`). It never throws.
+
+```ts
+trackGoogleAnalyticsEvent(window, "sign_up", { method: "email" });
+```
 
 ### `createBrowserStorage(resolveStorage)`
 

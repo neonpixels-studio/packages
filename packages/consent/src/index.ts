@@ -7,7 +7,11 @@ export { createBrowserStorage } from "./browser-storage.ts";
 export { createConsent } from "./consent.ts";
 export type { Consent, ConsentOptions } from "./consent.ts";
 export { hasPrivacySignal } from "./signals.ts";
-export { loadGoogleAnalytics, GTAG_SCRIPT_URL } from "./google-analytics.ts";
+export {
+  loadGoogleAnalytics,
+  trackGoogleAnalyticsEvent,
+  GTAG_SCRIPT_URL,
+} from "./google-analytics.ts";
 export type {
   AnalyticsBrowser,
   AnalyticsDocument,
