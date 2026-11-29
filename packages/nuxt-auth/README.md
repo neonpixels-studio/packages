@@ -207,13 +207,13 @@ export default defineNuxtConfig({
 });
 ```
 
-A page is deferred only when its path is in the list (a trailing slash is ignored) and the request carries no Clerk session cookie (`__session`, or `__client_uat` with a value other than `0`). The decision is a pure function of the path and the `Cookie` header, so the server and the first client render agree. `shouldDeferClerk(path, cookieHeader, deferredPaths)` is exported from `@neon-pixels/nuxt-auth/build`.
+A page is deferred only when its path is in the list (a trailing slash is ignored), the request carries no Clerk session cookie (`__session`, or `__client_uat` with a value other than `0`), and the URL has no query parameter whose name starts with `__clerk` (`__clerk_handshake`, `__clerk_db_jwt`, and the rest). Those parameters mean Clerk is completing a handshake or syncing a development browser, which usually happens before a session cookie exists, so Clerk runs on that request. Only parameter names count, never values. The decision is a pure function of the path, the `Cookie` header, and the query string, so the server and the first client render agree. `shouldDeferClerk(path, cookieHeader, deferredPaths, search?)` is exported from `@neon-pixels/nuxt-auth/build`.
 
 On a deferred page:
 
 - Clerk is not loaded on the server or the client, and the page middleware does not run `clerkMiddleware()`.
 - The composables below report a settled signed-out state: loaded, not signed in, no user.
-- Navigating to any page that is not deferred is a full page load, so the destination starts with Clerk installed.
+- Navigating to any page that is not deferred, or to a listed page whose URL carries a `__clerk` parameter, is a full page load, so the destination starts with Clerk installed.
 - Every other Clerk composable (`useSession`, `useOrganization`, `useSignIn`, and the rest) and every Clerk component (`<SignedIn>`, `<UserButton>`, `<SignIn>`) needs Clerk installed and throws there. Keep them out of a layout shared with a deferred page.
 
 Do not list a page that shows signed-in content, or a page whose HTML is prerendered or cached across visitors (`routeRules` `prerender`, `swr`, or `isr`): the decision is made again in the browser from its own cookies, so cached HTML rendered for one kind of visitor would not match what another one needs. The layer also assumes `app.baseURL` is `/`. A visitor whose session cookie is missing or expired sees the deferred, signed-out version of a listed page.
@@ -336,4 +336,4 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 
 ## Pure functions
 
-`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, and the constants above.
+`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `queryOf`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, and the constants above.

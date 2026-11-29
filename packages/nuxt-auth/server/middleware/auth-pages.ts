@@ -1,6 +1,6 @@
 import { clerkMiddleware } from "@clerk/nuxt/server";
 import { isApiPath, pathnameOf } from "../../shared/lib/bearer.ts";
-import { shouldDeferClerk } from "../../shared/lib/clerk-deferral.ts";
+import { queryOf, shouldDeferClerk } from "../../shared/lib/clerk-deferral.ts";
 
 type PageAuthenticator = ReturnType<typeof clerkMiddleware>;
 
@@ -29,6 +29,7 @@ function isDeferredPage(event: { path: string }): boolean {
     pathnameOf(event.path),
     getHeader(event as never, "cookie") ?? "",
     deferredPaths,
+    queryOf(event.path),
   );
 }
 

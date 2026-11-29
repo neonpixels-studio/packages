@@ -26,9 +26,17 @@ const PUBLIC_CLERK_CONFIG = {
   jsUrl: "https://js",
 };
 
-function stubBrowser(options: { path: string; cookie: string }): void {
+function stubBrowser(options: {
+  path: string;
+  cookie: string;
+  search?: string;
+}): void {
   vi.stubGlobal("window", {
-    location: { origin: ORIGIN, pathname: options.path },
+    location: {
+      origin: ORIGIN,
+      pathname: options.path,
+      search: options.search ?? "",
+    },
     fetch: vi.fn(),
   });
   vi.stubGlobal("document", { cookie: options.cookie });
@@ -107,6 +115,19 @@ describe("the Clerk plugin", () => {
 
   it("installs Clerk on a listed page when a session cookie is present", async () => {
     stubBrowser({ path: "/pricing", cookie: "__session=abc" });
+    stubNuxt(["/pricing"], {});
+    const plugin = await loadClerkPlugin();
+    const result = plugin.setup({ vueApp: { use } });
+    expect(use).toHaveBeenCalledTimes(1);
+    expect(result?.provide.clerkDeferral).toBeNull();
+  });
+
+  it("installs Clerk on a listed page whose URL carries a Clerk handshake parameter", async () => {
+    stubBrowser({
+      path: "/pricing",
+      cookie: "theme=dark",
+      search: "?__clerk_handshake=abc",
+    });
     stubNuxt(["/pricing"], {});
     const plugin = await loadClerkPlugin();
     const result = plugin.setup({ vueApp: { use } });

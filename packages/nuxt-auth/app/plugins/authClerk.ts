@@ -27,6 +27,10 @@ function currentPath(): string {
     : window.location.pathname;
 }
 
+function currentSearch(): string {
+  return import.meta.server ? useRequestURL().search : window.location.search;
+}
+
 function currentCookieHeader(): string {
   return import.meta.server
     ? (useRequestHeaders(["cookie"]).cookie ?? "")
@@ -127,6 +131,7 @@ export default defineNuxtPlugin({
       currentPath(),
       currentCookieHeader(),
       deferredPaths,
+      currentSearch(),
     );
     const clerkDeferral = deferred
       ? startDeferredClerk(deferredPaths)

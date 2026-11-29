@@ -48,8 +48,10 @@ export type {
   SessionAuthContext,
 } from "../types/auth.ts";
 export {
+  hasClerkQueryParameter,
   hasClerkSessionCookie,
   isDeferredPath,
+  queryOf,
   reloadTargetFor,
   shouldDeferClerk,
 } from "./clerk-deferral.ts";

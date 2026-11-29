@@ -492,6 +492,7 @@ describe("a deferred page", () => {
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('data-clerk="deferred"');
+    expect(html).toContain('data-server-auth="undefined"');
     expect(html).toContain('data-loaded="true"');
     expect(html).toContain('data-signed-in="false"');
     expect(html).toContain('data-user="none"');
@@ -513,6 +514,22 @@ describe("a deferred page", () => {
     expect(html).toContain("clerk-initial-state");
     expect(html).toContain('data-signed-in="true"');
     expect(html).toContain('data-user-id="user_cookie"');
+  });
+
+  it("runs Clerk for a request carrying a Clerk handshake parameter, and tells the client", async () => {
+    for (const parameter of ["__clerk_handshake", "__clerk_db_jwt"]) {
+      const response = await page(`/deferred?${parameter}=fixture`);
+      const html = await response.text();
+      expect(response.status).toBe(200);
+      expect(html).not.toContain('data-clerk="deferred"');
+      expect(html).toContain('data-clerk="installed"');
+      expect(html).toContain('data-server-auth="function"');
+    }
+  });
+
+  it("still defers a listed page whose query only mentions __clerk in a value", async () => {
+    const html = await (await page("/deferred?next=__clerk_handshake")).text();
+    expect(html).toContain('data-clerk="deferred"');
   });
 
   it("still loads Clerk for a page that is not in the list", async () => {

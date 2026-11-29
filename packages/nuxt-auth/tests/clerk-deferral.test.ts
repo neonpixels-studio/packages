@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasClerkSessionCookie,
   isDeferredPath,
+  queryOf,
   reloadTargetFor,
   shouldDeferClerk,
 } from "../shared/lib/clerk-deferral.ts";
@@ -38,6 +39,39 @@ describe("shouldDeferClerk", () => {
     expect(shouldDeferClerk("/pricing/", "", DEFERRED)).toBe(true);
     expect(shouldDeferClerk("/pricing", "", ["/pricing/"])).toBe(true);
     expect(shouldDeferClerk("/", "", DEFERRED)).toBe(true);
+  });
+
+  it("does not defer a request carrying a Clerk handshake or dev-browser parameter", () => {
+    expect(
+      shouldDeferClerk("/pricing", "", DEFERRED, "?__clerk_handshake=abc"),
+    ).toBe(false);
+    expect(
+      shouldDeferClerk("/pricing", "", DEFERRED, "a=1&__clerk_db_jwt=abc"),
+    ).toBe(false);
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "__clerk_x")).toBe(false);
+  });
+
+  it("does not count a value that merely contains __clerk", () => {
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "?next=__clerk_x")).toBe(
+      true,
+    );
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "?a__clerk=1")).toBe(
+      true,
+    );
+  });
+
+  it("reads names the way Clerk does: percent-decoded, after one leading ?", () => {
+    expect(
+      shouldDeferClerk("/pricing", "", DEFERRED, "?%5F%5Fclerk_handshake=a"),
+    ).toBe(false);
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "??__clerk_x=1")).toBe(
+      true,
+    );
+  });
+
+  it("still defers with an unrelated query and no cookies", () => {
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "?utm=x")).toBe(true);
+    expect(shouldDeferClerk("/pricing", "", DEFERRED, "")).toBe(true);
   });
 
   it("does not defer when the request carries a session cookie", () => {
@@ -94,8 +128,30 @@ describe("isDeferredPath", () => {
   });
 });
 
+describe("queryOf", () => {
+  it("keeps the leading ? and drops the fragment", () => {
+    expect(queryOf("/pricing?a=1#top")).toBe("?a=1");
+    expect(queryOf("/pricing??a=1")).toBe("??a=1");
+  });
+
+  it("is empty with no query, or when the ? is only in the fragment", () => {
+    expect(queryOf("/pricing")).toBe("");
+    expect(queryOf("/pricing#?a=1")).toBe("");
+  });
+});
+
 describe("reloadTargetFor", () => {
   const ORIGIN = "https://app.example.com";
+
+  it("loads the full document for a deferred page whose URL carries a Clerk parameter", () => {
+    expect(
+      reloadTargetFor(
+        { path: "/docs", fullPath: "/docs?__clerk_db_jwt=abc" },
+        ORIGIN,
+        DEFERRED,
+      ),
+    ).toBe("https://app.example.com/docs?__clerk_db_jwt=abc");
+  });
 
   it("stays in the app for another deferred page", () => {
     expect(
