@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { resolveAppearanceConfig } from "../shared/lib/index.ts";
+import {
+  failAppearanceOff,
+  isAppearanceOff,
+  resolveAppearanceConfig,
+} from "../shared/lib/index.ts";
 
 describe("resolveAppearanceConfig", () => {
   it.each([undefined, {}, { storagePrefix: "" }])(
@@ -38,5 +42,22 @@ describe("resolveAppearanceConfig", () => {
         defaultAccent: "a",
       }),
     ).toThrow(/accents must hold non-empty strings/);
+  });
+});
+
+describe("isAppearanceOff", () => {
+  it("is true only for false", () => {
+    expect(isAppearanceOff(false)).toBe(true);
+    expect(isAppearanceOff(undefined)).toBe(false);
+    expect(isAppearanceOff({})).toBe(false);
+    expect(isAppearanceOff({ storagePrefix: "app" })).toBe(false);
+  });
+});
+
+describe("failAppearanceOff", () => {
+  it("names the caller and the option to remove", () => {
+    expect(() => failAppearanceOff("useAppearance()")).toThrow(
+      /@neon-pixels\/nuxt-ui: useAppearance\(\) needs appearance, but appConfig\.appearance is false\. Remove `appearance: false`/,
+    );
   });
 });

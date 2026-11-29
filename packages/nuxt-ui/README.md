@@ -57,6 +57,26 @@ Peer dependencies: `nuxt` 4, `vue` 3, and `@sentry/nuxt` 11 (required by `@neon-
    }
    ```
 
+## Turn appearance off
+
+An app that handles light and dark mode itself, for example one that stores the choice per account, can keep the consent wiring and the components and switch the appearance half off:
+
+```ts
+// app/app.config.ts
+export default defineAppConfig({
+  appearance: false,
+});
+```
+
+With `appearance: false` the layer:
+
+- adds no script to `<head>` and does nothing in its appearance plugin, so it never writes the `dark` class, the `data-accent` attribute, or the `<prefix>:theme` and `<prefix>:accent` storage keys;
+- does not require `storagePrefix` or any other appearance key;
+- makes `useAppearance()` and `defineAppearanceSync()` throw an error that says `appConfig.appearance is false`. They stay auto-imported, so the error appears on the first call rather than as a missing import;
+- leaves `useConsent`, the consent banner, the cookie settings link, and every component working. The nonce policy from `@neon-pixels/nuxt-base` is the same in both modes.
+
+The app then owns the document in full. The components read the `--ui-*` tokens (see "Token contract"), so the app must provide them for light and for dark, and set its own `dark` class or equivalent. Leave `appearance` unset (or configured as above) for the default behavior.
+
 ## `useAppearance()`
 
 Auto-imported. Returns `{ theme, resolvedTheme, accent, accents, setTheme, setAccent, cycleTheme, syncFromAccount }`.

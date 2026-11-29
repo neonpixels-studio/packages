@@ -33,6 +33,19 @@ function checkDefaultAccent(
   );
 }
 
+export function isAppearanceOff(
+  input: AppearanceConfigInput | false | undefined,
+): input is false {
+  return input === false;
+}
+
+// Throws for code that needs appearance when the app switched it off.
+export function failAppearanceOff(what: string): never {
+  return fail(
+    `${what} needs appearance, but appConfig.appearance is false. Remove \`appearance: false\` from app.config.ts, or stop calling ${what}.`,
+  );
+}
+
 // Throws a message that names the missing key, so a misconfigured app fails on first use.
 export function resolveAppearanceConfig(
   input: AppearanceConfigInput | undefined,

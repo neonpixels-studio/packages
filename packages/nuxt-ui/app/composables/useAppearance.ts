@@ -1,7 +1,14 @@
 import { computed, readonly } from "vue";
-import { resolveTheme } from "../../shared/lib/index.ts";
+import {
+  failAppearanceOff,
+  isAppearanceOff,
+  resolveTheme,
+} from "../../shared/lib/index.ts";
 
 export function useAppearance() {
+  if (isAppearanceOff(useAppConfig().appearance)) {
+    failAppearanceOff("useAppearance()");
+  }
   const nuxtApp = useNuxtApp();
   const { $appearanceController, $appearanceConfig, $appearanceState } =
     nuxtApp;
