@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeDifference } from "../src/template-sync/diff.ts";
 import { TEMPLATE_FILES } from "../src/template-sync/manifest.ts";
@@ -178,6 +179,159 @@ describe("dependabot neon-pixels group", () => {
     expect(read(".github/dependabot.yml")).toBe(oldTemplate);
     sync(["--stack", "node"]);
     expect(read(".github/dependabot.yml")).toBe(current);
+  });
+});
+
+const STACK_NAMES = ["nuxt", "vitepress", "node"] as const;
+const VITE_GROUP_PATTERNS = [
+  "vite",
+  "vitepress",
+  "@tailwindcss/vite",
+  "@vitejs/plugin-vue",
+  "vitest",
+  "@vitest/*",
+];
+const REPOSITORY_GROUPS = `      vue-tooling:
+        patterns:
+          - vue
+          - vue-tsc
+          - "@vue/*"
+`;
+const REPOSITORY_IGNORES = `    ignore:
+      - dependency-name: left-pad
+        update-types:
+          - version-update:semver-major
+`;
+
+interface DependabotEntry {
+  "package-ecosystem": string;
+  groups: Record<string, unknown>;
+  ignore?: unknown;
+}
+
+function npmEntry(text: string): DependabotEntry {
+  const config = parse(text) as { updates: DependabotEntry[] };
+  return config.updates.find((entry) => entry["package-ecosystem"] === "npm")!;
+}
+
+function fillSection(text: string, name: string, lines: string): string {
+  const marker = new RegExp(`(# np-sync:begin ${name}\n)`);
+  expect(text).toMatch(marker);
+  return text.replace(marker, `$1${lines}`);
+}
+
+function withRepositorySections(text: string): string {
+  return fillSection(
+    fillSection(text, "repo-groups", REPOSITORY_GROUPS),
+    "repo-ignores",
+    REPOSITORY_IGNORES,
+  );
+}
+
+function expectedGroups(stack: string): string[] {
+  return stack === "vitepress"
+    ? [
+        "neon-pixels",
+        "minor-and-patch",
+        "vite-vitepress",
+        "vite-vitepress-security",
+      ]
+    : ["neon-pixels", "minor-and-patch"];
+}
+
+describe("dependabot repository sections", () => {
+  it.each(STACK_NAMES)(
+    "keeps a coupled group and an ignore entry across a sync for %s, with the groups in order",
+    (stack) => {
+      sync(["--stack", stack]);
+      put(
+        ".github/dependabot.yml",
+        withRepositorySections(read(".github/dependabot.yml")),
+      );
+      expect(sync(["--stack", stack])).toBe(0);
+      const entry = npmEntry(read(".github/dependabot.yml"));
+      const names = Object.keys(entry.groups);
+      expect(names).toEqual([
+        "neon-pixels",
+        "vue-tooling",
+        ...expectedGroups(stack).slice(1),
+      ]);
+      expect(entry.groups["vue-tooling"]).toEqual({
+        patterns: ["vue", "vue-tsc", "@vue/*"],
+      });
+      expect(entry.ignore).toEqual([
+        {
+          "dependency-name": "left-pad",
+          "update-types": ["version-update:semver-major"],
+        },
+      ]);
+    },
+  );
+
+  it.each(STACK_NAMES)(
+    "parses as today's config with empty sections for %s",
+    (stack) => {
+      sync(["--stack", stack]);
+      const entry = npmEntry(read(".github/dependabot.yml"));
+      expect(entry.ignore).toBeUndefined();
+      expect(Object.keys(entry.groups)).toEqual(expectedGroups(stack));
+      expect(entry.groups["neon-pixels"]).toEqual({
+        patterns: ["@neon-pixels/*"],
+      });
+      expect(entry.groups["minor-and-patch"]).toEqual({
+        "update-types": ["minor", "patch"],
+      });
+      if (stack !== "vitepress") {
+        return;
+      }
+      expect(entry.groups["vite-vitepress"]).toEqual({
+        patterns: VITE_GROUP_PATTERNS,
+      });
+      expect(entry.groups["vite-vitepress-security"]).toEqual({
+        "applies-to": "security-updates",
+        patterns: VITE_GROUP_PATTERNS,
+      });
+    },
+  );
+
+  it("groups vitest with @vitest/* in every template that groups vitest", () => {
+    const templates = readdirSync(TEMPLATES_ROOT).map((directory) =>
+      join(TEMPLATES_ROOT, directory, ".github", "dependabot.yml"),
+    );
+    const groupedVitest = templates
+      .filter((path) => existsSync(path))
+      .flatMap((path) =>
+        Object.values(npmEntry(readFileSync(path, "utf8")).groups),
+      )
+      .filter((group) =>
+        ((group as { patterns?: string[] }).patterns ?? []).includes("vitest"),
+      );
+    expect(groupedVitest.length).toBeGreaterThanOrEqual(2);
+    for (const group of groupedVitest) {
+      expect((group as { patterns: string[] }).patterns).toContain("@vitest/*");
+    }
+  });
+
+  it.each(STACK_NAMES)(
+    "--check reports no drift when only the sections were edited for %s",
+    (stack) => {
+      sync(["--stack", stack]);
+      put(
+        ".github/dependabot.yml",
+        withRepositorySections(read(".github/dependabot.yml")),
+      );
+      expect(sync(["--stack", stack, "--check"])).toBe(0);
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it("--check still reports an edit outside the sections", () => {
+    sync(["--stack", "node"]);
+    put(
+      ".github/dependabot.yml",
+      read(".github/dependabot.yml").replace("weekly", "daily"),
+    );
+    expect(sync(["--stack", "node", "--check"])).toBe(1);
   });
 });
 

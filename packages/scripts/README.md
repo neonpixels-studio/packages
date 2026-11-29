@@ -213,5 +213,8 @@ Lines between `# np-sync:begin <name>` and `# np-sync:end <name>` are kept when 
 
 - `.gitleaks.toml`: `extra-rules` (more `[[rules]]`) and `allowlist` (more keys for the `[allowlist]` table, such as `commits` or `regexes`; do not repeat `paths`).
 - `.husky/pre-commit` and `.husky/pre-push`: `repo-specific`, for extra steps before the shared ones.
+- `.github/dependabot.yml`: `repo-groups` (your own npm `groups` entries, indented six spaces like the template's groups) and `repo-ignores` (your npm `ignore:` list, including the `ignore:` key, indented four spaces; the key lives in the section so an empty section leaves no `ignore: null` behind).
+
+Dependabot puts a dependency in the first group that matches it, and `repo-groups` sits after `neon-pixels` and before `minor-and-patch`. Use it for dependencies that only install together, such as `vitest` with `@vitest/*`, `eslint` with `typescript-eslint`, `vue` with `vue-tsc` and `@vue/*`, or `tailwindcss` with `@tailwindcss/*`. A group with no `update-types` takes every update, so a major bump of one member opens one pull request with all of them. A group placed after `minor-and-patch` would only ever receive major bumps, because the minor and patch bumps are claimed first. Patterns only apply to scheduled updates, so add a second group with `applies-to: security-updates` for security pull requests. The `vitepress` template already groups `vitest` with `@vitest/*` in both its scheduled and security groups.
 
 Broken markers (unclosed, nested, duplicated, or unmatched) and sections with content that the template does not know stop the sync with an error before anything is written, so lines inside a section are never dropped.
