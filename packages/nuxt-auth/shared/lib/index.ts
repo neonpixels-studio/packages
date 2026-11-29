@@ -1,6 +1,7 @@
 export {
   isApiPath,
   looksLikeJwt,
+  normalizeRequestPath,
   parseBearerToken,
   pathnameOf,
 } from "./bearer.ts";

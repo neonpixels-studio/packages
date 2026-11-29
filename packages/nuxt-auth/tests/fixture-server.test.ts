@@ -241,6 +241,42 @@ describe("the API middleware", () => {
     expect((await get("/api", sessionToken("user_index"))).status).toBe(200);
   });
 
+  it.each([
+    "/api/me",
+    "/API/me",
+    "/%61pi/me",
+    "//api/me",
+    "/api//me",
+    "/api/%zz",
+    "/api/me?x=1",
+    "/API",
+    "/%61pi",
+  ])(
+    "answers %s with no token like the plain spelling, never as a page",
+    async (path) => {
+      expect((await get(path)).status).toBe(401);
+    },
+  );
+
+  it("hands the store's isPublicApiPath the normalized pathname", async () => {
+    // Not 401: the middleware let them through as the store's public path.
+    expect((await get("/api//public?x=1")).status).not.toBe(401);
+    expect((await get("/api/%70ublic")).status).not.toBe(401);
+    expect((await get("/API/public")).status).toBe(401);
+  });
+
+  it("never exempts an ambiguous path, even a public-looking one", async () => {
+    expect((await get("/api/public/%zz")).status).toBe(401);
+    expect(
+      (await fetch(`${origin}/api/webhooks%2Fclerk`, { method: "POST" }))
+        .status,
+    ).toBe(401);
+  });
+
+  it("does not treat /apix as an API path", async () => {
+    expect((await get("/apix", "a.b.c")).status).toBe(404);
+  });
+
   it("does not turn a store failure into a 401", async () => {
     expect((await get("/api/me", sessionToken("user_broken"))).status).toBe(
       500,

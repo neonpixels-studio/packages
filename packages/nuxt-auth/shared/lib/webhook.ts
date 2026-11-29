@@ -1,4 +1,4 @@
-import { pathnameOf } from "./bearer.ts";
+import { normalizeRequestPath } from "./bearer.ts";
 
 export const CLERK_WEBHOOK_PATH = "/api/webhooks/clerk";
 export const CLERK_WEBHOOK_METHOD = "POST";
@@ -15,8 +15,10 @@ export const SVIX_HEADER_NAMES = [
 /** The webhook route is authenticated by its signature, not a bearer token. */
 export function isClerkWebhookRequest(path: string, method: string): boolean {
   // Nitro's router ignores a trailing slash, so this does too.
-  const pathname = pathnameOf(path).replace(/\/+$/, "");
+  const normalized = normalizeRequestPath(path);
+  const pathname = normalized.pathname.replace(/\/+$/, "");
   return (
+    !normalized.isAmbiguous &&
     method.toUpperCase() === CLERK_WEBHOOK_METHOD &&
     pathname === CLERK_WEBHOOK_PATH
   );
