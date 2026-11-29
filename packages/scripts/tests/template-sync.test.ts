@@ -202,15 +202,37 @@ const REPOSITORY_IGNORES = `    ignore:
           - version-update:semver-major
 `;
 
+const DEPENDABOT_PATH = ".github/dependabot.yml";
+
+interface DependabotGroup {
+  patterns?: string[];
+  "update-types"?: string[];
+  "applies-to"?: string;
+}
+
 interface DependabotEntry {
   "package-ecosystem": string;
-  groups: Record<string, unknown>;
+  groups: Record<string, DependabotGroup>;
   ignore?: unknown;
 }
 
 function npmEntry(text: string): DependabotEntry {
   const config = parse(text) as { updates: DependabotEntry[] };
-  return config.updates.find((entry) => entry["package-ecosystem"] === "npm")!;
+  const entry = config.updates.find(
+    (update) => update["package-ecosystem"] === "npm",
+  );
+  if (!entry) {
+    throw new Error("dependabot.yml has no npm entry");
+  }
+  return entry;
+}
+
+function editDependabot(edit: (text: string) => string): void {
+  put(DEPENDABOT_PATH, edit(read(DEPENDABOT_PATH)));
+}
+
+function driftInterval(text: string): string {
+  return text.replace("interval: weekly", "interval: daily");
 }
 
 function fillSection(text: string, name: string, lines: string): string {
@@ -225,6 +247,11 @@ function withRepositorySections(text: string): string {
     "repo-ignores",
     REPOSITORY_IGNORES,
   );
+}
+
+function syncWithRepositorySections(stack: string): void {
+  sync(["--stack", stack]);
+  editDependabot(withRepositorySections);
 }
 
 function expectedGroups(stack: string): string[] {
@@ -242,18 +269,8 @@ describe("dependabot repository sections", () => {
   it.each(STACKS)(
     "keeps a coupled group and an ignore entry across a sync for %s, with the groups in order",
     (stack) => {
-      sync(["--stack", stack]);
-      put(
-        ".github/dependabot.yml",
-        withRepositorySections(read(".github/dependabot.yml")),
-      );
-      put(
-        ".github/dependabot.yml",
-        read(".github/dependabot.yml").replace(
-          "interval: weekly",
-          "interval: daily",
-        ),
-      );
+      syncWithRepositorySections(stack);
+      editDependabot(driftInterval);
       expect(sync(["--stack", stack])).toBe(0);
       expect(read(".github/dependabot.yml")).not.toContain("interval: daily");
       const entry = npmEntry(read(".github/dependabot.yml"));
@@ -310,37 +327,25 @@ describe("dependabot repository sections", () => {
       .flatMap((path) =>
         Object.values(npmEntry(readFileSync(path, "utf8")).groups),
       )
-      .filter((group) =>
-        ((group as { patterns?: string[] }).patterns ?? []).includes("vitest"),
-      );
+      .filter((group) => (group.patterns ?? []).includes("vitest"));
     expect(groupedVitest.length).toBeGreaterThanOrEqual(2);
     for (const group of groupedVitest) {
-      expect((group as { patterns: string[] }).patterns).toContain("@vitest/*");
+      expect(group.patterns).toContain("@vitest/*");
     }
   });
 
   it.each(STACKS)(
     "--check reports no drift when only the sections were edited for %s",
     (stack) => {
-      sync(["--stack", stack]);
-      put(
-        ".github/dependabot.yml",
-        withRepositorySections(read(".github/dependabot.yml")),
-      );
+      syncWithRepositorySections(stack);
       expect(sync(["--stack", stack, "--check"])).toBe(0);
       expect(errors).toEqual([]);
     },
   );
 
   it("--check still reports an edit outside the sections", () => {
-    sync(["--stack", "node"]);
-    put(
-      ".github/dependabot.yml",
-      withRepositorySections(read(".github/dependabot.yml")).replace(
-        "interval: weekly",
-        "interval: daily",
-      ),
-    );
+    syncWithRepositorySections("node");
+    editDependabot(driftInterval);
     expect(sync(["--stack", "node", "--check"])).toBe(1);
     const reported = errors.join("\n");
     expect(reported).toContain("interval");
