@@ -1,9 +1,9 @@
 import type { ConsentConfigInput } from "../lib/consent-config.ts";
-import type { AppearanceConfigInput } from "../lib/types.ts";
+import type { AppearanceSetting } from "../lib/types.ts";
 
 declare module "nuxt/schema" {
   interface AppConfigInput {
-    appearance?: AppearanceConfigInput;
+    appearance?: AppearanceSetting;
     consent?: ConsentConfigInput;
   }
 }

@@ -1,5 +1,7 @@
 export {
   accentStorageKey,
+  failAppearanceOff,
+  isAppearanceOff,
   resolveAppearanceConfig,
   themeStorageKey,
 } from "./config.ts";
@@ -31,6 +33,7 @@ export { isTheme, nextTheme, resolveTheme } from "./theme.ts";
 export type {
   AppearanceConfig,
   AppearanceConfigInput,
+  AppearanceSetting,
   AppearanceSnapshot,
   AppearanceSyncAdapter,
   AppearanceValues,

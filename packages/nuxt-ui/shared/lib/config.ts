@@ -1,5 +1,9 @@
 import { PACKAGE_LABEL } from "./constants.ts";
-import type { AppearanceConfig, AppearanceConfigInput } from "./types.ts";
+import type {
+  AppearanceConfig,
+  AppearanceConfigInput,
+  AppearanceSetting,
+} from "./types.ts";
 
 function fail(message: string): never {
   throw new Error(`${PACKAGE_LABEL}: ${message}`);
@@ -30,6 +34,19 @@ function checkDefaultAccent(
   }
   fail(
     `appConfig.appearance.defaultAccent must be one of appConfig.appearance.accents (${accents.join(", ")}).`,
+  );
+}
+
+export function isAppearanceOff(
+  input: AppearanceSetting | undefined,
+): input is false {
+  return input === false;
+}
+
+// Throws for code that needs appearance when the app switched it off.
+export function failAppearanceOff(what: string): never {
+  return fail(
+    `${what} needs appearance, but appConfig.appearance is false. Remove \`appearance: false\` from app.config.ts, or stop calling ${what}.`,
   );
 }
 

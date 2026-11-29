@@ -8,6 +8,11 @@ const testsDirectory = dirname(fileURLToPath(import.meta.url));
 export const LAYER_DIRECTORY = resolve(testsDirectory, "..");
 export const FIXTURE_DIRECTORY = resolve(testsDirectory, "fixtures/app");
 
+export const APPEARANCE_OFF_DIRECTORY = resolve(
+  testsDirectory,
+  "fixtures/app-appearance-off",
+);
+
 export const FIXTURE_ACCENTS = ["violet", "teal", "amber"];
 
 export const CONFIG: AppearanceConfig = {

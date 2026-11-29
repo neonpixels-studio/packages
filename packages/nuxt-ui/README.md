@@ -37,7 +37,7 @@ Peer dependencies: `nuxt` 4, `vue` 3, and `@sentry/nuxt` 11 (required by `@neon-
 
    | Key             | Meaning                                                                                                                                                                                             |
    | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `storagePrefix` | Required. Stored keys are `<prefix>:theme` and `<prefix>:accent`. A missing or empty value fails with a clear message on first use.                                                                 |
+   | `storagePrefix` | Required unless `appearance` is `false`. Stored keys are `<prefix>:theme` and `<prefix>:accent`. A missing or empty value fails with a clear message on first use.                                  |
    | `accents`       | Accent names. An empty list means the app has no accent choice, and the layer never sets `data-accent`.                                                                                             |
    | `defaultAccent` | One of `accents`. Used when nothing valid is stored.                                                                                                                                                |
    | `legacyKeys`    | Optional `{ theme?: string[], accent?: string[] }`. On first read, a valid value found under a legacy key is copied to the new key and the legacy key is removed, so no visitor loses their choice. |
@@ -57,6 +57,26 @@ Peer dependencies: `nuxt` 4, `vue` 3, and `@sentry/nuxt` 11 (required by `@neon-
    }
    ```
 
+## Turn appearance off
+
+An app that handles light and dark mode itself, for example one that stores the choice per account, can keep the consent wiring and the components and switch the appearance half off:
+
+```ts
+// app/app.config.ts
+export default defineAppConfig({
+  appearance: false,
+});
+```
+
+With `appearance: false` the layer:
+
+- adds no script to `<head>` and does nothing in its appearance plugin, so it never writes the `dark` class, the `data-accent` attribute, or the `<prefix>:theme` and `<prefix>:accent` storage keys;
+- does not require `storagePrefix` or any other appearance key;
+- makes `useAppearance()` and `defineAppearanceSync()` throw an error that says `appConfig.appearance is false`. They stay auto-imported, so the error appears on the first call rather than as a missing import;
+- leaves `useConsent`, the consent banner, the cookie settings link, and every component working. The nonce policy from `@neon-pixels/nuxt-base` is the same in both modes.
+
+The app then owns the document in full. The components read the `--ui-*` tokens (see "Token contract"), so the app must provide them for light and for dark, and set its own `dark` class or equivalent. Configure `appearance` as in "Adopt it" for the default behavior. Leaving it unset fails, because `storagePrefix` is required.
+
 ## `useAppearance()`
 
 Auto-imported. Returns `{ theme, resolvedTheme, accent, accents, setTheme, setAccent, cycleTheme, syncFromAccount }`.
@@ -70,7 +90,7 @@ Auto-imported. Returns `{ theme, resolvedTheme, accent, accents, setTheme, setAc
 
 ## Script before first paint
 
-Every server-rendered page gets one inline script in `<head>` that reads the stored theme and accent and sets the class and attribute before the page paints. It applies an accent only when the stored name is in the configured list (otherwise the default accent), falls back to the operating system setting when no theme is stored, and never throws when storage is blocked. It carries the response's nonce from `@neon-pixels/nuxt-base`, so it runs under the enforced Content-Security-Policy.
+Unless `appearance` is `false` (see "Turn appearance off"), every server-rendered page gets one inline script in `<head>` that reads the stored theme and accent and sets the class and attribute before the page paints. It applies an accent only when the stored name is in the configured list (otherwise the default accent), falls back to the operating system setting when no theme is stored, and never throws when storage is blocked. It carries the response's nonce from `@neon-pixels/nuxt-base`, so it runs under the enforced Content-Security-Policy.
 
 Every app value is written into the script as JSON. `buildAppearanceScript` is also exported from `@neon-pixels/nuxt-ui/build`, with the other pure functions, for bundled code that runs outside Nuxt (Vite, a Nuxt config file). It is TypeScript source, so plain Node cannot import it from `node_modules`:
 

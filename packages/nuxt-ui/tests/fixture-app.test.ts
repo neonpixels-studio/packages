@@ -4,11 +4,26 @@ import { join, resolve } from "node:path";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LAYER_ENVIRONMENT_NAMES } from "../../nuxt-base/tests/helpers.ts";
-import { buildAppearanceScript } from "../shared/lib/index.ts";
-import { CONFIG, FIXTURE_DIRECTORY, LAYER_DIRECTORY } from "./helpers.ts";
+import {
+  accentStorageKey,
+  buildAppearanceScript,
+  themeStorageKey,
+} from "../shared/lib/index.ts";
+import {
+  APPEARANCE_OFF_DIRECTORY,
+  CONFIG,
+  FIXTURE_DIRECTORY,
+  LAYER_DIRECTORY,
+} from "./helpers.ts";
+import type { Browser } from "@playwright/test";
+import { launchBrowser, openWatchedPage } from "./browser-helpers.ts";
 import { describeComponentsInBrowser } from "./ui-browser.ts";
 
 const BUILD_TIMEOUT_MS = 240_000;
+const BROWSER_TIMEOUT_MS = 60_000;
+const TEST_TIMEOUT_MS = 30_000;
+// Appears in every script `buildAppearanceScript` writes, whatever the config.
+const APPEARANCE_SCRIPT_MARKER = "function systemDark()";
 const FAKE_MEASUREMENT_ID = "G-FIXTURE1";
 const FAKE_DSN = "https://fixture@sentry.example.invalid/1";
 const STARTUP_ATTEMPTS = 100;
@@ -16,8 +31,15 @@ const STARTUP_POLL_MS = 100;
 const NONCE_PATTERN = /'nonce-([A-Za-z0-9+/_=-]+)'/;
 const GENERATED = [".nuxt", ".output", "dist", "node_modules"];
 
-let server: ChildProcess | undefined;
+interface RunningFixture {
+  child: ChildProcess;
+  origin: string;
+}
+
+let server: RunningFixture | undefined;
+let appearanceOffServer: RunningFixture | undefined;
 let origin = "";
+let appearanceOffOrigin = "";
 
 function withoutLayerEnvironment(): NodeJS.ProcessEnv {
   const remaining = { ...process.env };
@@ -37,9 +59,9 @@ function buildConsentPackage(): void {
   });
 }
 
-function buildFixture(): void {
+function buildFixture(directory: string): void {
   execFileSync(resolve(LAYER_DIRECTORY, "node_modules/.bin/nuxt"), ["build"], {
-    cwd: FIXTURE_DIRECTORY,
+    cwd: directory,
     stdio: "pipe",
     env: {
       ...withoutLayerEnvironment(),
@@ -63,12 +85,17 @@ function freePort(): Promise<number> {
   });
 }
 
-async function waitForServer(child: ChildProcess): Promise<void> {
+async function waitForServer(
+  child: ChildProcess,
+  fixtureOrigin: string,
+): Promise<void> {
   for (let attempt = 0; attempt < STARTUP_ATTEMPTS; attempt += 1) {
-    if (child.exitCode !== null) {
-      throw new Error(`the built fixture server exited with ${child.exitCode}`);
+    if (hasExited(child)) {
+      throw new Error(
+        `the built fixture server exited with ${child.exitCode ?? child.signalCode}`,
+      );
     }
-    const reachable = await fetch(origin).then(
+    const reachable = await fetch(fixtureOrigin).then(
       () => true,
       () => false,
     );
@@ -80,12 +107,12 @@ async function waitForServer(child: ChildProcess): Promise<void> {
   throw new Error("the built fixture server did not start");
 }
 
-async function startServer(): Promise<void> {
+async function startServer(directory: string): Promise<RunningFixture> {
   const port = await freePort();
-  origin = `http://127.0.0.1:${port}`;
-  server = spawn(
+  const fixtureOrigin = `http://127.0.0.1:${port}`;
+  const child = spawn(
     process.execPath,
-    [join(FIXTURE_DIRECTORY, ".output/server/index.mjs")],
+    [join(directory, ".output/server/index.mjs")],
     {
       env: {
         ...withoutLayerEnvironment(),
@@ -95,7 +122,32 @@ async function startServer(): Promise<void> {
       stdio: "ignore",
     },
   );
-  await waitForServer(server);
+  try {
+    await waitForServer(child, fixtureOrigin);
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
+  return { child, origin: fixtureOrigin };
+}
+
+function hasExited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+async function stopServer(running: RunningFixture | undefined): Promise<void> {
+  if (!running || hasExited(running.child)) {
+    return;
+  }
+  const exited = new Promise((done) => running.child.once("exit", done));
+  running.child.kill();
+  await exited;
+}
+
+function removeGenerated(directory: string): void {
+  for (const name of GENERATED) {
+    rmSync(resolve(directory, name), { recursive: true, force: true });
+  }
 }
 
 function scriptTags(html: string): string[] {
@@ -108,19 +160,24 @@ function headOf(html: string): string {
 
 beforeAll(async () => {
   buildConsentPackage();
-  buildFixture();
-  await startServer();
+  buildFixture(FIXTURE_DIRECTORY);
+  server = await startServer(FIXTURE_DIRECTORY);
+  origin = server.origin;
+}, BUILD_TIMEOUT_MS);
+
+beforeAll(async () => {
+  buildFixture(APPEARANCE_OFF_DIRECTORY);
+  appearanceOffServer = await startServer(APPEARANCE_OFF_DIRECTORY);
+  appearanceOffOrigin = appearanceOffServer.origin;
 }, BUILD_TIMEOUT_MS);
 
 afterAll(async () => {
-  if (server) {
-    const exited = new Promise((done) => server?.once("exit", done));
-    server.kill();
-    await exited;
-  }
-  for (const name of GENERATED) {
-    rmSync(resolve(FIXTURE_DIRECTORY, name), { recursive: true, force: true });
-  }
+  await Promise.allSettled([
+    stopServer(server),
+    stopServer(appearanceOffServer),
+  ]);
+  removeGenerated(FIXTURE_DIRECTORY);
+  removeGenerated(APPEARANCE_OFF_DIRECTORY);
 });
 
 describe("a rendered page of an app that extends the layer", () => {
@@ -168,3 +225,102 @@ describe("a rendered page of an app that extends the layer", () => {
 });
 
 describeComponentsInBrowser(() => origin);
+
+describe("a rendered page of an app that turned appearance off", () => {
+  it("has no appearance script, where the app that left it on has one", async () => {
+    const withAppearance = await (await fetch(origin)).text();
+    expect(headOf(withAppearance)).toContain(APPEARANCE_SCRIPT_MARKER);
+
+    const response = await fetch(appearanceOffOrigin);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).not.toContain(APPEARANCE_SCRIPT_MARKER);
+  });
+
+  it("keeps the nonce policy: every script carries the response's nonce", async () => {
+    const response = await fetch(appearanceOffOrigin);
+    const html = await response.text();
+    const policy = response.headers.get("content-security-policy") ?? "";
+    const nonce = NONCE_PATTERN.exec(policy)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(scriptTags(html).length).toBeGreaterThan(0);
+    for (const tag of scriptTags(html)) {
+      expect(tag).toContain(`nonce="${nonce}"`);
+    }
+  });
+
+  it("makes useAppearance throw an error that names the option", async () => {
+    const html = await (await fetch(appearanceOffOrigin)).text();
+    expect(html).toMatch(
+      /useAppearance\(\) needs appearance, but appConfig\.appearance is false/,
+    );
+  });
+
+  it("makes defineAppearanceSync throw an error that names the option", async () => {
+    const html = await (await fetch(appearanceOffOrigin)).text();
+    expect(html).toMatch(
+      /defineAppearanceSync\(\) needs appearance, but appConfig\.appearance is false/,
+    );
+  });
+
+  it("renders consent on the server", async () => {
+    const html = await (await fetch(appearanceOffOrigin)).text();
+    expect(html).toMatch(/analytics,sessionReplay\s+false/);
+  });
+});
+
+describe("a browser on a page of an app that turned appearance off", () => {
+  let browser: Browser;
+
+  beforeAll(async () => {
+    browser = await launchBrowser();
+  }, BROWSER_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  it(
+    "leaves the dark class and data-accent the app set, and writes no storage key, even with stored choices",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const theme = themeStorageKey(CONFIG);
+      const accent = accentStorageKey(CONFIG);
+      const stored = `
+        localStorage.setItem(${JSON.stringify(theme)}, "light");
+        localStorage.setItem(${JSON.stringify(accent)}, "teal");
+        window.__before = Object.keys(localStorage).sort();
+      `;
+      const watched = await openWatchedPage(
+        browser,
+        `${appearanceOffOrigin}/components`,
+        stored,
+      );
+      try {
+        const outcome = await watched.page.evaluate(
+          ([themeKey, accentKey]) => ({
+            isDark: document.documentElement.classList.contains("dark"),
+            accent: document.documentElement.getAttribute("data-accent"),
+            before: (window as unknown as { __before: string[] }).__before,
+            keys: Object.keys(localStorage).sort(),
+            values: [
+              localStorage.getItem(themeKey as string),
+              localStorage.getItem(accentKey as string),
+            ],
+          }),
+          [theme, accent],
+        );
+        expect(outcome.isDark).toBe(true);
+        expect(outcome.accent).toBe("custom");
+        expect(outcome.values).toEqual(["light", "teal"]);
+        expect(outcome.keys).toEqual(outcome.before);
+      } finally {
+        await watched.close();
+      }
+    },
+  );
+});
+
+describe("the components of an app that turned appearance off", () => {
+  describeComponentsInBrowser(() => appearanceOffOrigin);
+});

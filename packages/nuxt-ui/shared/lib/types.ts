@@ -15,6 +15,9 @@ export interface AppearanceConfigInput {
   legacyKeys?: LegacyKeys;
 }
 
+// `false` turns the appearance half of the layer off.
+export type AppearanceSetting = AppearanceConfigInput | false;
+
 export interface AppearanceConfig {
   storagePrefix: string;
   accents: readonly string[];
