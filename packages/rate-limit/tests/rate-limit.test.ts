@@ -283,6 +283,7 @@ describe("postgres store with the database clock", () => {
   });
 
   it("does not validate a caller now it ignores", async () => {
+    await expect(store.prune({ now: Number.NaN })).resolves.toBe(0);
     await expect(store.consume("a", POLICY, Number.NaN)).resolves.toMatchObject(
       { allowed: true },
     );
@@ -297,11 +298,14 @@ describe("postgres store with the database clock", () => {
     expect(rows.rows).toEqual([{ key: "live" }]);
   });
 
-  it("leaves the caller clock as the default", async () => {
-    const defaultStore = createPostgresStore(database, table, {});
-    const result = await defaultStore.consume("a", POLICY, START);
-    expect(result.resetAt).toBe(START + POLICY.windowMs);
-  });
+  it.each([{}, { clock: "caller" as const }])(
+    "uses the caller clock with options %j",
+    async (options) => {
+      const callerStore = createPostgresStore(database, table, options);
+      const result = await callerStore.consume("a", POLICY, START);
+      expect(result.resetAt).toBe(START + POLICY.windowMs);
+    },
+  );
 });
 
 describe("memory store", () => {

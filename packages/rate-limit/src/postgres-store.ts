@@ -53,7 +53,7 @@ function assertValidClock(clock: RateLimitClock | undefined) {
 }
 
 function databaseWindowEndSql(windowMs: number) {
-  return sql`statement_timestamp() + ${windowMs}::double precision * interval '1 millisecond'`;
+  return sql`${DATABASE_NOW_SQL} + ${windowMs}::double precision * interval '1 millisecond'`;
 }
 
 /**
