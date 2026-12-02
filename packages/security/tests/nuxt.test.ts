@@ -29,6 +29,7 @@ describe("nuxtPolicy", () => {
     expect(directiveSources(full.policy, "script-src")).toEqual([
       "'self'",
       "https://clerk.example.com",
+      "https://*.protect.clerk.com",
       "https://challenges.cloudflare.com",
       `'nonce-${NONCE}'`,
     ]);
@@ -58,6 +59,7 @@ describe("nuxtPolicy", () => {
       "'self'",
       "https://clerk.example.com",
       "https://clerk-telemetry.com",
+      "https://*.protect.clerk.com:*",
       "https://o1.ingest.us.sentry.io",
     ]);
     expect(directiveSources(full.policy, "worker-src")).toEqual([
@@ -66,6 +68,7 @@ describe("nuxtPolicy", () => {
     ]);
     expect(directiveSources(full.policy, "frame-src")).toEqual([
       "https://challenges.cloudflare.com",
+      "https://*.protect.clerk.com",
     ]);
     expect(directiveSources(full.policy, "object-src")).toEqual(["'none'"]);
     expect(directiveSources(full.policy, "base-uri")).toEqual(["'self'"]);
@@ -111,6 +114,7 @@ describe("nuxtPolicy", () => {
     const { policy } = nuxtPolicy();
     expect(directiveSources(policy, "script-src")).toEqual([
       "'self'",
+      "https://*.protect.clerk.com",
       "https://challenges.cloudflare.com",
     ]);
     expect(policy).not.toContain("nonce-");
@@ -152,6 +156,61 @@ describe("nuxtPolicy", () => {
   ])("rejects the nonce %j", (nonce) => {
     expect(() => nuxtPolicy({ nonce: nonce as string })).toThrow(TypeError);
   });
+});
+
+describe("Clerk bot-protection sources", () => {
+  const presets = {
+    nuxtPolicy: nuxtPolicy({ analytics: true, development: true }).policy,
+    nuxtReportOnlyPolicy: nuxtReportOnlyPolicy({ analytics: true }).policy,
+  };
+
+  it.each(Object.entries(presets))(
+    "%s allows them in exactly script-src, connect-src, and frame-src",
+    (_name, policy) => {
+      const withClerkBotProtection = policy
+        .split("; ")
+        .filter((directive) => directive.includes("protect.clerk.com"))
+        .map((directive) => directive.split(" ")[0]);
+      expect(withClerkBotProtection).toEqual([
+        "script-src",
+        "connect-src",
+        "frame-src",
+      ]);
+      expect(directiveSources(policy, "script-src")).toContain(
+        "https://*.protect.clerk.com",
+      );
+      expect(directiveSources(policy, "frame-src")).toContain(
+        "https://*.protect.clerk.com",
+      );
+      expect(directiveSources(policy, "connect-src")).toContain(
+        "https://*.protect.clerk.com:*",
+      );
+    },
+  );
+
+  it.each(Object.entries(presets))(
+    "%s uses a wildcard port only in connect-src",
+    (_name, policy) => {
+      const wildcardPortDirectives = policy
+        .split("; ")
+        .filter((directive) => directive.includes(":*"))
+        .map((directive) => directive.split(" ")[0]);
+      expect(wildcardPortDirectives).toEqual(["connect-src"]);
+      expect(
+        directiveSources(policy, "connect-src").filter((source) =>
+          source.endsWith(":*"),
+        ),
+      ).toEqual(["https://*.protect.clerk.com:*"]);
+    },
+  );
+
+  it.each(Object.entries(presets))(
+    "%s lists no source the wildcard already covers",
+    (_name, policy) => {
+      expect(policy).not.toContain("cdn.protect.clerk.com");
+      expect(policy).not.toContain("client.protect.clerk.com");
+    },
+  );
 });
 
 describe("nuxtPolicy in development", () => {
@@ -196,7 +255,7 @@ describe("nuxtReportOnlyPolicy output is unchanged", () => {
       reportEndpoint: "/csp-report",
     });
     expect(policy).toBe(
-      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob: https://clerk.example.com https://cdn.protect.clerk.com https://*.client.protect.clerk.com https://challenges.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.clerk.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com; font-src 'self' data:; connect-src 'self' https://clerk.example.com https://o1.ingest.us.sentry.io https://clerk-telemetry.com https://cdn.protect.clerk.com https://*.client.protect.clerk.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; manifest-src 'self'; report-uri /csp-report; report-to csp-endpoint",
+      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob: https://clerk.example.com https://*.protect.clerk.com https://challenges.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.clerk.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com; font-src 'self' data:; connect-src 'self' https://clerk.example.com https://o1.ingest.us.sentry.io https://clerk-telemetry.com https://*.protect.clerk.com:* https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com; manifest-src 'self'; report-uri /csp-report; report-to csp-endpoint",
     );
     expect(headers).toEqual({
       "Content-Security-Policy-Report-Only": policy,
@@ -206,7 +265,7 @@ describe("nuxtReportOnlyPolicy output is unchanged", () => {
 
   it("matches the policy with no options", () => {
     expect(nuxtReportOnlyPolicy().policy).toBe(
-      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob: https://cdn.protect.clerk.com https://*.client.protect.clerk.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.clerk.com; font-src 'self' data:; connect-src 'self' https://clerk-telemetry.com https://cdn.protect.clerk.com https://*.client.protect.clerk.com; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; manifest-src 'self'",
+      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob: https://*.protect.clerk.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.clerk.com; font-src 'self' data:; connect-src 'self' https://clerk-telemetry.com https://*.protect.clerk.com:*; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com; manifest-src 'self'",
     );
   });
 });
