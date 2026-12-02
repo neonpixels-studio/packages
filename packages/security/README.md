@@ -74,7 +74,9 @@ Returns `{ policy, headers }`. `headers` holds `Content-Security-Policy-Report-O
 
 ### Enforcing in Nuxt
 
-`nuxtPolicy` is the enforced counterpart of the report-only preset. It shares its Clerk, Sentry, Turnstile, and Google Analytics source lists with the report-only preset, but scripts need a per-response nonce instead of `'unsafe-inline'`, and it has no `'unsafe-eval'`. It is narrower than the report-only preset: it has no `blob:` script source, no Clerk bot-protection origins, and no `manifest-src`.
+`nuxtPolicy` is the enforced counterpart of the report-only preset. It shares its Clerk, Sentry, Turnstile, and Google Analytics source lists with the report-only preset, but scripts need a per-response nonce instead of `'unsafe-inline'`, and it has no `'unsafe-eval'`. It is narrower than the report-only preset: it has no `blob:` script source and no `manifest-src`.
+
+Both presets allow Clerk's bot protection, built from one shared constant: `https://*.protect.clerk.com` in `script-src` and `frame-src`, and `https://*.protect.clerk.com:*` in `connect-src`. The port is a wildcard because Clerk's probe requests go to random hosts on varying ports (443, 992, 2082, 8443, 18443 and others), and Clerk documents this form. It is limited to Clerk's own domain; no other directive has a wildcard port.
 
 ```ts
 import { nuxtPolicy } from "@neon-pixels/security";

@@ -46,10 +46,11 @@ const ENFORCED_HEADER = "Content-Security-Policy";
 const REPORT_ONLY_HEADER = "Content-Security-Policy-Report-Only";
 const CLERK_TELEMETRY_ORIGIN = "https://clerk-telemetry.com";
 const CLERK_IMAGE_ORIGIN = "https://img.clerk.com";
-const CLERK_BOT_PROTECTION_ORIGINS = [
-  "https://cdn.protect.clerk.com",
-  "https://*.client.protect.clerk.com",
-];
+// Clerk's bot protection loads a script and probes random hosts on varying
+// ports, so connect-src is the one directive with a wildcard port. The sources
+// follow https://clerk.com/docs/security/clerk-csp.
+const CLERK_BOT_PROTECTION_ORIGIN = "https://*.protect.clerk.com";
+const CLERK_BOT_PROTECTION_CONNECT_ORIGIN = `${CLERK_BOT_PROTECTION_ORIGIN}:*`;
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 const UNSAFE_EVAL_SOURCE = "'unsafe-eval'";
 const GOOGLE_TAG_MANAGER_ORIGIN = "https://www.googletagmanager.com";
@@ -97,7 +98,7 @@ function nuxtDirectives(options: NuxtReportOnlyPolicyOptions): CspDirectives {
       UNSAFE_INLINE_SOURCE,
       "blob:",
       ...shared.clerk,
-      ...CLERK_BOT_PROTECTION_ORIGINS,
+      CLERK_BOT_PROTECTION_ORIGIN,
       TURNSTILE_ORIGIN,
       ...shared.analyticsScripts,
     ],
@@ -115,11 +116,11 @@ function nuxtDirectives(options: NuxtReportOnlyPolicyOptions): CspDirectives {
       ...shared.clerk,
       ...shared.sentry,
       CLERK_TELEMETRY_ORIGIN,
-      ...CLERK_BOT_PROTECTION_ORIGINS,
+      CLERK_BOT_PROTECTION_CONNECT_ORIGIN,
       ...shared.analyticsConnections,
     ],
     "worker-src": [SELF_SOURCE, "blob:"],
-    "frame-src": [SELF_SOURCE, TURNSTILE_ORIGIN],
+    "frame-src": [SELF_SOURCE, TURNSTILE_ORIGIN, CLERK_BOT_PROTECTION_ORIGIN],
     "manifest-src": [SELF_SOURCE],
   };
 }
@@ -144,6 +145,7 @@ function enforcedDirectives(options: NuxtPolicyOptions): CspDirectives {
       SELF_SOURCE,
       ...devOnly(development, [UNSAFE_EVAL_SOURCE]),
       ...shared.clerk,
+      CLERK_BOT_PROTECTION_ORIGIN,
       TURNSTILE_ORIGIN,
       ...shared.analyticsScripts,
     ],
@@ -160,12 +162,17 @@ function enforcedDirectives(options: NuxtPolicyOptions): CspDirectives {
       SELF_SOURCE,
       ...shared.clerk,
       CLERK_TELEMETRY_ORIGIN,
+      CLERK_BOT_PROTECTION_CONNECT_ORIGIN,
       ...shared.sentry,
       ...shared.analyticsConnections,
       ...devOnly(development, ["ws:", "wss:"]),
     ],
     "worker-src": [SELF_SOURCE, "blob:"],
-    "frame-src": [...devOnly(development, [SELF_SOURCE]), TURNSTILE_ORIGIN],
+    "frame-src": [
+      ...devOnly(development, [SELF_SOURCE]),
+      TURNSTILE_ORIGIN,
+      CLERK_BOT_PROTECTION_ORIGIN,
+    ],
   };
 }
 
