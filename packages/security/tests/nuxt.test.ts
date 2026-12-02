@@ -246,7 +246,7 @@ describe("nuxtPolicy in development", () => {
   });
 });
 
-describe("nuxtReportOnlyPolicy output is unchanged", () => {
+describe("nuxtReportOnlyPolicy full output", () => {
   it("matches the policy with every option set", () => {
     const { policy, headers } = nuxtReportOnlyPolicy({
       clerkPublishableKey,
