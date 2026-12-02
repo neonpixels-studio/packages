@@ -47,7 +47,8 @@ const REPORT_ONLY_HEADER = "Content-Security-Policy-Report-Only";
 const CLERK_TELEMETRY_ORIGIN = "https://clerk-telemetry.com";
 const CLERK_IMAGE_ORIGIN = "https://img.clerk.com";
 // Clerk's bot protection loads a script and probes random hosts on varying
-// ports, so connect-src is the one directive with a wildcard port.
+// ports, so connect-src is the one directive with a wildcard port. The sources
+// follow https://clerk.com/docs/security/clerk-csp.
 const CLERK_BOT_PROTECTION_ORIGIN = "https://*.protect.clerk.com";
 const CLERK_BOT_PROTECTION_CONNECT_ORIGIN = `${CLERK_BOT_PROTECTION_ORIGIN}:*`;
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
