@@ -1,7 +1,7 @@
 {
   "name": "@neon-pixels/scripts",
   "version": "0.9.0",
-  "description": "CI and deploy scripts for Neon Pixels projects: dependency audit gate, a build-output check that a dependency is absent, GitHub Actions pinning check, migration bookkeeping checks, Lighthouse failure reporting, Netlify production deploy checks, and a sync of hooks, Dependabot, gitleaks, and Node version templates.",
+  "description": "CI and deploy scripts for Neon Pixels projects: dependency audit gate, a build-output check that a dependency is absent, GitHub Actions pinning check, migration bookkeeping checks, a check that workflow scripts-version inputs match the installed version, Lighthouse failure reporting, Netlify production deploy checks, and a sync of hooks, Dependabot, gitleaks, and Node version templates.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -15,6 +15,7 @@
     "np-check-action-pinning": "./dist/check-action-pinning.js",
     "np-check-migration-drift": "./dist/check-migration-drift.js",
     "np-check-migration-snapshots": "./dist/check-migration-snapshots.js",
+    "np-check-scripts-version": "./dist/check-scripts-version.js",
     "np-report-lighthouse-failure": "./dist/report-lighthouse-failure.js",
     "np-should-deploy": "./dist/should-deploy.js",
     "np-sync-templates": "./dist/sync-templates.js",
