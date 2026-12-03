@@ -3,7 +3,7 @@ import type { AppearanceSetting } from "../lib/types.ts";
 
 declare module "nuxt/schema" {
   interface AppConfigInput {
-    appearance?: AppearanceSetting;
+    appearance?: AppearanceSetting | boolean;
     consent?: ConsentConfigInput;
   }
 }

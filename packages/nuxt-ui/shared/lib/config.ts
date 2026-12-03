@@ -5,6 +5,9 @@ import type {
   AppearanceSetting,
 } from "./types.ts";
 
+const APPEARANCE_TRUE_MESSAGE =
+  "appConfig.appearance must be an object or false, not true. Set `appearance: { storagePrefix: 'myapp' }`, or `appearance: false` to turn it off.";
+
 function fail(message: string): never {
   throw new Error(`${PACKAGE_LABEL}: ${message}`);
 }
@@ -37,9 +40,15 @@ function checkDefaultAccent(
   );
 }
 
+// Nuxt infers the app config type from `defineAppConfig({ appearance: false })`
+// and can widen `false` to `boolean`, so the input accepts `boolean`. `true`
+// has no meaning and fails here rather than being read as a config object.
 export function isAppearanceOff(
-  input: AppearanceSetting | undefined,
+  input: AppearanceSetting | boolean | undefined,
 ): input is false {
+  if (input === true) {
+    return fail(APPEARANCE_TRUE_MESSAGE);
+  }
   return input === false;
 }
 
@@ -52,8 +61,13 @@ export function failAppearanceOff(what: string): never {
 
 // Throws a message that names the missing key, so a misconfigured app fails on first use.
 export function resolveAppearanceConfig(
-  input: AppearanceConfigInput | undefined,
+  input: AppearanceConfigInput | boolean | undefined,
 ): AppearanceConfig {
+  if (typeof input === "boolean") {
+    return fail(
+      input ? APPEARANCE_TRUE_MESSAGE : "appConfig.appearance is false.",
+    );
+  }
   const storagePrefix = input?.storagePrefix;
   if (typeof storagePrefix !== "string" || storagePrefix === "") {
     fail(

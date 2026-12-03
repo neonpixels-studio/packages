@@ -45,12 +45,34 @@ describe("resolveAppearanceConfig", () => {
   });
 });
 
+describe("resolveAppearanceConfig with a boolean", () => {
+  it.each([true, false])(
+    "fails for %j, naming appConfig.appearance",
+    (input) => {
+      expect(() => resolveAppearanceConfig(input)).toThrow(
+        /appConfig\.appearance/,
+      );
+    },
+  );
+});
+
 describe("isAppearanceOff", () => {
   it("is true only for false", () => {
     expect(isAppearanceOff(false)).toBe(true);
     expect(isAppearanceOff(undefined)).toBe(false);
     expect(isAppearanceOff({})).toBe(false);
     expect(isAppearanceOff({ storagePrefix: "app" })).toBe(false);
+  });
+
+  it("accepts the `boolean` that Nuxt infers from `appearance: false`", () => {
+    const widened = false as boolean;
+    expect(isAppearanceOff(widened)).toBe(true);
+  });
+
+  it("fails for `true`, naming appConfig.appearance", () => {
+    expect(() => isAppearanceOff(true)).toThrow(
+      /appConfig\.appearance must be an object or false, not true/,
+    );
   });
 });
 
