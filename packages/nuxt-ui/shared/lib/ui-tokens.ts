@@ -13,6 +13,10 @@ export const UI_TOKENS = [
   "--ui-backdrop",
 ] as const;
 
+// Read when the app sets them, never required: a missing one falls back to a
+// required token (`--ui-link` falls back to `--ui-accent`), so none is warned about.
+export const OPTIONAL_UI_TOKENS = ["--ui-link"] as const;
+
 export type UiToken = (typeof UI_TOKENS)[number];
 
 export type ReadToken = (name: UiToken) => string;

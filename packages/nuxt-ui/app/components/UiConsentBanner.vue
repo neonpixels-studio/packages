@@ -116,7 +116,7 @@ watch([isHydrated, isOpen], ([hydrated, open], [wasHydrated, wasOpen]) => {
 }
 
 .ui-consent__link {
-  color: var(--ui-accent);
+  color: var(--ui-link, var(--ui-accent));
 }
 
 .ui-consent__actions {

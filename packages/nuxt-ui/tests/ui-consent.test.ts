@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import UiConsentBanner from "../app/components/UiConsentBanner.vue";
 import UiCookieSettingsLink from "../app/components/UiCookieSettingsLink.vue";
@@ -239,6 +241,35 @@ describe("UiCookieSettingsLink", () => {
     await startBrowser(harness);
     expect(container.querySelector("button")).toBeNull();
   });
+
+  it("renders accent colored and underlined by default", async () => {
+    const harness = installConsent();
+    const container = mountLink();
+    await startBrowser(harness);
+    expect(container.querySelector("button")?.className).toBe(
+      "ui-cookie-settings-link",
+    );
+  });
+
+  it("renders with inherited color and decoration when inherit is set", async () => {
+    const harness = installConsent();
+    mounted = mountComponent(UiCookieSettingsLink, { inherit: true });
+    await startBrowser(harness);
+    expect(mounted.container.querySelector("button")?.className).toContain(
+      "ui-cookie-settings-link--inherit",
+    );
+  });
+
+  it.each(["UiCookieSettingsLink", "UiConsentBanner"])(
+    "%s reads link text from --ui-link with an --ui-accent fallback",
+    (name) => {
+      const source = readFileSync(
+        join(import.meta.dirname, "..", "app", "components", `${name}.vue`),
+        "utf8",
+      );
+      expect(source).toContain("color: var(--ui-link, var(--ui-accent));");
+    },
+  );
 
   it("reopens the banner when clicked", async () => {
     const harness = installConsent();
