@@ -2,12 +2,15 @@ import Stripe from "stripe";
 import { MissingSecretKeyError } from "./errors.ts";
 
 /**
- * No API version is passed on purpose: the installed `stripe` SDK version is
- * the pin.
+ * Without `options` no API version is passed on purpose: the installed
+ * `stripe` SDK version is the pin. Pass `{ apiVersion }` to pin it yourself.
  */
-export function createStripeClient(secretKey: string): Stripe {
+export function createStripeClient(
+  secretKey: string,
+  options?: Stripe.StripeConfig,
+): Stripe {
   if (!secretKey?.trim()) {
     throw new MissingSecretKeyError();
   }
-  return new Stripe(secretKey);
+  return new Stripe(secretKey, options);
 }

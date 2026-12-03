@@ -66,6 +66,24 @@ describe("createStripeClient", () => {
     expect(error).toBeInstanceOf(MissingSecretKeyError);
     expect((error as MissingSecretKeyError).code).toBe("missing-secret-key");
   });
+
+  it("passes the apiVersion option to the client", () => {
+    const pinned = "2020-08-27" as Stripe.StripeConfig["apiVersion"];
+    const client = createStripeClient("test-key", { apiVersion: pinned });
+    expect(client.getApiField("version")).toBe(pinned);
+  });
+
+  it("keeps the SDK default version when no options are given", () => {
+    const pinned = "2020-08-27" as Stripe.StripeConfig["apiVersion"];
+    const client = createStripeClient("test-key");
+    expect(client.getApiField("version")).not.toBe(pinned);
+  });
+
+  it("still throws for a blank key when options are given", () => {
+    expect(() => createStripeClient(" ", { apiVersion: undefined })).toThrow(
+      MissingSecretKeyError,
+    );
+  });
 });
 
 describe("constructWebhookEvent", () => {
