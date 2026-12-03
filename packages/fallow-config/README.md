@@ -59,7 +59,7 @@ Because arrays are replaced, setting your own `ignoreDependencies` drops the bas
 | `@neon-pixels/scripts`         | GitHub workflows only (see below)      |
 | `@neon-pixels/tsconfig`        | `extends` in `tsconfig.json`           |
 
-`@neon-pixels/scripts` is run by its bin name from workflows (through the reusable workflows' `scripts-version` input, or `npx`), so no import or `package.json` script mentions it. Without the entry, fallow reports it as an unused devDependency and `fallow fix` removes it.
+`@neon-pixels/scripts` is run by its bin names from the reusable workflows (through their `scripts-version` input), so no import or `package.json` script mentions it. Without the entry, fallow reports it as an unused devDependency and `fallow fix` removes it.
 
 fallow already follows `extends` in `tsconfig*.json` files it finds (checked with fallow 3.45), so `@neon-pixels/tsconfig` is listed only as a safeguard for setups where the extending file is not scanned. Packages imported from JavaScript or TypeScript (such as `eslint-config` from `eslint.config.js`) are not listed, because fallow sees those imports.
 

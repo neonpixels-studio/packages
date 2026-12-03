@@ -217,7 +217,7 @@ describe("unused dependency check on a consumer", () => {
     expect(unused).toEqual([UNUSED_PACKAGE]);
   });
 
-  it("reports the extends and prettier packages when the preset is not extended", () => {
+  it("reports the config-only and workflow-only packages when the preset is not extended", () => {
     const projectDir = createConsumerProject({});
     const unused = findUnusedDependencies(projectDir);
 
