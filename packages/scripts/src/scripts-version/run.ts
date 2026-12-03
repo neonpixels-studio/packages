@@ -32,12 +32,21 @@ export function listWorkflowFilesIn(rootDirectory: string): string[] {
     .sort();
 }
 
+export function readPackageVersion(packageJsonUrl: URL): string {
+  const version: unknown = JSON.parse(
+    readFileSync(packageJsonUrl, "utf-8"),
+  ).version;
+  if (typeof version !== "string" || version === "") {
+    throw new Error(`no version in ${packageJsonUrl.pathname}`);
+  }
+  return version;
+}
+
 export function systemEnvironment(
   packageJsonUrl: URL,
 ): ScriptsVersionEnvironment {
   return {
-    installedVersion: () =>
-      JSON.parse(readFileSync(packageJsonUrl, "utf-8")).version,
+    installedVersion: () => readPackageVersion(packageJsonUrl),
     listWorkflowFiles: () => listWorkflowFilesIn("."),
     readTextFile: (path) => readFileSync(path, "utf-8"),
   };
@@ -45,7 +54,13 @@ export function systemEnvironment(
 
 function report(environment: ScriptsVersionEnvironment): number {
   const expected = environment.installedVersion();
-  const files = environment.listWorkflowFiles().map((file) => ({
+  const workflowFiles = environment.listWorkflowFiles();
+  if (workflowFiles.length === 0) {
+    throw new Error(
+      `no files found under ${WORKFLOWS_DIRECTORY}, run it from the repository root`,
+    );
+  }
+  const files = workflowFiles.map((file) => ({
     file,
     content: environment.readTextFile(file),
   }));

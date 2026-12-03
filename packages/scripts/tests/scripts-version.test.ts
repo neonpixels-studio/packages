@@ -9,6 +9,7 @@ import {
 } from "../src/scripts-version/check.ts";
 import {
   listWorkflowFilesIn,
+  readPackageVersion,
   runScriptsVersionCheck,
   type ScriptsVersionEnvironment,
 } from "../src/scripts-version/run.ts";
@@ -67,6 +68,25 @@ describe("checkScriptsVersions", () => {
     );
   });
 
+  it("handles list items, quoted keys, and flow mappings", () => {
+    expect(check("- scripts-version: 0.8.0").mismatches).toHaveLength(1);
+    expect(check(`"scripts-version": 0.8.0`).mismatches).toHaveLength(1);
+    expect(check("with: { scripts-version: 0.8.0 }").mismatches).toEqual([
+      { file: "ci.yml", line: 1, found: "0.8.0", expected: "0.9.0" },
+    ]);
+    expect(check("with: { scripts-version: 0.9.0, a: b }").mismatches).toEqual(
+      [],
+    );
+  });
+
+  it("reports a block scalar as not checkable", () => {
+    expect(check("scripts-version: >-\n  0.9.0").notCheckable).toHaveLength(1);
+  });
+
+  it("ignores a key with only a comment", () => {
+    expect(check("scripts-version: # todo").checked).toBe(0);
+  });
+
   it("checks several files", () => {
     const report = checkScriptsVersions(
       [
@@ -112,6 +132,28 @@ describe("runScriptsVersionCheck", () => {
     ).toBe(0);
   });
 
+  it("returns 1 when there are no workflow files", () => {
+    expect(runScriptsVersionCheck(environment({}))).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("run it from the repository root"),
+    );
+  });
+
+  it("prints mismatches and expressions together", () => {
+    const code = runScriptsVersionCheck(
+      environment({
+        "a.yml": "scripts-version: 0.8.0\nscripts-version: ${{ x }}",
+      }),
+    );
+    expect(code).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(
+      "np-check-scripts-version: a.yml:1 scripts-version is 0.8.0, expected 0.9.0",
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("a.yml:2 scripts-version is ${{ x }}"),
+    );
+  });
+
   it("returns 0 with no inputs", () => {
     expect(runScriptsVersionCheck(environment({ "a.yml": "name: x" }))).toBe(0);
   });
@@ -143,6 +185,23 @@ describe("runScriptsVersionCheck", () => {
       },
     };
     expect(runScriptsVersionCheck(broken)).toBe(1);
+  });
+});
+
+describe("readPackageVersion", () => {
+  it("reads this package's version", () => {
+    expect(
+      readPackageVersion(new URL("../package.json", import.meta.url)),
+    ).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
+  it("throws when there is no version", () => {
+    const directory = mkdtempSync(join(tmpdir(), "np-scripts-version-"));
+    writeFileSync(join(directory, "package.json"), "{}");
+    expect(() =>
+      readPackageVersion(new URL(`file://${join(directory, "package.json")}`)),
+    ).toThrow("no version");
+    rmSync(directory, { recursive: true, force: true });
   });
 });
 

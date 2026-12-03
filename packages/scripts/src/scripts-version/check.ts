@@ -11,32 +11,47 @@ export interface ScriptsVersionReport {
   checked: number;
 }
 
-const INPUT_PATTERN = /^\s*(?:-\s+)?["']?scripts-version["']?\s*:\s*(.*)$/;
+// The key can start the line (after an optional "- ") or follow "{" or ","
+// in a flow mapping.
+const INPUT_PATTERN =
+  /(^\s*(?:-\s+)?|[{,]\s*)["']?scripts-version["']?\s*:\s*(.*)$/;
 const EXPRESSION_MARKER = "${{";
+const BLOCK_SCALAR_PATTERN = /^[|>]/;
 
 // A quoted value ends at its closing quote; a bare one ends at a comment.
-function parseValue(rawValue: string): string {
+function parseValue(rawValue: string, inFlowMapping: boolean): string {
   const quoted = /^(?:'([^']*)'|"([^"]*)")/.exec(rawValue);
   if (quoted) {
     return quoted[1] ?? quoted[2] ?? "";
   }
-  return rawValue.replace(/\s+#.*$/, "").trim();
+  const withoutComment = rawValue.replace(/\s+#.*$/, "");
+  return (
+    inFlowMapping ? withoutComment.replace(/\s*[,}].*$/, "") : withoutComment
+  ).trim();
 }
 
 /** Every `scripts-version:` that carries a value; a bare key is a declaration and is skipped. */
 function findInputs(
   file: string,
   content: string,
-  expected: string,
-): ScriptsVersionFinding[] {
+): Array<Omit<ScriptsVersionFinding, "expected">> {
   return content.split(/\r?\n/).flatMap((text, index) => {
     const match = INPUT_PATTERN.exec(text);
-    const found = match ? parseValue(match[1] ?? "") : "";
+    const found = match
+      ? parseValue(match[2] ?? "", /[{,]/.test(match[1] ?? ""))
+      : "";
     if (found === "" || found.startsWith("#")) {
       return [];
     }
-    return [{ file, line: index + 1, found, expected }];
+    return [{ file, line: index + 1, found }];
   });
+}
+
+function isNotCheckable(input: ScriptsVersionFinding): boolean {
+  return (
+    input.found.includes(EXPRESSION_MARKER) ||
+    BLOCK_SCALAR_PATTERN.test(input.found)
+  );
 }
 
 /** Compares each `scripts-version` input in the given workflow files with the installed version. */
@@ -44,18 +59,14 @@ export function checkScriptsVersions(
   files: Array<{ file: string; content: string }>,
   expected: string,
 ): ScriptsVersionReport {
-  const inputs = files.flatMap(({ file, content }) =>
-    findInputs(file, content, expected),
-  );
+  const inputs = files
+    .flatMap(({ file, content }) => findInputs(file, content))
+    .map((input) => ({ ...input, expected }));
   return {
     checked: inputs.length,
-    notCheckable: inputs.filter((input) =>
-      input.found.includes(EXPRESSION_MARKER),
-    ),
+    notCheckable: inputs.filter(isNotCheckable),
     mismatches: inputs.filter(
-      (input) =>
-        !input.found.includes(EXPRESSION_MARKER) &&
-        input.found !== input.expected,
+      (input) => !isNotCheckable(input) && input.found !== input.expected,
     ),
   };
 }
@@ -65,5 +76,5 @@ export function formatMismatch(finding: ScriptsVersionFinding): string {
 }
 
 export function formatNotCheckable(finding: ScriptsVersionFinding): string {
-  return `${finding.file}:${finding.line} scripts-version is the expression ${finding.found}, which cannot be checked; use a literal version`;
+  return `${finding.file}:${finding.line} scripts-version is ${finding.found}, which cannot be checked; use a literal version on one line`;
 }
