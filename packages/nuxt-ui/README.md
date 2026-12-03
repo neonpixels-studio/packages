@@ -183,18 +183,18 @@ Every component is auto-imported with the prefix `Ui`. They are styled with plai
 
 Components read only these CSS variables. The list is exported as `UI_TOKENS` from `@neon-pixels/nuxt-ui/build`.
 
-| Variable         | Used for                                                    |
-| ---------------- | ----------------------------------------------------------- |
-| `--ui-bg`        | Background of text controls                                 |
-| `--ui-surface`   | Background of the modal, the banner, and the default button |
-| `--ui-ink`       | Text                                                        |
-| `--ui-muted`     | Hints and secondary text                                    |
-| `--ui-border`    | Borders                                                     |
-| `--ui-accent`    | Focus rings and the accent button fill                      |
-| `--ui-on-accent` | Text on an accent or danger button                          |
-| `--ui-danger`    | Errors, the required mark, the danger button                |
-| `--ui-radius`    | Corner radius                                               |
-| `--ui-backdrop`  | The color behind a modal                                    |
+| Variable         | Used for                                                                 |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--ui-bg`        | Background of text controls                                              |
+| `--ui-surface`   | Background of the modal, the banner, and the default button              |
+| `--ui-ink`       | Text                                                                     |
+| `--ui-muted`     | Hints and secondary text                                                 |
+| `--ui-border`    | Borders                                                                  |
+| `--ui-accent`    | Focus rings, the accent button fill, and links unless `--ui-link` is set |
+| `--ui-on-accent` | Text on an accent or danger button                                       |
+| `--ui-danger`    | Errors, the required mark, the danger button                             |
+| `--ui-radius`    | Corner radius                                                            |
+| `--ui-backdrop`  | The color behind a modal                                                 |
 
 One more token is optional: `--ui-link` colors link text (the consent banner's privacy link and `UiCookieSettingsLink`) and falls back to `--ui-accent` when you do not set it, so existing apps render the same. Set it when no single `--ui-accent` value passes contrast both as link text on the page and as the accent button fill under `--ui-on-accent` text (often in dark mode). It is exported as `OPTIONAL_UI_TOKENS`, and the development check never warns about it.
 

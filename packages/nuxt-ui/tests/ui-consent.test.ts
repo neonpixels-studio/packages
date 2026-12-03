@@ -29,6 +29,13 @@ const NO_SERVICES: ConsentSettings = { app: CONSENT_APP, services: {} };
 
 let mounted: Mounted | undefined;
 
+function readComponentSource(name: string): string {
+  return readFileSync(
+    join(import.meta.dirname, "..", "app", "components", `${name}.vue`),
+    "utf8",
+  );
+}
+
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
@@ -242,7 +249,7 @@ describe("UiCookieSettingsLink", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 
-  it("renders accent colored and underlined by default", async () => {
+  it("applies only the base class by default", async () => {
     const harness = installConsent();
     const container = mountLink();
     await startBrowser(harness);
@@ -260,14 +267,28 @@ describe("UiCookieSettingsLink", () => {
     );
   });
 
-  it.each(["UiCookieSettingsLink", "UiConsentBanner"])(
+  it("styles the inherit modifier after the base rule so it wins", () => {
+    const source = readComponentSource("UiCookieSettingsLink");
+    const inheritMatch = source.match(
+      /\.ui-cookie-settings-link--inherit\s*\{[^}]*color:\s*inherit;[^}]*text-decoration:\s*inherit;/,
+    );
+    expect(inheritMatch).not.toBeNull();
+    expect(inheritMatch?.index).toBeGreaterThan(
+      source.indexOf(".ui-cookie-settings-link {"),
+    );
+  });
+
+  it.each([
+    ["UiCookieSettingsLink", ".ui-cookie-settings-link"],
+    ["UiConsentBanner", ".ui-consent__link"],
+  ])(
     "%s reads link text from --ui-link with an --ui-accent fallback",
-    (name) => {
-      const source = readFileSync(
-        join(import.meta.dirname, "..", "app", "components", `${name}.vue`),
-        "utf8",
+    (name, selector) => {
+      expect(readComponentSource(name)).toMatch(
+        new RegExp(
+          `${selector}\\s*\\{[^}]*color:\\s*var\\(--ui-link,\\s*var\\(--ui-accent\\)\\)`,
+        ),
       );
-      expect(source).toContain("color: var(--ui-link, var(--ui-accent));");
     },
   );
 
