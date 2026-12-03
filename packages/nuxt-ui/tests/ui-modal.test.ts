@@ -246,6 +246,7 @@ describe("UiModal", () => {
       "onUpdate:open": (value: boolean) => updates.push(value),
     });
     await settle();
+    document.body.focus();
     dialog.close();
     dialog.dispatchEvent(new Event("close"));
     await settle();

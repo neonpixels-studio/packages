@@ -128,7 +128,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 function reshow(): void {
   const dialog = dialogRef.value;
-  if (!dialog) {
+  if (!dialog?.isConnected) {
     return;
   }
   dialog.showModal();
