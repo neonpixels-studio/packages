@@ -26,12 +26,15 @@ export function createSaveQueue(
 ): SaveQueue {
   let running: Promise<void> | undefined;
   let pending: PendingSave | undefined;
+  // Fields of a failed save, sent again with the next one.
+  const unsaved = new Set<AppearanceField>();
 
   async function sendOnce(save: PendingSave): Promise<void> {
     try {
       await getSender()?.(save.snapshot, [...save.changed]);
     } catch (error) {
       warn("Could not save appearance to the account.", error);
+      save.changed.forEach((field) => unsaved.add(field));
     }
   }
 
@@ -50,8 +53,9 @@ export function createSaveQueue(
   ): Promise<void> {
     pending = {
       snapshot,
-      changed: new Set([...(pending?.changed ?? []), ...changed]),
+      changed: new Set([...unsaved, ...(pending?.changed ?? []), ...changed]),
     };
+    unsaved.clear();
     running ??= drain();
     return running;
   }

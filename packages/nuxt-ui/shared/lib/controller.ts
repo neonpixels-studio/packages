@@ -146,6 +146,8 @@ export function createAppearanceController(
       state.accent.value = values.accent;
       storage.writeAccent(values.accent);
     }
+    // Each load starts fresh, so a later account's values are not skipped.
+    changedLocally.clear();
     applyToDocument();
   }
 
@@ -170,7 +172,6 @@ export function createAppearanceController(
   function applyStorageEvent(event: StorageEventLike): void {
     // A key of null means the other tab cleared all of storage.
     if (event.key === null) {
-      changedLocally.add("theme").add("accent");
       resetToDefaults();
     }
     // Another tab's choice is newer than an account load still to come.

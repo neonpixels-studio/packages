@@ -354,6 +354,81 @@ describe("edge cases found in review", () => {
     expect(state.accent.value).toBe("amber");
   });
 
+  it("lets the account win over a choice made before start", async () => {
+    const fake = {
+      load: vi.fn(async () => ({ theme: "light" as const })),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    controller.setTheme("dark");
+    controller.start(fakeBrowser().browser);
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("light");
+  });
+
+  it("applies a later account load after an earlier one", async () => {
+    const loads = [{ theme: "light" as const }, { theme: "dark" as const }];
+    const fake = {
+      load: vi.fn(async () => loads.shift() ?? null),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    controller.start(fakeBrowser().browser);
+    controller.setTheme("system");
+    await controller.syncFromAccount();
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("dark");
+  });
+
+  it("applies the account after another tab clears storage", async () => {
+    const fake = {
+      load: vi.fn(async () => ({ theme: "light" as const })),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup(
+      { "fixture:theme": "dark" },
+      CONFIG,
+      fake,
+    );
+    const page = fakeBrowser();
+    controller.start(page.browser);
+    page.fireStorage({ key: null, newValue: null });
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("light");
+  });
+
+  it("keeps another tab's theme over the account but applies its accent", async () => {
+    const fake = {
+      load: vi.fn(async () => ({ theme: "light" as const, accent: "amber" })),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    const page = fakeBrowser();
+    controller.start(page.browser);
+    page.fireStorage({ key: "fixture:theme", newValue: "dark" });
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("dark");
+    expect(state.accent.value).toBe("amber");
+  });
+
+  it("passes the union of changed fields for a collapsed save", async () => {
+    let finish: () => void = () => undefined;
+    const save = vi.fn(
+      (_snapshot: unknown, _changed: unknown) =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { controller } = setup({}, CONFIG, { load: async () => null, save });
+    controller.setTheme("dark");
+    controller.setTheme("light");
+    controller.setAccent("teal");
+    finish();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[0]?.[1]).toEqual(["theme"]);
+    expect(save.mock.calls[1]?.[1]).toEqual(["theme", "accent"]);
+  });
+
   it("tells save which field changed", async () => {
     const fake = {
       load: vi.fn(async () => null),
