@@ -81,6 +81,24 @@ describe("scheduledFunction", () => {
     );
   });
 
+  it("passes beforeSendSpan and traceLifecycle to Sentry", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const beforeSendSpan = vi.fn();
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        beforeSendSpan,
+        traceLifecycle: "static",
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ beforeSendSpan, traceLifecycle: "static" }),
+    );
+  });
+
   it("captures, flushes, then rethrows when the job throws", async () => {
     const { scheduledFunction } = await import("../src/index.ts");
     const failure = new Error("boom");
