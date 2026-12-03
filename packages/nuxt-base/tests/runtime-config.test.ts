@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  SCRUB_PATTERNS_ENVIRONMENT_NAME,
   buildRuntimeConfig,
   buildServerReplacements,
 } from "../shared/lib/runtime-config.ts";
@@ -70,5 +74,46 @@ describe("buildServerReplacements", () => {
         "process.env.SENTRY_DSN"
       ],
     ).toBe('""');
+  });
+});
+
+describe("the ./build entry", () => {
+  const SERVER_REPLACED_TEXT = [
+    "process.env.SENTRY_DSN",
+    "process.env.SENTRY_ENVIRONMENT",
+    "process.env.SENTRY_SCRUB_PATTERNS",
+  ];
+  const LIBRARY_DIRECTORY = fileURLToPath(
+    new URL("../shared/lib", import.meta.url),
+  );
+
+  function reachableFiles(entry: string, seen = new Set<string>()): string[] {
+    if (seen.has(entry)) {
+      return [];
+    }
+    seen.add(entry);
+    const source = readFileSync(entry, "utf8");
+    const relativeImports = [...source.matchAll(/from\s+"(\.[^"]+)"/g)].map(
+      (match) => resolve(dirname(entry), match[1] ?? ""),
+    );
+    relativeImports.forEach((file) => reachableFiles(file, seen));
+    return [...seen];
+  }
+
+  it("reaches no module that spells out a text nitro.replace rewrites", () => {
+    const files = reachableFiles(resolve(LIBRARY_DIRECTORY, "index.ts"));
+    expect(files.length).toBeGreaterThan(5);
+    const offenders = files.filter((file) => {
+      const source = readFileSync(file, "utf8");
+      return SERVER_REPLACED_TEXT.some((text) => source.includes(text));
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it("still names the three replaced reads", () => {
+    expect(SCRUB_PATTERNS_ENVIRONMENT_NAME).toBe(SERVER_REPLACED_TEXT[2]);
+    expect(
+      Object.keys(buildServerReplacements({ dsn: "", environment: "" })),
+    ).toEqual(SERVER_REPLACED_TEXT.slice(0, 2));
   });
 });

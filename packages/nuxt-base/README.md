@@ -204,3 +204,5 @@ export default defineNuxtPlugin(() => {
 ## Build-time helpers
 
 `@neon-pixels/nuxt-base/build` exports plain functions with no Nuxt import, so they can be used from a config file or unit tested directly: `assertNoRetiredEnv`, `validateSiteUrl`, `requireSiteUrlForBuild`, `assertSiteUrlForBuild`, `buildRuntimeConfig`, `buildServerReplacements`, `compileScrubPatterns`, `resolveScrubber`, `dropDeliberateH3Errors`, `buildClientSentryOptions`, and `buildServerSentryOptions`. Both option builders take `scrubPatterns` (an array of sources) in their input.
+
+The entry can also be imported from server code (a Nitro route or plugin). No module it reaches contains the literal text of the `process.env.SENTRY_*` reads that `nitro.replace` rewrites, so the Nitro build does not corrupt it.

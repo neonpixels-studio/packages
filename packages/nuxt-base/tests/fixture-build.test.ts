@@ -80,6 +80,8 @@ describe("nuxt build of a fixture app with the node-server preset", () => {
         .join("\n");
       expect(serverBundle).toContain(JSON.stringify(FAKE_DSN));
       expect(serverBundle).not.toContain("process.env.SENTRY_DSN");
+      // The fixture's server route imports from the ./build entry.
+      expect(serverBundle).toContain("build-entry.invalid");
 
       // NITRO_PRESET wins over the layer's netlify preset.
       expect(
