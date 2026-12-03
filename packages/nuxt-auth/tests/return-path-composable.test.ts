@@ -110,15 +110,28 @@ describe("useReturnPath", () => {
     },
   );
 
-  it("does not clear the kept path on a sub-path without return_to", async () => {
+  it("clears the kept path when the route leaves the login flow", async () => {
     const route = reactive<Route>({
       path: "/login",
       query: { return_to: "/dashboard" },
     });
     const destination = await load(route);
-    route.path = "/login/factor-one";
+    route.path = "/somewhere-else";
     route.query = {};
     await nextTick();
-    expect(destination.value).toBe("/dashboard");
+    expect(destination.value).toBe("/");
+  });
+
+  it("starts a later flow on another page from the fallback", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    await load(route);
+    route.path = "/signup";
+    route.query = {};
+    const { useReturnPath } =
+      await import("../app/composables/useReturnPath.ts");
+    expect(useReturnPath().value).toBe("/");
   });
 });

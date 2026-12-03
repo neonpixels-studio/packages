@@ -1,5 +1,6 @@
 import { computed, watch } from "vue";
 import {
+  LOGIN_PATH,
   isLoginPath,
   RETURN_TO_QUERY_PARAM,
   getSafeReturnPath,
@@ -7,12 +8,16 @@ import {
 
 const RETURN_PATH_STATE_KEY = "neon-pixels-auth-return-path";
 
+function isLoginSubPath(path: string): boolean {
+  return path.toLowerCase().startsWith(`${LOGIN_PATH}/`);
+}
+
 /**
  * The path to send the visitor to after sign-in. Clerk's router drops
  * `return_to` when it moves between sign-in steps (for example to
  * `/login/factor-one`), so the safe value is captured on the first step and
  * kept in Nuxt state for the rest of the flow. Opening the login page itself
- * without a valid `return_to` starts a fresh flow and clears it. Returns
+ * without a valid `return_to`, or any page outside the login flow, clears it. Returns
  * `fallback` when there is no valid value, and never a value
  * `getSafeReturnPath` rejects.
  */
@@ -30,7 +35,7 @@ export function useReturnPath(fallback = "/") {
         captured.value = safePath;
         return;
       }
-      if (isLoginPath(path)) {
+      if (isLoginPath(path) || !isLoginSubPath(path)) {
         captured.value = null;
       }
     },
