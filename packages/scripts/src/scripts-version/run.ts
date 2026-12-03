@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   checkScriptsVersions,
   formatMismatch,
@@ -38,7 +39,7 @@ export function readPackageVersion(packageJsonUrl: URL): string {
     readFileSync(packageJsonUrl, "utf-8"),
   ).version;
   if (typeof version !== "string" || version === "") {
-    throw new Error(`no version in ${packageJsonUrl.pathname}`);
+    throw new Error(`no version in ${fileURLToPath(packageJsonUrl)}`);
   }
   return version;
 }

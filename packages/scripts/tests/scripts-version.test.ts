@@ -65,7 +65,7 @@ describe("checkScriptsVersions", () => {
     expect(report.mismatches).toEqual([]);
     expect(report.notCheckable).toHaveLength(1);
     expect(formatNotCheckable(report.notCheckable[0]!)).toContain(
-      "cannot be checked",
+      "is ${{ vars.VERSION }}, which cannot be checked",
     );
   });
 
@@ -99,6 +99,10 @@ describe("checkScriptsVersions", () => {
   it("ignores commented-out and quoted occurrences", () => {
     expect(check("# with: { scripts-version: 0.8.0 }").checked).toBe(0);
     expect(check("  # scripts-version: 0.8.0").checked).toBe(0);
+    expect(check('run: echo "a, scripts-version: 0.8.0"').checked).toBe(0);
+    expect(check("with: { a: b } # was, scripts-version: 0.8.0").checked).toBe(
+      0,
+    );
   });
 
   it("ignores a flow-style declaration", () => {

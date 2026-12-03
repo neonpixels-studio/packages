@@ -14,7 +14,7 @@ export interface ScriptsVersionReport {
 // The key can start the line (after an optional "- ") or follow "{" or ","
 // in a flow mapping.
 const INPUT_PATTERN =
-  /(^\s*(?:-\s+)?|[{,]\s*)["']?scripts-version["']?\s*:\s*(.*)$/;
+  /(^\s*(?:-\s+)?|^[^"'#]*[{,]\s*)["']?scripts-version["']?\s*:\s*(.*)$/;
 const EXPRESSION_MARKER = "${{";
 const BLOCK_SCALAR_PATTERN = /^[|>]/;
 const YAML_NODE_PROPERTY_PATTERN = /^[&*!]/;
@@ -28,11 +28,12 @@ function parseValue(rawValue: string): string {
   if (quoted) {
     return quoted[1] ?? quoted[2] ?? "";
   }
+  const withoutComment = rawValue.replace(/\s+#.*$/, "").trim();
+  if (withoutComment.includes(EXPRESSION_MARKER)) {
+    return withoutComment;
+  }
   // A version never contains "," or "}", so a flow mapping's tail can go.
-  return rawValue
-    .replace(/\s+#.*$/, "")
-    .replace(/\s*[,}].*$/, "")
-    .trim();
+  return withoutComment.replace(/\s*[,}].*$/, "").trim();
 }
 
 /** Every `scripts-version:` that carries a value; a bare key is a declaration and is skipped. */
