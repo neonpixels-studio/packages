@@ -94,4 +94,31 @@ describe("useReturnPath", () => {
     const route = { path: "/login", query: { return_to: ["/a", "/b"] } };
     expect((await load(route)).value).toBe("/a");
   });
+
+  it.each(["/login/", "/Login", "/LOGIN/", "/%6Cogin"])(
+    "clears the kept path when the login page opens as %s without return_to",
+    async (loginVariant) => {
+      const route = reactive<Route>({
+        path: "/login",
+        query: { return_to: "/dashboard" },
+      });
+      const destination = await load(route);
+      route.path = loginVariant;
+      route.query = {};
+      await nextTick();
+      expect(destination.value).toBe("/");
+    },
+  );
+
+  it("does not clear the kept path on a sub-path without return_to", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.path = "/login/factor-one";
+    route.query = {};
+    await nextTick();
+    expect(destination.value).toBe("/dashboard");
+  });
 });

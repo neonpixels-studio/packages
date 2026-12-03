@@ -1,15 +1,11 @@
 import { computed, watch } from "vue";
 import {
-  LOGIN_PATH,
+  isLoginPath,
   RETURN_TO_QUERY_PARAM,
   getSafeReturnPath,
 } from "../../shared/lib/return-path.ts";
 
 const RETURN_PATH_STATE_KEY = "neon-pixels-auth-return-path";
-
-function isExactLoginPage(path: string): boolean {
-  return path.replace(/\/+$/, "") === LOGIN_PATH;
-}
 
 /**
  * The path to send the visitor to after sign-in. Clerk's router drops
@@ -34,7 +30,7 @@ export function useReturnPath(fallback = "/") {
         captured.value = safePath;
         return;
       }
-      if (isExactLoginPage(path)) {
+      if (isLoginPath(path)) {
         captured.value = null;
       }
     },
