@@ -63,10 +63,11 @@ export function failAppearanceOff(what: string): never {
 export function resolveAppearanceConfig(
   input: AppearanceConfigInput | boolean | undefined,
 ): AppearanceConfig {
-  if (typeof input === "boolean") {
-    return fail(
-      input ? APPEARANCE_TRUE_MESSAGE : "appConfig.appearance is false.",
-    );
+  if (input === true) {
+    return fail(APPEARANCE_TRUE_MESSAGE);
+  }
+  if (input === false) {
+    return failAppearanceOff("resolveAppearanceConfig()");
   }
   const storagePrefix = input?.storagePrefix;
   if (typeof storagePrefix !== "string" || storagePrefix === "") {

@@ -41,8 +41,12 @@ function typecheckOutput(): string {
     );
     return "";
   } catch (error) {
-    const { stdout } = error as { stdout: string };
-    return stdout;
+    const { stdout, stderr, message } = error as {
+      stdout?: string;
+      stderr?: string;
+      message: string;
+    };
+    return [stdout, stderr].filter(Boolean).join("\n") || message;
   }
 }
 
