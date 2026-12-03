@@ -22,6 +22,7 @@ export type FunctionSentryOptions = {
 
 let initialized = false;
 
+// Mirrors the Sentry SDK, which treats anything but "static" as "stream".
 const DEFAULT_TRACE_LIFECYCLE = "stream";
 
 function logWhenTracesAreUnscrubbed(options: FunctionSentryOptions): void {
