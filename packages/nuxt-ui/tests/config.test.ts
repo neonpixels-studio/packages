@@ -46,14 +46,17 @@ describe("resolveAppearanceConfig", () => {
 });
 
 describe("resolveAppearanceConfig with a boolean", () => {
-  it.each([true, false])(
-    "fails for %j, naming appConfig.appearance",
-    (input) => {
-      expect(() => resolveAppearanceConfig(input)).toThrow(
-        /appConfig\.appearance/,
-      );
-    },
-  );
+  it("fails for `true`, naming appConfig.appearance", () => {
+    expect(() => resolveAppearanceConfig(true)).toThrow(
+      /appConfig\.appearance must be an object or false, not true/,
+    );
+  });
+
+  it("fails for `false`, naming the caller", () => {
+    expect(() => resolveAppearanceConfig(false)).toThrow(
+      /resolveAppearanceConfig\(\) needs appearance, but appConfig\.appearance is false/,
+    );
+  });
 });
 
 describe("isAppearanceOff", () => {

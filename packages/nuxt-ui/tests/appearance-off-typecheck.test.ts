@@ -13,18 +13,6 @@ const FIXTURE_DIRECTORY = resolve(
 const REPOSITORY_BIN = resolve(LAYER_DIRECTORY, "../../node_modules/.bin");
 const LAYER_BIN = resolve(LAYER_DIRECTORY, "node_modules/.bin");
 const GENERATED = [".nuxt", "node_modules"];
-const LAYER_SOURCE_PACKAGES = ["@neon-pixels/consent", "@neon-pixels/security"];
-
-// `nuxt prepare` reads the built output of the packages the layer imports, and
-// `pnpm test:ci` runs before `pnpm build`.
-function buildSiblingPackages(): void {
-  for (const name of LAYER_SOURCE_PACKAGES) {
-    execFileSync("pnpm", ["--filter", name, "run", "build"], {
-      cwd: LAYER_DIRECTORY,
-      stdio: "pipe",
-    });
-  }
-}
 
 function removeGenerated(): void {
   for (const name of GENERATED) {
@@ -50,8 +38,9 @@ function typecheckOutput(): string {
   }
 }
 
+// The built output of `@neon-pixels/security`, which `nuxt prepare` reads, comes
+// from the global setup of the nuxt-base tests.
 beforeAll(() => {
-  buildSiblingPackages();
   removeGenerated();
   execFileSync(resolve(LAYER_BIN, "nuxt"), ["prepare"], {
     cwd: FIXTURE_DIRECTORY,
