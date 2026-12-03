@@ -39,7 +39,8 @@ export type AppearanceField = keyof AppearanceSnapshot;
 
 export interface AppearanceSyncAdapter {
   load: () => Promise<AppearanceValues | null>;
-  // `changed` lists the fields changed since the previous save call.
+  // `changed` lists the fields changed since the last successful save; the
+  // fields of a failed save are listed again in the next call.
   save: (
     snapshot: AppearanceSnapshot,
     changed: readonly AppearanceField[],

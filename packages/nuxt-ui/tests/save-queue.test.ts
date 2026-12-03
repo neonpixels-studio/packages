@@ -90,6 +90,18 @@ describe("the save queue", () => {
     expect(save.mock.calls[1]?.[1]).toEqual(["accent", "theme"]);
   });
 
+  it("keeps the fields changed before an adapter was registered", async () => {
+    const save = vi.fn(
+      async (_value: AppearanceSnapshot, _changed: unknown) => undefined,
+    );
+    const registry: { sender?: typeof save } = {};
+    const queue = createSaveQueue(() => registry.sender);
+    await queue.enqueue(snapshot("a"), ["theme"]);
+    registry.sender = save;
+    await queue.enqueue(snapshot("b"), ["accent"]);
+    expect(save.mock.calls[0]?.[1]).toEqual(["theme", "accent"]);
+  });
+
   it("does nothing without an adapter", async () => {
     const queue = createSaveQueue(() => undefined);
     await expect(queue.enqueue(snapshot("a"), [])).resolves.toBeUndefined();

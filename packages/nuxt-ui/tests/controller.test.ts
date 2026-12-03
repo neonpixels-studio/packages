@@ -352,6 +352,7 @@ describe("edge cases found in review", () => {
     expect(state.theme.value).toBe("dark");
     expect(backing.values.get("fixture:theme")).toBe("dark");
     expect(state.accent.value).toBe("amber");
+    expect(backing.values.get("fixture:accent")).toBe("amber");
   });
 
   it("lets the account win over a choice made before start", async () => {

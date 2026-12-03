@@ -30,8 +30,13 @@ export function createSaveQueue(
   const unsaved = new Set<AppearanceField>();
 
   async function sendOnce(save: PendingSave): Promise<void> {
+    const sender = getSender();
+    if (!sender) {
+      save.changed.forEach((field) => unsaved.add(field));
+      return;
+    }
     try {
-      await getSender()?.(save.snapshot, [...save.changed]);
+      await sender(save.snapshot, [...save.changed]);
     } catch (error) {
       warn("Could not save appearance to the account.", error);
       const target = pending?.changed ?? unsaved;
