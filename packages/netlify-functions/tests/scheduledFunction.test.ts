@@ -99,6 +99,26 @@ describe("scheduledFunction", () => {
     );
   });
 
+  it("warns about the missing span scrubber through scheduledFunction", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        beforeSend: vi.fn(),
+        beforeSendTransaction: vi.fn(),
+        tracesSampleRate: 0.1,
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain("beforeSendSpan");
+  });
+
   it("captures, flushes, then rethrows when the job throws", async () => {
     const { scheduledFunction } = await import("../src/index.ts");
     const failure = new Error("boom");

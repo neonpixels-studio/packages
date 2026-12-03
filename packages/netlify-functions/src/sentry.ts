@@ -24,6 +24,7 @@ let initialized = false;
 
 // Mirrors the Sentry SDK, which treats anything but "static" as "stream".
 const DEFAULT_TRACE_LIFECYCLE = "stream";
+const STATIC_TRACE_LIFECYCLE = "static";
 
 function logWhenTracesAreUnscrubbed(options: FunctionSentryOptions): void {
   const tracing = (options.tracesSampleRate ?? 0) > 0;
@@ -31,13 +32,15 @@ function logWhenTracesAreUnscrubbed(options: FunctionSentryOptions): void {
     return;
   }
   const lifecycle = options.traceLifecycle ?? DEFAULT_TRACE_LIFECYCLE;
-  const missingHook =
-    lifecycle === "static" ? "beforeSendTransaction" : "beforeSendSpan";
-  if (options[missingHook]) {
+  const requiredHook =
+    lifecycle === STATIC_TRACE_LIFECYCLE
+      ? "beforeSendTransaction"
+      : "beforeSendSpan";
+  if (options[requiredHook]) {
     return;
   }
   console.error(
-    `Sentry tracing is on and beforeSend is set without ${missingHook}; traces will not be scrubbed.`,
+    `Sentry tracing is on and beforeSend is set without ${requiredHook}; traces will not be scrubbed.`,
   );
 }
 

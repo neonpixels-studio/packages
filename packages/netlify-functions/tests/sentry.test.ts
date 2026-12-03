@@ -110,6 +110,7 @@ describe("initFunctionSentry", () => {
       traceLifecycle: "stream",
       tracesSampleRate: 0.1,
     });
+    expect(logged).toHaveBeenCalledTimes(1);
     expect(logged.mock.calls[0]?.[0]).toContain("beforeSendSpan");
   });
 
