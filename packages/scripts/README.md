@@ -93,7 +93,7 @@ Fails when a `scripts-version` input in `.github/workflows/*.yml` or `*.yaml` di
 pnpm exec np-check-scripts-version
 ```
 
-Run it from the repository root, in the `ci` job after install. It prints the file, line, found value, and expected value for each mismatch and exits 1. A repository with no `scripts-version` inputs passes. A value that is an expression (`${{ ... }}`) cannot be compared, so it is reported as not checkable and fails the check, as is a multi-line block scalar; write a literal version on one line instead. It also fails if it finds no workflow files, so a wrong working directory cannot pass silently. A bare `scripts-version:` key with no value (an input declaration in a reusable workflow) is ignored.
+Run it from the repository root, in the `ci` job after install. It prints the file, line, found value, and expected value for each mismatch and exits 1. A repository with no `scripts-version` inputs passes. A value that is an expression (`${{ ... }}`) cannot be compared, so it is reported as not checkable and fails the check, as is a multi-line block scalar; write a literal version on one line instead. It also fails if it finds no workflow files, so a wrong working directory cannot pass silently. A bare `scripts-version:` key with no value, or a mapping value (an input declaration in a reusable workflow, including its `default:`), is ignored: only values passed by a caller are compared.
 
 ```yaml
 with:

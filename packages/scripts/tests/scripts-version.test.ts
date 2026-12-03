@@ -101,6 +101,24 @@ describe("checkScriptsVersions", () => {
     expect(check("  # scripts-version: 0.8.0").checked).toBe(0);
   });
 
+  it("ignores a flow-style declaration", () => {
+    expect(
+      check("scripts-version: { type: string, required: true }").checked,
+    ).toBe(0);
+    expect(check("inputs: { scripts-version: { type: string } }").checked).toBe(
+      0,
+    );
+  });
+
+  it("strips the tail of a flow mapping continuation line", () => {
+    expect(check("  scripts-version: 0.9.0 }").mismatches).toEqual([]);
+    expect(check("  scripts-version: 0.9.0, a: b").mismatches).toEqual([]);
+  });
+
+  it("does not check a default under a declaration", () => {
+    expect(check("scripts-version:\n  default: 0.8.0").checked).toBe(0);
+  });
+
   it("reports an explicitly empty value as a mismatch", () => {
     expect(check(`scripts-version: ""`).mismatches).toHaveLength(1);
   });

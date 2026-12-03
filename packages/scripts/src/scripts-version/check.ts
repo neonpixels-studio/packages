@@ -18,19 +18,21 @@ const INPUT_PATTERN =
 const EXPRESSION_MARKER = "${{";
 const BLOCK_SCALAR_PATTERN = /^[|>]/;
 const YAML_NODE_PROPERTY_PATTERN = /^[&*!]/;
+// A mapping or sequence value is a declaration or a nested node, never a version.
+const FLOW_COLLECTION_PATTERN = /^(?:#|[{[])/;
 const COMMENT_LINE_PATTERN = /^\s*#/;
 
 // A quoted value ends at its closing quote; a bare one ends at a comment.
-function parseValue(rawValue: string, inFlowMapping: boolean): string {
+function parseValue(rawValue: string): string {
   const quoted = /^(?:'([^']*)'|"([^"]*)")/.exec(rawValue);
   if (quoted) {
     return quoted[1] ?? quoted[2] ?? "";
   }
-  const withoutComment = rawValue.replace(/\s+#.*$/, "");
-  const withoutFlowTail = withoutComment.replace(/\s*[,}].*$/, "");
-  return (
-    inFlowMapping ? withoutFlowTail : withoutComment.replace(/,\s*$/, "")
-  ).trim();
+  // A version never contains "," or "}", so a flow mapping's tail can go.
+  return rawValue
+    .replace(/\s+#.*$/, "")
+    .replace(/\s*[,}].*$/, "")
+    .trim();
 }
 
 /** Every `scripts-version:` that carries a value; a bare key is a declaration and is skipped. */
@@ -43,10 +45,10 @@ function findInputs(
       ? null
       : INPUT_PATTERN.exec(text);
     const rawValue = (match?.[2] ?? "").trim();
-    if (!match || rawValue === "" || rawValue.startsWith("#")) {
+    if (!match || rawValue === "" || FLOW_COLLECTION_PATTERN.test(rawValue)) {
       return [];
     }
-    const found = parseValue(rawValue, /[{,]/.test(match[1] ?? ""));
+    const found = parseValue(rawValue);
     return [{ file, line: index + 1, found }];
   });
 }
