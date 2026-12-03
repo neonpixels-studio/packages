@@ -28,7 +28,7 @@ afterEach(() => {
   }
 });
 
-// Reached only through a reusable workflow's scripts-version input, so no file in the project names it.
+// Run only from GitHub workflows (a reusable workflow's scripts-version input), which fallow does not trace to a dependency.
 const WORKFLOW_ONLY_PACKAGE = "@neon-pixels/scripts";
 const PRESET_IGNORED_PACKAGES = [
   "@neon-pixels/fallow-config",
