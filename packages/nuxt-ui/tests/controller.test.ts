@@ -278,7 +278,10 @@ describe("the sync adapter", () => {
     const { controller, state, warn } = setup({}, CONFIG, fake);
     controller.setTheme("dark");
     await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
-    expect(fake.save).toHaveBeenCalledWith({ theme: "dark", accent: "violet" });
+    expect(fake.save).toHaveBeenCalledWith(
+      { theme: "dark", accent: "violet" },
+      ["theme"],
+    );
     expect(state.theme.value).toBe("dark");
   });
 
@@ -335,6 +338,34 @@ describe("edge cases found in review", () => {
     finishLoad({ theme: "light" });
     await loading;
     expect(state.theme.value).toBe("dark");
+  });
+
+  it("keeps a choice made after start and before the sync call, per field", async () => {
+    const fake = {
+      load: vi.fn(async () => ({ theme: "light" as const, accent: "amber" })),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state, backing } = setup({}, CONFIG, fake);
+    controller.start(fakeBrowser().browser);
+    controller.setTheme("dark");
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("dark");
+    expect(backing.values.get("fixture:theme")).toBe("dark");
+    expect(state.accent.value).toBe("amber");
+  });
+
+  it("tells save which field changed", async () => {
+    const fake = {
+      load: vi.fn(async () => null),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller } = setup({}, CONFIG, fake);
+    controller.setAccent("teal");
+    await vi.waitFor(() => expect(fake.save).toHaveBeenCalledTimes(1));
+    expect(fake.save).toHaveBeenLastCalledWith(
+      { theme: "system", accent: "teal" },
+      ["accent"],
+    );
   });
 
   it("resets when another tab clears all of storage", () => {

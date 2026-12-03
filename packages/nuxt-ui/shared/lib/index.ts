@@ -34,6 +34,7 @@ export type {
   AppearanceConfig,
   AppearanceConfigInput,
   AppearanceSetting,
+  AppearanceField,
   AppearanceSnapshot,
   AppearanceSyncAdapter,
   AppearanceValues,

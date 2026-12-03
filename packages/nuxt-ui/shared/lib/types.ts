@@ -35,7 +35,13 @@ export interface AppearanceSnapshot {
   accent: string;
 }
 
+export type AppearanceField = keyof AppearanceSnapshot;
+
 export interface AppearanceSyncAdapter {
   load: () => Promise<AppearanceValues | null>;
-  save: (snapshot: AppearanceSnapshot) => Promise<void>;
+  // `changed` lists the fields changed since the previous save call.
+  save: (
+    snapshot: AppearanceSnapshot,
+    changed: readonly AppearanceField[],
+  ) => Promise<void>;
 }

@@ -11,6 +11,7 @@ import type { SyncRegistry } from "./sync.ts";
 import { isTheme, nextTheme, resolveTheme } from "./theme.ts";
 import type {
   AppearanceConfig,
+  AppearanceField,
   AppearanceSnapshot,
   AppearanceValues,
   Theme,
@@ -72,7 +73,8 @@ export function createAppearanceController(
   const warn = dependencies.warn ?? console.warn;
   const queue = createSaveQueue(currentSender, warn);
   let root: Element | undefined;
-  let localChanges = 0;
+  // Fields the visitor changed since start(); the account load must not overwrite them.
+  const changedLocally = new Set<AppearanceField>();
   let pendingAccountValues: AppearanceValues | null = null;
 
   // Called as a method of the adapter, so an adapter that uses `this` works.
@@ -81,7 +83,8 @@ export function createAppearanceController(
     if (!adapter) {
       return undefined;
     }
-    return (values: AppearanceSnapshot) => adapter.save(values);
+    return (values: AppearanceSnapshot, changed: readonly AppearanceField[]) =>
+      adapter.save(values, changed);
   }
 
   function snapshot(): AppearanceSnapshot {
@@ -107,22 +110,22 @@ export function createAppearanceController(
     if (!isTheme(theme)) {
       return;
     }
-    localChanges += 1;
+    changedLocally.add("theme");
     state.theme.value = theme;
     applyToDocument();
     storage.writeTheme(theme);
-    void queue.enqueue(snapshot());
+    void queue.enqueue(snapshot(), ["theme"]);
   }
 
   function setAccent(accent: string): void {
     if (!acceptsAccent(accent)) {
       return;
     }
-    localChanges += 1;
+    changedLocally.add("accent");
     state.accent.value = accent;
     applyToDocument();
     storage.writeAccent(accent);
-    void queue.enqueue(snapshot());
+    void queue.enqueue(snapshot(), ["accent"]);
   }
 
   // The account's values win over the device's, and are not sent back.
@@ -135,11 +138,11 @@ export function createAppearanceController(
       pendingAccountValues = values;
       return;
     }
-    if (isTheme(values.theme)) {
+    if (!changedLocally.has("theme") && isTheme(values.theme)) {
       state.theme.value = values.theme;
       storage.writeTheme(values.theme);
     }
-    if (acceptsAccent(values.accent)) {
+    if (!changedLocally.has("accent") && acceptsAccent(values.accent)) {
       state.accent.value = values.accent;
       storage.writeAccent(values.accent);
     }
@@ -151,11 +154,9 @@ export function createAppearanceController(
     if (!adapter) {
       return;
     }
-    const changesBefore = localChanges;
     try {
-      const values = await adapter.load();
-      // A choice made while load was running is newer than the account's.
-      applyFromAccount(localChanges === changesBefore ? values : null);
+      // A choice made since start(), including while load ran, is newer than the account's.
+      applyFromAccount(await adapter.load());
     } catch (error) {
       warn("Could not load appearance from the account.", error);
     }
@@ -166,29 +167,21 @@ export function createAppearanceController(
     state.accent.value = config.defaultAccent;
   }
 
-  function isOwnKey(key: string | null): boolean {
-    return (
-      key === null ||
-      key === themeStorageKey(config) ||
-      key === accentStorageKey(config)
-    );
-  }
-
   function applyStorageEvent(event: StorageEventLike): void {
-    // Another tab's choice is newer than an account load still in flight.
-    if (isOwnKey(event.key)) {
-      localChanges += 1;
-    }
     // A key of null means the other tab cleared all of storage.
     if (event.key === null) {
+      changedLocally.add("theme").add("accent");
       resetToDefaults();
     }
+    // Another tab's choice is newer than an account load still to come.
     if (event.key === themeStorageKey(config)) {
+      changedLocally.add("theme");
       state.theme.value = isTheme(event.newValue)
         ? event.newValue
         : DEFAULT_THEME;
     }
     if (event.key === accentStorageKey(config)) {
+      changedLocally.add("accent");
       state.accent.value = acceptsAccent(event.newValue)
         ? event.newValue
         : config.defaultAccent;
@@ -206,6 +199,7 @@ export function createAppearanceController(
 
   function start(browser: BrowserWindow): () => void {
     root = browser.document.documentElement;
+    changedLocally.clear();
     const query = browser.matchMedia(DARK_QUERY);
     const onSystemChange = (): void => {
       state.systemDark.value = query.matches;
