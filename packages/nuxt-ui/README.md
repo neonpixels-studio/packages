@@ -113,6 +113,8 @@ An app that stores the choice on the server registers how. The layer never calls
 
 ```ts
 // app/plugins/appearance-sync.client.ts
+import type { AppearanceField } from "@neon-pixels/nuxt-ui/build";
+
 export default defineNuxtPlugin(() => {
   defineAppearanceSync({
     async load() {
@@ -128,7 +130,7 @@ export default defineNuxtPlugin(() => {
         method: "PATCH",
         body: Object.fromEntries(
           Object.entries({ theme, accent }).filter(([field]) =>
-            changed.includes(field as "theme" | "accent"),
+            changed.includes(field as AppearanceField),
           ),
         ),
       });

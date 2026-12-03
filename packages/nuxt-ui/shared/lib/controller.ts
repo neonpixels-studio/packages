@@ -73,8 +73,8 @@ export function createAppearanceController(
   const warn = dependencies.warn ?? console.warn;
   const queue = createSaveQueue(currentSender, warn);
   let root: Element | undefined;
-  // Fields the visitor changed since start(); the account load must not overwrite them.
   let latestLoad = 0;
+  // Fields the visitor changed since start(); the account load must not overwrite them.
   const changedLocally = new Set<AppearanceField>();
   let pendingAccountValues: AppearanceValues | null = null;
 
@@ -147,8 +147,6 @@ export function createAppearanceController(
       state.accent.value = values.accent;
       storage.writeAccent(values.accent);
     }
-    // Each load starts fresh, so a later account's values are not skipped.
-    changedLocally.clear();
     applyToDocument();
   }
 
@@ -166,6 +164,8 @@ export function createAppearanceController(
       }
       // A choice made since start(), including while load ran, is newer than the account's.
       applyFromAccount(values);
+      // Each load starts fresh, so a later account's values are not skipped.
+      changedLocally.clear();
     } catch (error) {
       warn("Could not load appearance from the account.", error);
     }
@@ -179,6 +179,7 @@ export function createAppearanceController(
   function applyStorageEvent(event: StorageEventLike): void {
     // A key of null means the other tab cleared all of storage.
     if (event.key === null) {
+      changedLocally.clear();
       resetToDefaults();
     }
     // Another tab's choice is newer than an account load still to come.

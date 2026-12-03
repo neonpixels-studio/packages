@@ -102,6 +102,28 @@ describe("the save queue", () => {
     expect(save.mock.calls[0]?.[1]).toEqual(["theme", "accent"]);
   });
 
+  it("keeps the fields of a failed save when the adapter is gone by the next one", async () => {
+    const gate = deferred();
+    const save = vi
+      .fn<(value: AppearanceSnapshot, changed: unknown) => Promise<void>>()
+      .mockImplementationOnce(async () => {
+        await gate.promise;
+        throw new Error("offline");
+      })
+      .mockResolvedValue(undefined);
+    const registry: { sender?: typeof save } = { sender: save };
+    const queue = createSaveQueue(() => registry.sender, vi.fn());
+    const first = queue.enqueue(snapshot("a"), ["theme"]);
+    void queue.enqueue(snapshot("b"), ["accent"]);
+    registry.sender = undefined;
+    gate.finish();
+    await first;
+    expect(save).toHaveBeenCalledTimes(1);
+    registry.sender = save;
+    await queue.enqueue(snapshot("c"), ["accent"]);
+    expect(save.mock.calls[1]?.[1]).toEqual(["accent", "theme"]);
+  });
+
   it("does nothing without an adapter", async () => {
     const queue = createSaveQueue(() => undefined);
     await expect(queue.enqueue(snapshot("a"), [])).resolves.toBeUndefined();

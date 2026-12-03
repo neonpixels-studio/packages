@@ -398,6 +398,36 @@ describe("edge cases found in review", () => {
     expect(state.theme.value).toBe("light");
   });
 
+  it("applies the account after another tab clears storage over a local choice", async () => {
+    const fake = {
+      load: vi.fn(async () => ({ theme: "light" as const })),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    const page = fakeBrowser();
+    controller.start(page.browser);
+    controller.setTheme("dark");
+    page.fireStorage({ key: null, newValue: null });
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("light");
+  });
+
+  it("starts a load fresh even when the previous load returned nothing", async () => {
+    const fake = {
+      load: vi
+        .fn<() => Promise<{ theme: "light" } | null>>()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ theme: "light" }),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    controller.start(fakeBrowser().browser);
+    controller.setTheme("dark");
+    await controller.syncFromAccount();
+    await controller.syncFromAccount();
+    expect(state.theme.value).toBe("light");
+  });
+
   it("keeps another tab's theme over the account but applies its accent", async () => {
     const fake = {
       load: vi.fn(async () => ({ theme: "light" as const, accent: "amber" })),
