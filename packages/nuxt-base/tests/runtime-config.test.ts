@@ -78,31 +78,50 @@ describe("buildServerReplacements", () => {
 });
 
 describe("the ./build entry", () => {
+  const DSN_READ = "process.env.SENTRY_DSN";
+  const ENVIRONMENT_READ = "process.env.SENTRY_ENVIRONMENT";
+  const SCRUB_PATTERNS_READ = "process.env.SENTRY_SCRUB_PATTERNS";
   const SERVER_REPLACED_TEXT = [
-    "process.env.SENTRY_DSN",
-    "process.env.SENTRY_ENVIRONMENT",
-    "process.env.SENTRY_SCRUB_PATTERNS",
+    DSN_READ,
+    ENVIRONMENT_READ,
+    SCRUB_PATTERNS_READ,
   ];
   const LIBRARY_DIRECTORY = fileURLToPath(
     new URL("../shared/lib", import.meta.url),
   );
+  const IMPORT_PATTERN = /(?:from\s+|import\s*\(?\s*)["'](\.[^"']+)["']/g;
 
-  function reachableFiles(entry: string, seen = new Set<string>()): string[] {
-    if (seen.has(entry)) {
-      return [];
-    }
-    seen.add(entry);
-    const source = readFileSync(entry, "utf8");
-    const relativeImports = [...source.matchAll(/from\s+"(\.[^"]+)"/g)].map(
-      (match) => resolve(dirname(entry), match[1] ?? ""),
+  function relativeImports(file: string): string[] {
+    const source = readFileSync(file, "utf8");
+    return [...source.matchAll(IMPORT_PATTERN)].flatMap((match) =>
+      match[1] ? [resolve(dirname(file), match[1])] : [],
     );
-    relativeImports.forEach((file) => reachableFiles(file, seen));
+  }
+
+  function collectReachable(file: string, seen: Set<string>): void {
+    if (seen.has(file)) {
+      return;
+    }
+    seen.add(file);
+    relativeImports(file).forEach((imported) =>
+      collectReachable(imported, seen),
+    );
+  }
+
+  function reachableFiles(entry: string): string[] {
+    const seen = new Set<string>();
+    collectReachable(entry, seen);
     return [...seen];
   }
 
   it("reaches no module that spells out a text nitro.replace rewrites", () => {
     const files = reachableFiles(resolve(LIBRARY_DIRECTORY, "index.ts"));
-    expect(files.length).toBeGreaterThan(5);
+    expect(files).toEqual(
+      expect.arrayContaining([
+        resolve(LIBRARY_DIRECTORY, "runtime-config.ts"),
+        resolve(LIBRARY_DIRECTORY, "scrub-patterns.ts"),
+      ]),
+    );
     const offenders = files.filter((file) => {
       const source = readFileSync(file, "utf8");
       return SERVER_REPLACED_TEXT.some((text) => source.includes(text));
@@ -111,9 +130,9 @@ describe("the ./build entry", () => {
   });
 
   it("still names the three replaced reads", () => {
-    expect(SCRUB_PATTERNS_ENVIRONMENT_NAME).toBe(SERVER_REPLACED_TEXT[2]);
+    expect(SCRUB_PATTERNS_ENVIRONMENT_NAME).toBe(SCRUB_PATTERNS_READ);
     expect(
       Object.keys(buildServerReplacements({ dsn: "", environment: "" })),
-    ).toEqual(SERVER_REPLACED_TEXT.slice(0, 2));
+    ).toEqual([DSN_READ, ENVIRONMENT_READ]);
   });
 });
