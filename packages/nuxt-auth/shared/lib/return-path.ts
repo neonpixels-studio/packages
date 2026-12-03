@@ -29,6 +29,16 @@ export function isLoginPath(pathname: string): boolean {
   return collapsed.toLowerCase() === LOGIN_PATH;
 }
 
+// A path below the login page, such as "/login/factor-one", decoded the same
+// way vue-router decodes it before matching.
+export function isLoginSubPath(pathname: string): boolean {
+  const decoded = decodeOrNull(pathname);
+  if (decoded === null) {
+    return false;
+  }
+  return decoded.toLowerCase().startsWith(`${LOGIN_PATH}/`);
+}
+
 // "//host" or "/\host": a browser treats both as another host.
 function isProtocolRelative(path: string): boolean {
   return path.startsWith("//") || path.startsWith("/\\");

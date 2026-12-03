@@ -134,4 +134,34 @@ describe("useReturnPath", () => {
       await import("../app/composables/useReturnPath.ts");
     expect(useReturnPath().value).toBe("/");
   });
+
+  it("replaces the kept path when a later step carries a new safe return_to", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.path = "/login/factor-one";
+    route.query = { return_to: "/other" };
+    await nextTick();
+    expect(destination.value).toBe("/other");
+  });
+
+  it("returns the fallback when a sub-path opens with nothing kept", async () => {
+    expect((await load({ path: "/login/factor-one", query: {} })).value).toBe(
+      "/",
+    );
+  });
+
+  it("keeps the path on an encoded login sub-path", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.path = "/%6Cogin/factor-one";
+    route.query = {};
+    await nextTick();
+    expect(destination.value).toBe("/dashboard");
+  });
 });
