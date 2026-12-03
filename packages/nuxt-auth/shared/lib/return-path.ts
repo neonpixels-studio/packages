@@ -36,7 +36,9 @@ export function isLoginSubPath(pathname: string): boolean {
   if (decoded === null) {
     return false;
   }
-  return decoded.toLowerCase().startsWith(`${LOGIN_PATH}/`);
+  return (
+    !isLoginPath(pathname) && decoded.toLowerCase().startsWith(`${LOGIN_PATH}/`)
+  );
 }
 
 // "//host" or "/\host": a browser treats both as another host.

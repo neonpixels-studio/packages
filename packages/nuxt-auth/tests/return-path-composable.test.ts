@@ -110,6 +110,7 @@ describe("useReturnPath", () => {
     },
   );
 
+  // Models a caller that stays mounted across routes, such as a layout.
   it("clears the kept path when the route leaves the login flow", async () => {
     const route = reactive<Route>({
       path: "/login",
@@ -161,6 +162,20 @@ describe("useReturnPath", () => {
     const destination = await load(route);
     route.path = "/%6Cogin/factor-one";
     route.query = {};
+    await nextTick();
+    expect(destination.value).toBe("/dashboard");
+  });
+
+  it("keeps the path when a sign-in step links back to /login without return_to", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.path = "/login/factor-one";
+    route.query = {};
+    await nextTick();
+    route.path = "/login";
     await nextTick();
     expect(destination.value).toBe("/dashboard");
   });
