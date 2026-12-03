@@ -64,6 +64,15 @@ function fakeBrowser(systemDark = false) {
   };
 }
 
+function fakeAdapter(
+  loaded: Awaited<ReturnType<AppearanceSyncAdapter["load"]>>,
+) {
+  return {
+    load: vi.fn(async () => loaded),
+    save: vi.fn(async () => undefined),
+  };
+}
+
 function setup(
   stored: Record<string, string> = {},
   config = CONFIG,
@@ -87,7 +96,7 @@ function setup(
     sync,
     warn,
   });
-  return { controller, state, backing, warn };
+  return { controller, state, backing, warn, sync };
 }
 
 describe("starting in the browser", () => {
@@ -211,15 +220,8 @@ describe("a change made in another tab", () => {
 });
 
 describe("the sync adapter", () => {
-  function adapter(loaded: Awaited<ReturnType<AppearanceSyncAdapter["load"]>>) {
-    return {
-      load: vi.fn(async () => loaded),
-      save: vi.fn(async () => undefined),
-    };
-  }
-
   it("lets the account's values win over the device's", async () => {
-    const fake = adapter({ theme: "light", accent: "amber" });
+    const fake = fakeAdapter({ theme: "light", accent: "amber" });
     const { controller, state, backing } = setup(
       { "fixture:theme": "dark" },
       CONFIG,
@@ -237,7 +239,7 @@ describe("the sync adapter", () => {
   });
 
   it("keeps the device's values when the account has none", async () => {
-    const fake = adapter(null);
+    const fake = fakeAdapter(null);
     const { controller, state } = setup(
       { "fixture:theme": "dark" },
       CONFIG,
@@ -249,7 +251,7 @@ describe("the sync adapter", () => {
   });
 
   it("ignores invalid values from the account", async () => {
-    const fake = adapter({ theme: "purple" as never, accent: "pink" });
+    const fake = fakeAdapter({ theme: "purple" as never, accent: "pink" });
     const { controller, state } = setup({}, CONFIG, fake);
     await controller.syncFromAccount();
     expect(state.theme.value).toBe("system");
@@ -294,8 +296,8 @@ describe("the sync adapter", () => {
 
   it("throws when an adapter is defined twice", () => {
     const sync = createSyncRegistry();
-    sync.define(adapter(null));
-    expect(() => sync.define(adapter(null))).toThrow(/called twice/);
+    sync.define(fakeAdapter(null));
+    expect(() => sync.define(fakeAdapter(null))).toThrow(/called twice/);
   });
 
   it("rejects an adapter without load and save", () => {
@@ -341,10 +343,7 @@ describe("edge cases found in review", () => {
   });
 
   it("keeps a choice made after start and before the sync call, per field", async () => {
-    const fake = {
-      load: vi.fn(async () => ({ theme: "light" as const, accent: "amber" })),
-      save: vi.fn(async () => undefined),
-    };
+    const fake = fakeAdapter({ theme: "light", accent: "amber" });
     const { controller, state, backing } = setup({}, CONFIG, fake);
     controller.start(fakeBrowser().browser);
     controller.setTheme("dark");
@@ -356,14 +355,79 @@ describe("edge cases found in review", () => {
   });
 
   it("lets the account win over a choice made before start", async () => {
-    const fake = {
-      load: vi.fn(async () => ({ theme: "light" as const })),
-      save: vi.fn(async () => undefined),
-    };
+    const fake = fakeAdapter({ theme: "light" });
     const { controller, state } = setup({}, CONFIG, fake);
     controller.setTheme("dark");
     controller.start(fakeBrowser().browser);
     await controller.syncFromAccount();
+    expect(state.theme.value).toBe("light");
+  });
+
+  it("does not send a choice made before start, which the account overrides", async () => {
+    const { controller, sync } = setup();
+    controller.setTheme("dark");
+    controller.start(fakeBrowser().browser);
+    const fake = fakeAdapter({ theme: "light" });
+    sync.define(fake);
+    controller.setAccent("teal");
+    await vi.waitFor(() => expect(fake.save).toHaveBeenCalledTimes(1));
+    expect(fake.save).toHaveBeenLastCalledWith(expect.anything(), ["accent"]);
+  });
+
+  it("keeps a choice made after start and before an adapter was registered", async () => {
+    const { controller, sync } = setup();
+    controller.start(fakeBrowser().browser);
+    controller.setTheme("dark");
+    const fake = fakeAdapter(null);
+    sync.define(fake);
+    controller.setAccent("teal");
+    await vi.waitFor(() => expect(fake.save).toHaveBeenCalledTimes(1));
+    expect(fake.save).toHaveBeenLastCalledWith(expect.anything(), [
+      "theme",
+      "accent",
+    ]);
+  });
+
+  it("keeps a choice across a restart while a load is in flight", async () => {
+    let finishLoad: (value: { theme: "light" }) => void = () => undefined;
+    const fake = {
+      load: () =>
+        new Promise<{ theme: "light" }>((resolve) => {
+          finishLoad = resolve;
+        }),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    const stop = controller.start(fakeBrowser().browser);
+    const loading = controller.syncFromAccount();
+    controller.setTheme("dark");
+    stop();
+    controller.start(fakeBrowser().browser);
+    finishLoad({ theme: "light" });
+    await loading;
+    expect(state.theme.value).toBe("dark");
+  });
+
+  it("applies an overtaken load when the newer one fails", async () => {
+    const settlers: Array<{
+      resolve: (value: { theme: "light" }) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    const fake = {
+      load: () =>
+        new Promise<{ theme: "light" }>((resolve, reject) => {
+          settlers.push({ resolve, reject });
+        }),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state, warn } = setup({}, CONFIG, fake);
+    controller.start(fakeBrowser().browser);
+    const first = controller.syncFromAccount();
+    const second = controller.syncFromAccount();
+    settlers[0]?.resolve({ theme: "light" });
+    settlers[1]?.reject(new Error("offline"));
+    await Promise.all([first, second]);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(state.theme.value).toBe("light");
   });
 
@@ -382,10 +446,7 @@ describe("edge cases found in review", () => {
   });
 
   it("applies the account after another tab clears storage", async () => {
-    const fake = {
-      load: vi.fn(async () => ({ theme: "light" as const })),
-      save: vi.fn(async () => undefined),
-    };
+    const fake = fakeAdapter({ theme: "light" });
     const { controller, state } = setup(
       { "fixture:theme": "dark" },
       CONFIG,
@@ -399,10 +460,7 @@ describe("edge cases found in review", () => {
   });
 
   it("applies the account after another tab clears storage over a local choice", async () => {
-    const fake = {
-      load: vi.fn(async () => ({ theme: "light" as const })),
-      save: vi.fn(async () => undefined),
-    };
+    const fake = fakeAdapter({ theme: "light" });
     const { controller, state } = setup({}, CONFIG, fake);
     const page = fakeBrowser();
     controller.start(page.browser);
@@ -429,10 +487,7 @@ describe("edge cases found in review", () => {
   });
 
   it("keeps another tab's theme over the account but applies its accent", async () => {
-    const fake = {
-      load: vi.fn(async () => ({ theme: "light" as const, accent: "amber" })),
-      save: vi.fn(async () => undefined),
-    };
+    const fake = fakeAdapter({ theme: "light", accent: "amber" });
     const { controller, state } = setup({}, CONFIG, fake);
     const page = fakeBrowser();
     controller.start(page.browser);
@@ -481,10 +536,7 @@ describe("edge cases found in review", () => {
   });
 
   it("tells save which field changed", async () => {
-    const fake = {
-      load: vi.fn(async () => null),
-      save: vi.fn(async () => undefined),
-    };
+    const fake = fakeAdapter(null);
     const { controller } = setup({}, CONFIG, fake);
     controller.setAccent("teal");
     await vi.waitFor(() => expect(fake.save).toHaveBeenCalledTimes(1));

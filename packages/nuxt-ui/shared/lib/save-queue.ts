@@ -5,6 +5,8 @@ export interface SaveQueue {
     snapshot: AppearanceSnapshot,
     changed: readonly AppearanceField[],
   ) => Promise<void>;
+  // Drops the fields held back for the next save (changes made with no adapter, or by a failed save).
+  forget: () => void;
 }
 
 type Sender = (
@@ -66,5 +68,9 @@ export function createSaveQueue(
     return running;
   }
 
-  return { enqueue };
+  function forget(): void {
+    unsaved.clear();
+  }
+
+  return { enqueue, forget };
 }
