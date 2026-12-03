@@ -1,0 +1,97 @@
+import { nextTick, reactive } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type Route = { path: string; query: Record<string, unknown> };
+
+function stubNuxt(route: Route) {
+  const state = new Map<string, { value: unknown }>();
+  vi.stubGlobal("useRoute", () => route);
+  vi.stubGlobal("useState", (key: string, init: () => unknown) => {
+    if (!state.has(key)) {
+      state.set(key, { value: init() });
+    }
+    return state.get(key);
+  });
+}
+
+async function load(route: Route, fallback?: string) {
+  stubNuxt(route);
+  const { useReturnPath } = await import("../app/composables/useReturnPath.ts");
+  return useReturnPath(fallback);
+}
+
+beforeEach(() => {
+  vi.resetModules();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("useReturnPath", () => {
+  it("captures a safe return_to on the first sign-in step", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard?tab=1" },
+    });
+    expect((await load(route)).value).toBe("/dashboard?tab=1");
+  });
+
+  it("keeps it after the route moves to a sub-path that drops the query", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.path = "/login/factor-one";
+    route.query = {};
+    await nextTick();
+    expect(destination.value).toBe("/dashboard");
+  });
+
+  it("returns the default fallback when there is no return_to", async () => {
+    expect((await load({ path: "/login", query: {} })).value).toBe("/");
+  });
+
+  it("returns a custom fallback when there is no return_to", async () => {
+    expect((await load({ path: "/login", query: {} }, "/home")).value).toBe(
+      "/home",
+    );
+  });
+
+  it.each(["//evil.example", "https://evil.example", "/login", "dashboard"])(
+    "rejects the unsafe value %s",
+    async (unsafe) => {
+      const route = { path: "/login", query: { return_to: unsafe } };
+      expect((await load(route)).value).toBe("/");
+    },
+  );
+
+  it("does not replace a captured path with an unsafe one on a later step", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.path = "/login/factor-one";
+    route.query = { return_to: "//evil.example" };
+    await nextTick();
+    expect(destination.value).toBe("/dashboard");
+  });
+
+  it("clears the kept path when the login page opens without return_to", async () => {
+    const route = reactive<Route>({
+      path: "/login",
+      query: { return_to: "/dashboard" },
+    });
+    const destination = await load(route);
+    route.query = {};
+    await nextTick();
+    expect(destination.value).toBe("/");
+  });
+
+  it("uses the first value when return_to is repeated", async () => {
+    const route = { path: "/login", query: { return_to: ["/a", "/b"] } };
+    expect((await load(route)).value).toBe("/a");
+  });
+});

@@ -53,6 +53,7 @@ declare global {
   function useNuxtApp(): unknown;
   function useRequestURL(): URL;
   function useRequestHeaders(names: string[]): Record<string, string>;
+  function useRoute(): { path: string; query: Record<string, unknown> };
   function useState<Value>(key: string, init: () => Value): Ref<Value>;
   function defineEventHandler<Result>(
     handler: (event: H3Event) => Result,
