@@ -408,29 +408,6 @@ describe("edge cases found in review", () => {
     expect(state.theme.value).toBe("dark");
   });
 
-  it("applies an overtaken load when the newer one fails", async () => {
-    const settlers: Array<{
-      resolve: (value: { theme: "light" }) => void;
-      reject: (error: Error) => void;
-    }> = [];
-    const fake = {
-      load: () =>
-        new Promise<{ theme: "light" }>((resolve, reject) => {
-          settlers.push({ resolve, reject });
-        }),
-      save: vi.fn(async () => undefined),
-    };
-    const { controller, state, warn } = setup({}, CONFIG, fake);
-    controller.start(fakeBrowser().browser);
-    const first = controller.syncFromAccount();
-    const second = controller.syncFromAccount();
-    settlers[0]?.resolve({ theme: "light" });
-    settlers[1]?.reject(new Error("offline"));
-    await Promise.all([first, second]);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(state.theme.value).toBe("light");
-  });
-
   it("applies a later account load after an earlier one", async () => {
     const loads = [{ theme: "light" as const }, { theme: "dark" as const }];
     const fake = {

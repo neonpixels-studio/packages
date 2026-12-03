@@ -77,8 +77,6 @@ export function createAppearanceController(
   // Fields the visitor changed since start(); the account load must not overwrite them.
   const changedLocally = new Set<AppearanceField>();
   let pendingAccountValues: AppearanceValues | null = null;
-  // The result of a load a newer call overtook, used if that newer load fails.
-  let overtakenValues: AppearanceValues | null = null;
 
   // Called as a method of the adapter, so an adapter that uses `this` works.
   function currentSender() {
@@ -152,37 +150,24 @@ export function createAppearanceController(
     applyToDocument();
   }
 
-  function applyOvertakenValues(loadId: number): void {
-    if (loadId !== latestLoad || !overtakenValues) {
-      return;
-    }
-    applyFromAccount(overtakenValues);
-    overtakenValues = null;
-    changedLocally.clear();
-  }
-
   async function syncFromAccount(): Promise<void> {
     const adapter = sync.current();
     if (!adapter) {
       return;
     }
     const loadId = ++latestLoad;
-    overtakenValues = null;
     try {
       const values = await adapter.load();
       // An older load that finishes after a newer one started is stale.
       if (loadId !== latestLoad) {
-        overtakenValues = values;
         return;
       }
-      overtakenValues = null;
       // A choice made since start(), including while load ran, is newer than the account's.
       applyFromAccount(values);
       // Each load starts fresh, so a later account's values are not skipped.
       changedLocally.clear();
     } catch (error) {
       warn("Could not load appearance from the account.", error);
-      applyOvertakenValues(loadId);
     }
   }
 
@@ -223,7 +208,7 @@ export function createAppearanceController(
 
   function start(browser: BrowserWindow): () => void {
     // A restart (a remount) keeps the choices made since the first start.
-    // Choices made before the first start lose to the account, so they are not sent either.
+    // Choices made before the first start lose to the account, so any held back for lack of an adapter are dropped.
     if (!root) {
       changedLocally.clear();
       queue.forget();
