@@ -7,6 +7,7 @@ import {
 } from "./check.ts";
 
 const WORKFLOWS_DIRECTORY = ".github/workflows";
+const LOG_PREFIX = "np-check-scripts-version:";
 const YAML_PATTERN = /\.ya?ml$/;
 
 /** Everything the check needs from the machine, so tests can replace it. */
@@ -66,15 +67,15 @@ function report(environment: ScriptsVersionEnvironment): number {
   }));
   const result = checkScriptsVersions(files, expected);
   for (const finding of result.mismatches) {
-    console.error(`np-check-scripts-version: ${formatMismatch(finding)}`);
+    console.error(`${LOG_PREFIX} ${formatMismatch(finding)}`);
   }
   for (const finding of result.notCheckable) {
-    console.error(`np-check-scripts-version: ${formatNotCheckable(finding)}`);
+    console.error(`${LOG_PREFIX} ${formatNotCheckable(finding)}`);
   }
   const failures = result.mismatches.length + result.notCheckable.length;
   if (failures === 0) {
     console.log(
-      `np-check-scripts-version: ${result.checked} scripts-version inputs, all ${expected}`,
+      `${LOG_PREFIX} ${result.checked} scripts-version inputs, all ${expected}`,
     );
   }
   return failures > 0 ? 1 : 0;
@@ -88,7 +89,7 @@ export function runScriptsVersionCheck(
     return report(environment);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    console.error(`np-check-scripts-version: ${reason}`);
+    console.error(`${LOG_PREFIX} ${reason}`);
     return 1;
   }
 }

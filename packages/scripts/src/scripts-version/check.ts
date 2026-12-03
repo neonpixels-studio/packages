@@ -17,6 +17,8 @@ const INPUT_PATTERN =
   /(^\s*(?:-\s+)?|[{,]\s*)["']?scripts-version["']?\s*:\s*(.*)$/;
 const EXPRESSION_MARKER = "${{";
 const BLOCK_SCALAR_PATTERN = /^[|>]/;
+const YAML_NODE_PROPERTY_PATTERN = /^[&*!]/;
+const COMMENT_LINE_PATTERN = /^\s*#/;
 
 // A quoted value ends at its closing quote; a bare one ends at a comment.
 function parseValue(rawValue: string, inFlowMapping: boolean): string {
@@ -25,8 +27,9 @@ function parseValue(rawValue: string, inFlowMapping: boolean): string {
     return quoted[1] ?? quoted[2] ?? "";
   }
   const withoutComment = rawValue.replace(/\s+#.*$/, "");
+  const withoutFlowTail = withoutComment.replace(/\s*[,}].*$/, "");
   return (
-    inFlowMapping ? withoutComment.replace(/\s*[,}].*$/, "") : withoutComment
+    inFlowMapping ? withoutFlowTail : withoutComment.replace(/,\s*$/, "")
   ).trim();
 }
 
@@ -36,13 +39,14 @@ function findInputs(
   content: string,
 ): Array<Omit<ScriptsVersionFinding, "expected">> {
   return content.split(/\r?\n/).flatMap((text, index) => {
-    const match = INPUT_PATTERN.exec(text);
-    const found = match
-      ? parseValue(match[2] ?? "", /[{,]/.test(match[1] ?? ""))
-      : "";
-    if (found === "" || found.startsWith("#")) {
+    const match = COMMENT_LINE_PATTERN.test(text)
+      ? null
+      : INPUT_PATTERN.exec(text);
+    const rawValue = (match?.[2] ?? "").trim();
+    if (!match || rawValue === "" || rawValue.startsWith("#")) {
       return [];
     }
+    const found = parseValue(rawValue, /[{,]/.test(match[1] ?? ""));
     return [{ file, line: index + 1, found }];
   });
 }
@@ -50,7 +54,8 @@ function findInputs(
 function isNotCheckable(input: ScriptsVersionFinding): boolean {
   return (
     input.found.includes(EXPRESSION_MARKER) ||
-    BLOCK_SCALAR_PATTERN.test(input.found)
+    BLOCK_SCALAR_PATTERN.test(input.found) ||
+    YAML_NODE_PROPERTY_PATTERN.test(input.found)
   );
 }
 

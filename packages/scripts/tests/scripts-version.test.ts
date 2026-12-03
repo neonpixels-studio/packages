@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkScriptsVersions,
@@ -87,6 +88,29 @@ describe("checkScriptsVersions", () => {
     expect(check("scripts-version: # todo").checked).toBe(0);
   });
 
+  it("handles a multi-line flow mapping and CRLF line endings", () => {
+    const report = check("with: {\r\n  scripts-version: 0.9.0,\r\n}\r\n");
+    expect(report).toEqual({ checked: 1, mismatches: [], notCheckable: [] });
+    expect(
+      check("a: 1\r\nscripts-version: 0.8.0\r\n").mismatches[0]?.line,
+    ).toBe(2);
+  });
+
+  it("ignores commented-out and quoted occurrences", () => {
+    expect(check("# with: { scripts-version: 0.8.0 }").checked).toBe(0);
+    expect(check("  # scripts-version: 0.8.0").checked).toBe(0);
+  });
+
+  it("reports an explicitly empty value as a mismatch", () => {
+    expect(check(`scripts-version: ""`).mismatches).toHaveLength(1);
+  });
+
+  it("reports anchors, aliases, and tags as not checkable", () => {
+    for (const value of ["&v 0.9.0", "*v", "!!str 0.9.0"]) {
+      expect(check(`scripts-version: ${value}`).notCheckable).toHaveLength(1);
+    }
+  });
+
   it("checks several files", () => {
     const report = checkScriptsVersions(
       [
@@ -130,6 +154,9 @@ describe("runScriptsVersionCheck", () => {
         environment({ "a.yml": "scripts-version: 0.9.0" }),
       ),
     ).toBe(0);
+    expect(console.log).toHaveBeenCalledWith(
+      "np-check-scripts-version: 1 scripts-version inputs, all 0.9.0",
+    );
   });
 
   it("returns 1 when there are no workflow files", () => {
@@ -185,6 +212,9 @@ describe("runScriptsVersionCheck", () => {
       },
     };
     expect(runScriptsVersionCheck(broken)).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(
+      "np-check-scripts-version: boom",
+    );
   });
 });
 
@@ -197,11 +227,14 @@ describe("readPackageVersion", () => {
 
   it("throws when there is no version", () => {
     const directory = mkdtempSync(join(tmpdir(), "np-scripts-version-"));
-    writeFileSync(join(directory, "package.json"), "{}");
-    expect(() =>
-      readPackageVersion(new URL(`file://${join(directory, "package.json")}`)),
-    ).toThrow("no version");
-    rmSync(directory, { recursive: true, force: true });
+    try {
+      writeFileSync(join(directory, "package.json"), "{}");
+      expect(() =>
+        readPackageVersion(pathToFileURL(join(directory, "package.json"))),
+      ).toThrow("no version");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 
