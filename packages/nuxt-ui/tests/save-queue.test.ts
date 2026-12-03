@@ -73,6 +73,23 @@ describe("the save queue", () => {
     expect(save.mock.calls[1]?.[1]).toEqual(["theme", "accent"]);
   });
 
+  it("moves the fields of a failed save onto a save already waiting", async () => {
+    const gate = deferred();
+    const save = vi
+      .fn<(value: AppearanceSnapshot, changed: unknown) => Promise<void>>()
+      .mockImplementationOnce(async () => {
+        await gate.promise;
+        throw new Error("offline");
+      })
+      .mockResolvedValue(undefined);
+    const queue = createSaveQueue(() => save, vi.fn());
+    const done = queue.enqueue(snapshot("a"), ["theme"]);
+    void queue.enqueue(snapshot("b"), ["accent"]);
+    gate.finish();
+    await done;
+    expect(save.mock.calls[1]?.[1]).toEqual(["accent", "theme"]);
+  });
+
   it("does nothing without an adapter", async () => {
     const queue = createSaveQueue(() => undefined);
     await expect(queue.enqueue(snapshot("a"), [])).resolves.toBeUndefined();

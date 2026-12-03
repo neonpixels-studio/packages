@@ -33,8 +33,8 @@ export { isTheme, nextTheme, resolveTheme } from "./theme.ts";
 export type {
   AppearanceConfig,
   AppearanceConfigInput,
-  AppearanceSetting,
   AppearanceField,
+  AppearanceSetting,
   AppearanceSnapshot,
   AppearanceSyncAdapter,
   AppearanceValues,

@@ -34,7 +34,8 @@ export function createSaveQueue(
       await getSender()?.(save.snapshot, [...save.changed]);
     } catch (error) {
       warn("Could not save appearance to the account.", error);
-      save.changed.forEach((field) => unsaved.add(field));
+      const target = pending?.changed ?? unsaved;
+      save.changed.forEach((field) => target.add(field));
     }
   }
 

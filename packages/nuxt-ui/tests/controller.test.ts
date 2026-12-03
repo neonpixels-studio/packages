@@ -429,6 +429,26 @@ describe("edge cases found in review", () => {
     expect(save.mock.calls[1]?.[1]).toEqual(["theme", "accent"]);
   });
 
+  it("ignores a load that a newer one overtook", async () => {
+    const finishers: Array<(value: { theme: "light" }) => void> = [];
+    const fake = {
+      load: () =>
+        new Promise<{ theme: "light" }>((resolve) => {
+          finishers.push(resolve);
+        }),
+      save: vi.fn(async () => undefined),
+    };
+    const { controller, state } = setup({}, CONFIG, fake);
+    controller.start(fakeBrowser().browser);
+    const first = controller.syncFromAccount();
+    const second = controller.syncFromAccount();
+    controller.setTheme("dark");
+    finishers[0]?.({ theme: "light" });
+    finishers[1]?.({ theme: "light" });
+    await Promise.all([first, second]);
+    expect(state.theme.value).toBe("dark");
+  });
+
   it("tells save which field changed", async () => {
     const fake = {
       load: vi.fn(async () => null),

@@ -74,6 +74,7 @@ export function createAppearanceController(
   const queue = createSaveQueue(currentSender, warn);
   let root: Element | undefined;
   // Fields the visitor changed since start(); the account load must not overwrite them.
+  let latestLoad = 0;
   const changedLocally = new Set<AppearanceField>();
   let pendingAccountValues: AppearanceValues | null = null;
 
@@ -156,9 +157,15 @@ export function createAppearanceController(
     if (!adapter) {
       return;
     }
+    const loadId = ++latestLoad;
     try {
+      const values = await adapter.load();
+      // An older load that finishes after a newer one started is stale.
+      if (loadId !== latestLoad) {
+        return;
+      }
       // A choice made since start(), including while load ran, is newer than the account's.
-      applyFromAccount(await adapter.load());
+      applyFromAccount(values);
     } catch (error) {
       warn("Could not load appearance from the account.", error);
     }
