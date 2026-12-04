@@ -115,6 +115,20 @@ function chainStartFor(
   return previous ? { kind: "after", previous } : { kind: "unanchored" };
 }
 
+const PASSED_SUFFIX = "have a matching, correctly-chained snapshot file";
+
+function describeSuccess(
+  fromIndex: number,
+  checkedCount: number,
+  skippedCount: number,
+): string {
+  if (fromIndex === 0) {
+    return `All ${checkedCount} journal entries ${PASSED_SUFFIX}.`;
+  }
+  const skippedWord = skippedCount === 1 ? "entry" : "entries";
+  return `All ${checkedCount} journal entries from idx ${fromIndex} ${PASSED_SUFFIX} (${skippedCount} earlier ${skippedWord} not checked).`;
+}
+
 function reportProblems(
   environment: CheckSnapshotsEnvironment,
   title: string,
@@ -184,9 +198,7 @@ export async function runCheckMigrationSnapshots(
       );
     }
     environment.log(
-      fromIndex === 0
-        ? `All ${journalTags.length} journal entries have a matching, correctly-chained snapshot file.`
-        : `All ${checkedTags.length} journal entries from idx ${fromIndex} have a matching, correctly-chained snapshot file (${skippedEntries.length} earlier ${skippedEntries.length === 1 ? "entry" : "entries"} not checked).`,
+      describeSuccess(fromIndex, checkedTags.length, skippedEntries.length),
     );
     return 0;
   } catch (error) {

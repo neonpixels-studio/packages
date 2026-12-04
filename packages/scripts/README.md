@@ -168,7 +168,7 @@ pnpm exec np-check-migration-snapshots --migrations-dir server/db/migrations
 pnpm exec np-check-migration-snapshots --from 5
 ```
 
-`--from <idx>` names the first journal `idx` that must have a snapshot, for a repository whose early migrations predate drizzle-kit snapshots. Entries below it are not checked for a snapshot or a `prevId`, and their snapshot files are not reported as orphans. The first checked snapshot's `prevId` must match the id of the snapshot just before it when that file exists, and is accepted as is when it does not (the root id is then not required). Entries at or after `idx` are checked as usual. The value must be a whole number of 0 or more and no greater than the last journal `idx`, or the command exits 1 with a usage error. Without it every entry is checked.
+`--from <idx>` names the first journal `idx` that must have a snapshot, for a repository whose early migrations predate drizzle-kit snapshots. Entries below it are not checked for a snapshot or a `prevId`, and their snapshot files are not reported as orphans. The first checked snapshot's `prevId` must match the id of the snapshot just before it when that file exists and has a readable string `id`, and is accepted as is otherwise (the root id is then not required). Entries at or after `idx` are checked as usual. The value must be a whole number of 0 or more and no greater than the last journal `idx`, or the command exits 1 with a usage error. Without it every entry is checked.
 
 The migrations directory is resolved as for `np-check-migration-drift`. A journal whose `idx` does not match its tag's `NNNN_` prefix, with duplicate `idx` values, or with no entries also fails, so both migration bins expect drizzle-kit's default `index` migration prefix.
 
