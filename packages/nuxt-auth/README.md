@@ -341,7 +341,7 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 
 `@neon-pixels/nuxt-auth/testing` exports the server utilities `requireAuth`, `assertRecentReverification`, and `verifySessionToken`, plus `buildSessionAuthContext(overrides)`, which returns a valid session `AuthContext` (`userId: "user-1"`, `providerId: "user_1"`, `factorVerificationAges: null`) with any field you pass replaced.
 
-The utilities call Nitro's auto-imported `createError`, and `verifySessionToken` also calls `useRuntimeConfig`, neither of which exists under plain Vitest. Stub them before importing the entry:
+The utilities call Nitro's auto-imported `createError`, and `verifySessionToken` also calls `useRuntimeConfig`, neither of which exists under plain Vitest. Stub them before importing the entry (and again in `beforeEach` if your setup calls `vi.unstubAllGlobals()` after each test):
 
 ```ts
 vi.stubGlobal("createError", (input: { statusMessage: string }) =>

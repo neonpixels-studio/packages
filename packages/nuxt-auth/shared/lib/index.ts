@@ -41,6 +41,7 @@ export {
 export { assertUserId, createUserResolver } from "./user-resolution.ts";
 export type {
   AuthContext,
+  AuthErrorDetails,
   AuthUserRecord,
   AuthUsersStore,
   OtherAuthContext,
@@ -78,5 +79,4 @@ export {
 export { assertSingleClerkVue, packageRootOf } from "./clerk-module.ts";
 export { AUTH_RESOLVE_TIMEOUT_MS } from "./auth-resolved.ts";
 export { isClerkWebhookRequest } from "./webhook.ts";
-export type { AuthErrorDetails } from "../types/auth.ts";
 export type { ClerkWebhookPayload } from "../types/webhook.d.ts";

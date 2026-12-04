@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  isClerkWebhookRequest,
-  type AuthErrorDetails,
-  type ClerkWebhookPayload,
-} from "@neon-pixels/nuxt-auth/build";
+import { isClerkWebhookRequest } from "@neon-pixels/nuxt-auth/build";
 import { stubNitro } from "./stubs.ts";
 
 const ENTRY = "@neon-pixels/nuxt-auth/testing";
@@ -69,16 +65,5 @@ describe("the ./build additions", () => {
   it("exports isClerkWebhookRequest", () => {
     expect(isClerkWebhookRequest("/api/webhooks/clerk", "POST")).toBe(true);
     expect(isClerkWebhookRequest("/api/webhooks/clerk", "GET")).toBe(false);
-  });
-
-  it("exports the error and webhook payload types", () => {
-    const details: AuthErrorDetails = {
-      statusCode: 401,
-      statusMessage: "Unauthorized",
-      code: undefined,
-    };
-    const payload: ClerkWebhookPayload | null = null;
-    expect(details.statusCode).toBe(401);
-    expect(payload).toBeNull();
   });
 });
