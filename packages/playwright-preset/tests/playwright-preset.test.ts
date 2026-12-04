@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { devices } from "@playwright/test";
 import { createPlaywrightConfig } from "../index.js";
 import {
@@ -178,7 +178,14 @@ describe("authenticate", () => {
   function createFakes(redirectTo?: string) {
     const calls: string[] = [];
     let currentUrl = "http://localhost/";
+    const clerkWindow: { Clerk?: { user: object | null } } = {
+      Clerk: { user: {} },
+    };
     const page = {
+      evaluate: async (pageFunction: () => unknown) => {
+        vi.stubGlobal("window", clerkWindow);
+        return pageFunction();
+      },
       goto: async (target: string) => {
         calls.push(`goto ${target}`);
         currentUrl = new URL(redirectTo ?? target, "http://localhost").href;
@@ -200,8 +207,21 @@ describe("authenticate", () => {
         },
       },
     };
-    return { calls, page, clerkTesting };
+    return {
+      calls,
+      page,
+      clerkTesting,
+      clerkWindow,
+      setUrl: (url: string) => {
+        currentUrl = new URL(url, "http://localhost").href;
+      },
+    };
   }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("sets up Clerk, signs in, confirms the session, then saves state", async () => {
     const { calls, page, clerkTesting } = createFakes();
@@ -224,6 +244,64 @@ describe("authenticate", () => {
     await expect(
       authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
     ).rejects.toThrow("landed on /login");
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("waits for a delayed Clerk session before saving state", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, clerkWindow } = createFakes();
+    clerkWindow.Clerk = { user: null };
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+
+    clerkWindow.Clerk = { user: {} };
+    await vi.advanceTimersByTimeAsync(200);
+    await pending;
+
+    expect(calls.at(-1)).toBe(`storageState ${AUTH_STATE_FILE}`);
+  });
+
+  it("does not save state when a client-side redirect to sign-in runs after goto", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, clerkWindow, setUrl } = createFakes();
+    clerkWindow.Clerk = { user: null };
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    const assertion = expect(pending).rejects.toThrow("landed on /login");
+    await vi.advanceTimersByTimeAsync(300);
+    setUrl("/login?redirect=/dashboard");
+    await vi.advanceTimersByTimeAsync(300);
+    await assertion;
+
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("does not save state when no signed-in user appears before the timeout", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, clerkWindow } = createFakes();
+    clerkWindow.Clerk = undefined;
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    const assertion = expect(pending).rejects.toThrow(
+      "Clerk sign-in failed: expected /dashboard, landed on /dashboard.",
+    );
+    await vi.advanceTimersByTimeAsync(20_000);
+    await assertion;
+
     expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
   });
 

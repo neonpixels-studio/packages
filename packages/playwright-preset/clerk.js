@@ -9,6 +9,9 @@ export const AUTH_STATE_FILE = "e2e/.auth/user.json";
 const SETUP_PROJECT_NAME = "setup";
 const SETUP_FILE_PATTERN = /auth\.setup\.[cm]?[jt]s$/;
 
+const SESSION_SETTLE_TIMEOUT_MS = 15_000;
+const SESSION_POLL_INTERVAL_MS = 100;
+
 // @clerk/testing reads the standard CLERK_* names; Nuxt apps use these.
 const CLERK_ENV_ALIASES = [
   ["NUXT_CLERK_SECRET_KEY", "CLERK_SECRET_KEY"],
@@ -44,6 +47,48 @@ export function createClerkPlaywrightConfig(options) {
   };
 }
 
+// Runs in the browser page, where `window` exists.
+/* global window */
+function hasSignedInClerkUser() {
+  return Boolean(window.Clerk?.user);
+}
+
+function signInFailure(protectedPath, landedPathname, detail = "") {
+  return new Error(
+    `Clerk sign-in failed: expected ${protectedPath}, landed on ${landedPathname}.${detail}`,
+  );
+}
+
+function pause(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+// goto() can resolve before Clerk loads and before a client-side auth
+// redirect runs, so wait for the URL to hold and Clerk to report a user.
+// The pathname is compared so a signed-out redirect such as
+// /login?redirect=/dashboard does not count as signed in.
+async function waitForSettledSession(page, protectedPath) {
+  const deadline = Date.now() + SESSION_SETTLE_TIMEOUT_MS;
+
+  while (true) {
+    const landedPathname = new URL(page.url()).pathname;
+    if (landedPathname !== protectedPath) {
+      throw signInFailure(protectedPath, landedPathname);
+    }
+    if (await page.evaluate(hasSignedInClerkUser)) {
+      return;
+    }
+    if (Date.now() >= deadline) {
+      throw signInFailure(
+        protectedPath,
+        landedPathname,
+        ` No signed-in Clerk user appeared within ${SESSION_SETTLE_TIMEOUT_MS}ms.`,
+      );
+    }
+    await pause(SESSION_POLL_INTERVAL_MS);
+  }
+}
+
 /**
  * @param {import("./clerk.js").ClerkAuthSetupOptions & {
  *   page: import("@playwright/test").Page;
@@ -66,15 +111,8 @@ export async function authenticate(options) {
   await page.goto(signInPath);
   await clerkTesting.clerk.signIn({ page, emailAddress });
 
-  // Compare the pathname so a signed-out redirect such as
-  // /login?redirect=/dashboard does not count as signed in.
   await page.goto(protectedPath);
-  const landedPathname = new URL(page.url()).pathname;
-  if (landedPathname !== protectedPath) {
-    throw new Error(
-      `Clerk sign-in failed: expected ${protectedPath}, landed on ${landedPathname}.`,
-    );
-  }
+  await waitForSettledSession(page, protectedPath);
 
   await page.context().storageState({ path: AUTH_STATE_FILE });
 }
