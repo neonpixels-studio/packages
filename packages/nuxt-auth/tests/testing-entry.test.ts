@@ -2,15 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isClerkWebhookRequest } from "@neon-pixels/nuxt-auth/build";
 import { stubNitro } from "./stubs.ts";
 
-const ENTRY = "@neon-pixels/nuxt-auth/testing";
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function load() {
-  stubNitro();
-  return import(ENTRY);
+async function load(options?: Parameters<typeof stubNitro>[0]) {
+  stubNitro(options);
+  return import("@neon-pixels/nuxt-auth/testing");
 }
 
 function eventWith(auth: unknown): never {
@@ -30,6 +28,16 @@ describe("the ./testing entry", () => {
     const custom = buildSessionAuthContext({ userId: "user-2" });
     expect(custom).toEqual({ ...defaults, userId: "user-2" });
     expect(requireAuth(eventWith(custom))).toBe(custom);
+  });
+
+  it("keeps the default when an override is undefined", async () => {
+    const { buildSessionAuthContext } = await load();
+    expect(
+      buildSessionAuthContext({
+        userId: undefined,
+        factorVerificationAges: undefined,
+      }),
+    ).toEqual(buildSessionAuthContext());
   });
 
   it("exports requireAuth, which answers 401 without a context", async () => {
@@ -53,8 +61,7 @@ describe("the ./testing entry", () => {
   });
 
   it("exports verifySessionToken, which answers 500 without a secret key", async () => {
-    stubNitro({ secretKey: "" });
-    const { verifySessionToken } = await import(ENTRY);
+    const { verifySessionToken } = await load({ secretKey: "" });
     await expect(verifySessionToken("token")).rejects.toMatchObject({
       statusCode: 500,
     });
