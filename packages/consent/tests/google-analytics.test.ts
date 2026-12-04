@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createConsent,
+  disableGoogleAnalytics,
   loadGoogleAnalytics,
   trackGoogleAnalyticsEvent,
 } from "../src/index.ts";
@@ -207,5 +208,26 @@ describe("trackGoogleAnalyticsEvent", () => {
       },
     });
     expect(() => trackGoogleAnalyticsEvent(browser.window, "x")).not.toThrow();
+  });
+});
+
+describe("disableGoogleAnalytics", () => {
+  it("sets the disable flag without writing cookies or storage", () => {
+    const window = createFakeWindow();
+    const storage = createMemoryStorage();
+    const target = window as unknown as Record<string, unknown>;
+    disableGoogleAnalytics(window as never, "G-TEST000000");
+    expect(target["ga-disable-G-TEST000000"]).toBe(true);
+    expect(window.writes).toEqual([]);
+    expect(storage.entries.size).toBe(0);
+  });
+
+  it("stops events from a configured tag and leaves other ids alone", () => {
+    const browser = createFakeBrowser();
+    loadGoogleAnalytics("G-TEST000000", browser);
+    disableGoogleAnalytics(browser.window as never, "G-TEST000000");
+    trackGoogleAnalyticsEvent(browser.window, "x");
+    expect(browser.window["ga-disable-G-OTHER00000"]).toBeUndefined();
+    expect(browser.window.dataLayer).toHaveLength(2);
   });
 });

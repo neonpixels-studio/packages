@@ -68,6 +68,10 @@ Expires the `_ga` and `_ga_*` cookies on the host and each parent domain. It nev
 
 Stores the denial and sets `ga-disable-<measurementId>` for the page. When an earlier grant existed (current, expired, or made on this page), it also expires the `_ga` and `_ga_*` cookies on the host and each parent domain. IP addresses get no parent domains.
 
+### `disableGoogleAnalytics(window, measurementId)`
+
+Sets `ga-disable-<measurementId>` to `true` so gtag.js sends nothing, and writes nothing to storage or cookies. Use it instead of `deny()` when your code reacts to a withdrawal made elsewhere (another tab, cleared storage) and must stop measurement without recording a new choice. Use `deny()` when the visitor is making the choice now: it also stores the denial and clears `_ga` cookies.
+
 ### `loadGoogleAnalytics(measurementId, { document, window })`
 
 Injects gtag.js once per window however often it is called, with Google signals and ad personalization turned off. It sends no Consent Mode commands: call it only after a grant. It defines no `window.gtag`: send events with `trackGoogleAnalyticsEvent`. A second measurement id on the same window is configured without a second tag. Calling it again after `deny()` clears the disable flag without adding a second tag.

@@ -2,7 +2,7 @@ import { consentStorageKey } from "./constants.ts";
 import { clearGoogleAnalyticsCookies } from "./cookies.ts";
 import {
   disableConfiguredAnalytics,
-  setAnalyticsDisabled,
+  disableGoogleAnalytics,
 } from "./google-analytics.ts";
 import { newRecord, readConsent, writeConsent } from "./record.ts";
 import { hasPrivacySignal } from "./signals.ts";
@@ -92,7 +92,7 @@ export function createConsent(options: ConsentOptions): Consent {
     const { hadGrant } = read();
     const measurementId = options.services.analytics?.measurementId;
     if (measurementId !== undefined) {
-      setAnalyticsDisabled(window, measurementId, true);
+      disableGoogleAnalytics(window, measurementId);
     }
     disableConfiguredAnalytics(window);
     const result = store("denied");

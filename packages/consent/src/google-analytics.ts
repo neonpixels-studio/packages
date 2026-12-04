@@ -37,10 +37,23 @@ export function setAnalyticsDisabled(
   (browserWindow as DataLayerWindow)[disableFlagName(measurementId)] = disabled;
 }
 
+/**
+ * Turns Google Analytics off for a measurement id by setting the flag gtag.js
+ * checks. It writes nothing to storage or cookies, so no consent choice is
+ * recorded. Use it to react to a withdrawal made elsewhere; use deny() to
+ * record a denial.
+ */
+export function disableGoogleAnalytics(
+  browserWindow: BrowserWindow,
+  measurementId: string,
+) {
+  setAnalyticsDisabled(browserWindow, measurementId, true);
+}
+
 /** Switches off every measurement id this package configured on the window. */
 export function disableConfiguredAnalytics(browserWindow: BrowserWindow) {
   for (const measurementId of configuredIds.get(browserWindow) ?? []) {
-    setAnalyticsDisabled(browserWindow, measurementId, true);
+    disableGoogleAnalytics(browserWindow, measurementId);
   }
 }
 
