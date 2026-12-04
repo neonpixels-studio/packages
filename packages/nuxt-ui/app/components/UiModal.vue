@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch,
+} from "vue";
 import { findInitialFocus, wrapTabFocus } from "../../shared/lib/focus.ts";
 import {
   getModalStack,
@@ -7,17 +15,25 @@ import {
 } from "../../shared/lib/modal-stack.ts";
 import type { ModalCloseReason } from "../../shared/lib/ui-types.ts";
 
+const DEFAULT_CLOSE_LABEL = "Close";
+
 const props = withDefaults(
   defineProps<{
     title: string;
     dismissible?: boolean;
+    closable?: boolean;
+    closeLabel?: string;
   }>(),
-  { dismissible: true },
+  { dismissible: true, closable: false, closeLabel: DEFAULT_CLOSE_LABEL },
 );
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ close: [reason: ModalCloseReason] }>();
 
 const titleId = useId();
+const showCloseButton = computed(() => props.closable && props.dismissible);
+const closeButtonLabel = computed(
+  () => props.closeLabel.trim() || DEFAULT_CLOSE_LABEL,
+);
 const dialogRef = ref<HTMLDialogElement | null>(null);
 let handle: ModalHandle | null = null;
 let pendingReason: ModalCloseReason | null = null;
@@ -64,6 +80,10 @@ function dismiss(reason: ModalCloseReason): void {
   if (props.dismissible) {
     void requestClose(reason);
   }
+}
+
+function onCloseButton(): void {
+  dismiss("close-button");
 }
 
 function onCancel(event: Event): void {
@@ -158,6 +178,28 @@ async function onNativeClose(): Promise<void> {
   reshow();
 }
 
+function refocusDialog(): void {
+  const dialog = dialogRef.value;
+  if (!dialog) {
+    return;
+  }
+  (findInitialFocus(dialog) ?? dialog).focus();
+}
+
+// Removing the focused close button would drop focus out of the dialog.
+watch(
+  showCloseButton,
+  async (isShown) => {
+    const closeButton = dialogRef.value?.querySelector(".ui-modal__close");
+    if (isShown || !closeButton || closeButton !== document.activeElement) {
+      return;
+    }
+    await nextTick();
+    refocusDialog();
+  },
+  { flush: "pre" },
+);
+
 watch(open, (isOpen) => (isOpen ? show() : hide()), { flush: "post" });
 
 onMounted(() => {
@@ -189,7 +231,34 @@ onBeforeUnmount(() => {
     @keydown="onKeydown"
   >
     <div class="ui-modal__panel">
-      <h2 :id="titleId" class="ui-modal__title">
+      <div v-if="showCloseButton" class="ui-modal__header">
+        <h2 :id="titleId" class="ui-modal__title">
+          <slot name="title">{{ title }}</slot>
+        </h2>
+        <button
+          type="button"
+          class="ui-modal__close"
+          :aria-label="closeButtonLabel"
+          @click="onCloseButton"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M3 3l10 10M13 3L3 13"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <h2 v-else :id="titleId" class="ui-modal__title">
         <slot name="title">{{ title }}</slot>
       </h2>
       <div class="ui-modal__body">
@@ -239,6 +308,31 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
+}
+
+.ui-modal__header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.ui-modal__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  color: var(--ui-ink);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius);
+}
+
+.ui-modal__close:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
 .ui-modal__footer {

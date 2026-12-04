@@ -53,6 +53,21 @@ describe("the testing stubs", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts the closable and closeLabel props on the modal stub without leaking them as attributes", () => {
+    const container = mountPage(() =>
+      h(uiStubs.UiModal!, {
+        open: true,
+        title: "Sure?",
+        closable: true,
+        closeLabel: "Dismiss",
+      }),
+    );
+    const dialog = container.querySelector("[role=dialog]") as HTMLElement;
+    expect(dialog.hasAttribute("closable")).toBe(false);
+    expect(dialog.hasAttribute("closelabel")).toBe(false);
+    expect(dialog.hasAttribute("close-label")).toBe(false);
+  });
+
   it("accepts the inherit prop on the cookie settings link without leaking it as an attribute", () => {
     const container = mountPage(() =>
       h(uiStubs.UiCookieSettingsLink!, { inherit: true }),

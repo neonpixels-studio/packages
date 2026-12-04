@@ -1,4 +1,5 @@
-export type ModalCloseReason = "escape" | "backdrop" | "programmatic";
+export type ModalCloseReason =
+  "escape" | "backdrop" | "close-button" | "programmatic";
 
 export type ButtonVariant = "default" | "accent" | "ghost" | "danger";
 

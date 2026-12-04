@@ -321,6 +321,109 @@ describe("UiModal", () => {
     expect(dialog.open).toBe(true);
   });
 
+  it("renders no header and no close button by default", async () => {
+    const { dialog } = mountModal({}, { default: () => "Body" });
+    await settle();
+    const markup = (
+      dialog.querySelector(".ui-modal__panel") as HTMLElement
+    ).innerHTML
+      .replace(/id="[^"]*"/, 'id="title"')
+      .replace(/<!--.*?-->/g, "")
+      .replace(/ data-v-[a-z0-9]+=""/g, "");
+    expect(markup).toMatchInlineSnapshot(
+      `"<h2 id="title" class="ui-modal__title">Delete trip</h2><div class="ui-modal__body">Body</div>"`,
+    );
+  });
+
+  it("renders a close button named Close in the header when closable", async () => {
+    const { dialog } = mountModal({ closable: true });
+    await settle();
+    const header = dialog.querySelector("div.ui-modal__header") as HTMLElement;
+    const button = header.querySelector("button") as HTMLButtonElement;
+    expect(header.querySelector("h2")?.textContent?.trim()).toBe("Delete trip");
+    expect(button.type).toBe("button");
+    expect(button.getAttribute("aria-label")).toBe("Close");
+    expect(dialog.getAttribute("aria-labelledby")).toBe(
+      header.querySelector("h2")?.id,
+    );
+  });
+
+  it("keeps the title slot inside the header when closable", async () => {
+    const { dialog } = mountModal(
+      { closable: true },
+      { title: () => "Custom title" },
+    );
+    await settle();
+    const heading = dialog.querySelector(".ui-modal__header h2") as HTMLElement;
+    expect(heading.textContent?.trim()).toBe("Custom title");
+    expect(dialog.getAttribute("aria-labelledby")).toBe(heading.id);
+  });
+
+  it("removes the close button when dismissible turns false while open", async () => {
+    const { mounted, dialog } = mountModal({ closable: true });
+    await settle();
+    expect(dialog.querySelector(".ui-modal__close")).not.toBeNull();
+    mounted.rerender({ dismissible: false });
+    await settle();
+    expect(dialog.querySelector(".ui-modal__close")).toBeNull();
+    expect(dialog.open).toBe(true);
+  });
+
+  it("keeps focus inside the dialog when the focused close button is removed", async () => {
+    const { mounted, dialog } = mountModal({ closable: true });
+    await settle();
+    (dialog.querySelector(".ui-modal__close") as HTMLElement).focus();
+    mounted.rerender({ dismissible: false });
+    await settle();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("focuses the close button first when the body has nothing with autofocus", async () => {
+    const { dialog } = mountModal(
+      { closable: true },
+      { default: () => h("input") },
+    );
+    await settle();
+    expect(document.activeElement).toBe(
+      dialog.querySelector(".ui-modal__close"),
+    );
+  });
+
+  it.each([[""], ["  "]])(
+    "falls back to Close when closeLabel is blank (%j)",
+    async (closeLabel) => {
+      const { dialog } = mountModal({ closable: true, closeLabel });
+      await settle();
+      expect(
+        dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
+      ).toBe("Close");
+    },
+  );
+
+  it("names the close button from closeLabel", async () => {
+    const { dialog } = mountModal({ closable: true, closeLabel: "Dismiss" });
+    await settle();
+    expect(
+      dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
+    ).toBe("Dismiss");
+  });
+
+  it("closes with the reason close-button when the close button is clicked", async () => {
+    const { dialog, closes } = mountModal({ closable: true });
+    await settle();
+    (dialog.querySelector(".ui-modal__close") as HTMLButtonElement).click();
+    await settle();
+    expect(closes).toEqual(["close-button"]);
+    expect(dialog.open).toBe(false);
+  });
+
+  it("does not render the close button when not dismissible", async () => {
+    const { dialog } = mountModal({ closable: true, dismissible: false });
+    await settle();
+    expect(dialog.querySelector(".ui-modal__close")).toBeNull();
+    expect(dialog.querySelector(".ui-modal__header")).toBeNull();
+  });
+
   it("closes on a click that starts and ends on the backdrop", async () => {
     const { dialog, closes } = mountModal();
     await settle();

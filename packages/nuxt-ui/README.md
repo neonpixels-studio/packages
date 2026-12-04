@@ -240,18 +240,20 @@ A native `<dialog>` opened with `showModal()`.
 </UiModal>
 ```
 
-| Prop / slot / event | Meaning                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `v-model:open`      | Whether the modal is open.                                                                                         |
-| `title`             | Required. The dialog's heading and its accessible name (`aria-labelledby`).                                        |
-| `dismissible`       | Default `true`. When `false`, Escape and a click on the backdrop do nothing, and a close by the browser is undone. |
-| default slot        | The body.                                                                                                          |
-| `title` slot        | Replaces the title text. The heading element stays.                                                                |
-| `footer` slot       | Rendered below the body when given.                                                                                |
-| `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, or `"programmatic"`.                                         |
+| Prop / slot / event | Meaning                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `v-model:open`      | Whether the modal is open.                                                                                                           |
+| `title`             | Required. The dialog's heading and its accessible name (`aria-labelledby`).                                                          |
+| `dismissible`       | Default `true`. When `false`, Escape and a click on the backdrop do nothing, and a close by the browser is undone.                   |
+| `closable`          | Default `false`. Shows a close button in the header that closes the modal like Escape does. Not shown when `dismissible` is `false`. |
+| `close-label`       | Default `"Close"`. The close button's accessible name.                                                                               |
+| default slot        | The body.                                                                                                                            |
+| `title` slot        | Replaces the title text. The heading element stays.                                                                                  |
+| `footer` slot       | Rendered below the body when given.                                                                                                  |
+| `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, `"close-button"`, or `"programmatic"`.                                         |
 
 - Focus stays inside while it is open (Tab wraps), and the page behind does not scroll. On close, focus returns to the element that had it before, and scrolling is restored, also when the component is unmounted while open.
-- The first element with `autofocus` gets focus on open; with none, the first focusable element does.
+- The first element with `autofocus` gets focus on open; with none, the first focusable element does. With `closable`, that is the close button, so put `autofocus` on the control that should start focused.
 - A click that starts inside the dialog and ends on the backdrop does not close it.
 - Two modals open at once each restore focus and scrolling correctly, closed in either order.
 
