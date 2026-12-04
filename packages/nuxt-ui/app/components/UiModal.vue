@@ -126,11 +126,26 @@ function onKeydown(event: KeyboardEvent): void {
   target.focus();
 }
 
-// A dialog closed by the browser (for example a `method="dialog"` form). When
-// the parent keeps `open` true, the dialog is shown again so the two agree.
+function reshow(): void {
+  const dialog = dialogRef.value;
+  if (!dialog?.isConnected) {
+    return;
+  }
+  dialog.showModal();
+  (findInitialFocus(dialog) ?? dialog).focus();
+}
+
+// A dialog closed by the browser (for example a `method="dialog"` form, or a
+// second Escape with focus outside the panel). A non-dismissible modal is shown
+// again without telling the parent; otherwise, when the parent keeps `open`
+// true, the dialog is shown again so the two agree.
 async function onNativeClose(): Promise<void> {
   // The event of our own close() arrives later, possibly after a reopen.
   if (!handle || dialogRef.value?.open) {
+    return;
+  }
+  if (!props.dismissible) {
+    reshow();
     return;
   }
   pendingReason ??= "programmatic";
@@ -140,7 +155,7 @@ async function onNativeClose(): Promise<void> {
     return;
   }
   pendingReason = null;
-  dialogRef.value?.showModal();
+  reshow();
 }
 
 watch(open, (isOpen) => (isOpen ? show() : hide()), { flush: "post" });
@@ -191,6 +206,7 @@ onBeforeUnmount(() => {
 .ui-modal {
   box-sizing: border-box;
   width: min(32rem, calc(100vw - 2rem));
+  margin: auto;
   padding: 0;
   overflow: hidden;
   color: var(--ui-ink);

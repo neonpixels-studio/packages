@@ -240,15 +240,15 @@ A native `<dialog>` opened with `showModal()`.
 </UiModal>
 ```
 
-| Prop / slot / event | Meaning                                                                      |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `v-model:open`      | Whether the modal is open.                                                   |
-| `title`             | Required. The dialog's heading and its accessible name (`aria-labelledby`).  |
-| `dismissible`       | Default `true`. When `false`, Escape and a click on the backdrop do nothing. |
-| default slot        | The body.                                                                    |
-| `title` slot        | Replaces the title text. The heading element stays.                          |
-| `footer` slot       | Rendered below the body when given.                                          |
-| `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, or `"programmatic"`.   |
+| Prop / slot / event | Meaning                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `v-model:open`      | Whether the modal is open.                                                                                         |
+| `title`             | Required. The dialog's heading and its accessible name (`aria-labelledby`).                                        |
+| `dismissible`       | Default `true`. When `false`, Escape and a click on the backdrop do nothing, and a close by the browser is undone. |
+| default slot        | The body.                                                                                                          |
+| `title` slot        | Replaces the title text. The heading element stays.                                                                |
+| `footer` slot       | Rendered below the body when given.                                                                                |
+| `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, or `"programmatic"`.                                         |
 
 - Focus stays inside while it is open (Tab wraps), and the page behind does not scroll. On close, focus returns to the element that had it before, and scrolling is restored, also when the component is unmounted while open.
 - The first element with `autofocus` gets focus on open; with none, the first focusable element does.

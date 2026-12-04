@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import UiModal from "../app/components/UiModal.vue";
@@ -235,6 +237,36 @@ describe("UiModal", () => {
     expect(dialog.open).toBe(true);
     expect(closes).toEqual([]);
     expect(document.documentElement.style.overflow).toBe("hidden");
+  });
+
+  it("shows a non-dismissible dialog again when the browser closes it, without emitting", async () => {
+    const updates: boolean[] = [];
+    const { dialog, closes } = mountModal({
+      dismissible: false,
+      "onUpdate:open": (value: boolean) => updates.push(value),
+    });
+    await settle();
+    document.body.focus();
+    dialog.close();
+    dialog.dispatchEvent(new Event("close"));
+    await settle();
+    expect(dialog.open).toBe(true);
+    expect(
+      dialog.contains(document.activeElement) ||
+        document.activeElement === dialog,
+    ).toBe(true);
+    expect(updates).toEqual([]);
+    expect(closes).toEqual([]);
+    expect(document.documentElement.style.overflow).toBe("hidden");
+  });
+
+  it("sets margin auto on the dialog so a margin reset does not move it", () => {
+    const modalSource = readFileSync(
+      join(__dirname, "../app/components/UiModal.vue"),
+      "utf8",
+    );
+    const rule = /\.ui-modal \{([^}]*)\}/.exec(modalSource);
+    expect(rule?.[1]).toMatch(/margin:\s*auto;/);
   });
 
   it("ignores the close event of its own close() once it has been reopened", async () => {
