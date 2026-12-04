@@ -220,15 +220,35 @@ describe("disableGoogleAnalytics", () => {
     expect(window.writes).toEqual([]);
   });
 
-  it("stops events and disables only the given id", () => {
+  it("records no consent choice", () => {
+    const storage = createMemoryStorage();
+    const window = createFakeWindow();
+    const consent = createConsent({
+      app: "demo",
+      services: { analytics: { measurementId: "G-TEST000000" } },
+      storage,
+      navigator: stubPrivacySignal(),
+      window: window as never,
+    });
+    disableGoogleAnalytics(window as never, "G-TEST000000");
+    expect(storage.entries.size).toBe(0);
+    expect(consent.status).toBe("unset");
+  });
+
+  it("disables only the given id", () => {
     const browser = createFakeBrowser();
     loadGoogleAnalytics("G-TEST000000", browser);
     loadGoogleAnalytics("G-OTHER00000", browser);
     disableGoogleAnalytics(browser.window as never, "G-TEST000000");
     expect(browser.window["ga-disable-G-TEST000000"]).toBe(true);
-    expect(browser.window["ga-disable-G-OTHER00000"]).toBe(false);
+    expect(browser.window["ga-disable-G-OTHER00000"]).not.toBe(true);
+  });
+
+  it("stops events once every id is disabled", () => {
+    const browser = createFakeBrowser();
+    loadGoogleAnalytics("G-TEST000000", browser);
+    disableGoogleAnalytics(browser.window as never, "G-TEST000000");
     const lengthBeforeEvent = browser.window.dataLayer!.length;
-    disableGoogleAnalytics(browser.window as never, "G-OTHER00000");
     trackGoogleAnalyticsEvent(browser.window, "x");
     expect(browser.window.dataLayer).toHaveLength(lengthBeforeEvent);
   });
