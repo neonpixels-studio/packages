@@ -108,6 +108,18 @@ describe("withReverification", () => {
     expect(refreshSessionToken).toHaveBeenCalledTimes(1);
   });
 
+  it("rethrows a second Clerk reverification failure and does not prompt again", async () => {
+    const { promptReverification, withReverification } = setUp();
+    const second = clerkError(CLERK_REVERIFICATION_ERROR_CODE);
+    const action = vi
+      .fn()
+      .mockRejectedValueOnce(clerkError(CLERK_REVERIFICATION_ERROR_CODE))
+      .mockRejectedValueOnce(second);
+    await expect(withReverification(action)()).rejects.toBe(second);
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(promptReverification).toHaveBeenCalledTimes(1);
+  });
+
   it("rethrows another Clerk error unchanged", async () => {
     const { promptReverification, withReverification } = setUp();
     const error = clerkError("form_identifier_not_found");
@@ -176,6 +188,10 @@ describe("isReverificationRequired", () => {
       },
     ],
     ["a Clerk error", clerkError(CLERK_REVERIFICATION_ERROR_CODE)],
+    [
+      "a Clerk error without a status",
+      { errors: [{ code: CLERK_REVERIFICATION_ERROR_CODE }] },
+    ],
     [
       "a Clerk error with several entries",
       clerkError("other_code", CLERK_REVERIFICATION_ERROR_CODE),
