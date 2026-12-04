@@ -5,7 +5,6 @@ const ENTRY = "@neon-pixels/nuxt-base/testing";
 function stubNuxt(siteUrl: string) {
   const plugins: unknown[] = [];
   vi.stubGlobal("useRuntimeConfig", () => ({
-    csp: { directives: {}, reportEndpoint: "" },
     public: { siteUrl },
   }));
   vi.stubGlobal(
@@ -43,6 +42,8 @@ describe("the ./testing entry", () => {
   });
 
   it("imports with only defineNitroPlugin stubbed", async () => {
+    expect(globalThis).not.toHaveProperty("useRuntimeConfig");
+    expect(globalThis).not.toHaveProperty("createError");
     vi.stubGlobal("defineNitroPlugin", (plugin: unknown) => plugin);
     const entry = await import(ENTRY);
     expect(entry.useSiteUrl).toBeTypeOf("function");
