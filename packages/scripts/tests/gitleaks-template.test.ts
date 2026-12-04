@@ -44,6 +44,8 @@ describe("gitleaks clerk-secret-key rule", () => {
   it.each([
     ["inside an identifier", LONGER_IDENTIFIER],
     ["inside an identifier after an equals sign", `x=${LONGER_IDENTIFIER}`],
+    ["after an underscore", `MY_${KEY}`],
+    ["after a digit", `1${KEY}`],
   ])("does not match a key-shaped value %s", (_label, text) => {
     expect(regex.test(text)).toBe(false);
   });
