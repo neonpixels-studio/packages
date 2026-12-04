@@ -1,25 +1,48 @@
-import type { AppearanceSnapshot } from "./types.ts";
+import type { AppearanceField, AppearanceSnapshot } from "./types.ts";
 
 export interface SaveQueue {
-  enqueue: (snapshot: AppearanceSnapshot) => Promise<void>;
+  enqueue: (
+    snapshot: AppearanceSnapshot,
+    changed: readonly AppearanceField[],
+  ) => Promise<void>;
+  // Drops the fields held back for the next save (changes made with no adapter, or by a failed save).
+  forget: () => void;
 }
 
-type Sender = (snapshot: AppearanceSnapshot) => Promise<void>;
+type Sender = (
+  snapshot: AppearanceSnapshot,
+  changed: readonly AppearanceField[],
+) => Promise<void>;
+
+interface PendingSave {
+  snapshot: AppearanceSnapshot;
+  changed: Set<AppearanceField>;
+}
 
 // While one save runs, later changes collapse into one further call carrying
-// only the newest values. A failed save is reported and never rejects.
+// only the newest values and the union of the fields changed meanwhile. A
+// failed save is reported and never rejects.
 export function createSaveQueue(
   getSender: () => Sender | undefined,
   warn: (message: string, error: unknown) => void = console.warn,
 ): SaveQueue {
   let running: Promise<void> | undefined;
-  let pending: AppearanceSnapshot | undefined;
+  let pending: PendingSave | undefined;
+  // Fields of a failed save, sent again with the next one.
+  const unsaved = new Set<AppearanceField>();
 
-  async function sendOnce(snapshot: AppearanceSnapshot): Promise<void> {
+  async function sendOnce(save: PendingSave): Promise<void> {
+    const sender = getSender();
+    if (!sender) {
+      save.changed.forEach((field) => unsaved.add(field));
+      return;
+    }
     try {
-      await getSender()?.(snapshot);
+      await sender(save.snapshot, [...save.changed]);
     } catch (error) {
       warn("Could not save appearance to the account.", error);
+      const target = pending?.changed ?? unsaved;
+      save.changed.forEach((field) => target.add(field));
     }
   }
 
@@ -32,11 +55,22 @@ export function createSaveQueue(
     running = undefined;
   }
 
-  function enqueue(snapshot: AppearanceSnapshot): Promise<void> {
-    pending = snapshot;
+  function enqueue(
+    snapshot: AppearanceSnapshot,
+    changed: readonly AppearanceField[],
+  ): Promise<void> {
+    pending = {
+      snapshot,
+      changed: new Set([...unsaved, ...(pending?.changed ?? []), ...changed]),
+    };
+    unsaved.clear();
     running ??= drain();
     return running;
   }
 
-  return { enqueue };
+  function forget(): void {
+    unsaved.clear();
+  }
+
+  return { enqueue, forget };
 }

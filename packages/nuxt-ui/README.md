@@ -115,6 +115,8 @@ An app that stores the choice on the server registers how. The layer never calls
 
 ```ts
 // app/plugins/appearance-sync.client.ts
+import type { AppearanceField } from "@neon-pixels/nuxt-ui/build";
+
 export default defineNuxtPlugin(() => {
   defineAppearanceSync({
     async load() {
@@ -123,19 +125,25 @@ export default defineNuxtPlugin(() => {
         ? { theme: preferences.theme, accent: preferences.accent }
         : null;
     },
-    async save({ theme, accent }) {
+    async save({ theme, accent }, changed) {
+      // `changed` lists the fields the visitor changed, so a device that never
+      // loaded the account's value for the other field does not overwrite it.
       await $fetch("/api/preferences", {
-        method: "PUT",
-        body: { theme, accent },
+        method: "PATCH",
+        body: Object.fromEntries(
+          Object.entries({ theme, accent }).filter(([field]) =>
+            changed.includes(field as AppearanceField),
+          ),
+        ),
       });
     },
   });
 });
 ```
 
-- `load()` resolves to `{ theme?, accent? }` or `null`. `save({ theme, accent })` resolves when stored.
-- Call `useAppearance().syncFromAccount()` once the visitor is known to be signed in. It calls `load` once and applies what it returns. The account's values win over the device's. A failed `load` is reported with `console.warn`.
-- Saves are queued so that only the newest value is sent: while one `save` runs, later changes collapse into one further call. A failed `save` is reported with `console.warn`, never rejects into the caller, and the device keeps the new value.
+- `load()` resolves to `{ theme?, accent? }` or `null`. `save({ theme, accent }, changed)` resolves when stored. `changed` is the list of fields (`"theme"`, `"accent"`) changed since the last successful `save` call (the fields of a failed save are listed again in the next call); an adapter that takes one argument keeps working and keeps sending the whole snapshot.
+- Call `useAppearance().syncFromAccount()` once the visitor is known to be signed in. It calls `load` once and applies what it returns. The account's values win over the device's, except for a field the visitor changed after the layer started (including while `load` ran): that local value is kept. A failed `load` is reported with `console.warn`.
+- Saves are queued so that only the newest value is sent: while one `save` runs, later changes collapse into one further call that carries the newest values and the union of their `changed` fields. A failed `save` is reported with `console.warn`, never rejects into the caller, and the device keeps the new value.
 - Calling `defineAppearanceSync` twice throws.
 - `save` runs on every change once an adapter is registered, signed in or not. An app with signed-out visitors returns early from `save` when nobody is signed in.
 
