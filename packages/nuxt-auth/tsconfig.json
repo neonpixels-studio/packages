@@ -12,6 +12,6 @@
       "@neon-pixels/sentry": ["../sentry/src/index.ts"]
     }
   },
-  "include": ["*.ts", "app", "server", "shared", "tests/*.ts"],
+  "include": ["*.ts", "app", "server", "shared", "testing", "tests/*.ts"],
   "exclude": ["tests/fixtures"]
 }

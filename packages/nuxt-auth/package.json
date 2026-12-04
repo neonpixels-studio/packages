@@ -14,13 +14,15 @@
     ".": "./nuxt.config.ts",
     "./nuxt.config": "./nuxt.config.ts",
     "./build": "./shared/lib/index.ts",
+    "./testing": "./testing/index.ts",
     "./package.json": "./package.json"
   },
   "files": [
     "nuxt.config.ts",
     "app",
     "server",
-    "shared"
+    "shared",
+    "testing"
   ],
   "publishConfig": {
     "access": "public"

@@ -335,4 +335,22 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 
 ## Pure functions
 
-`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `queryOf`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, and the constants above.
+`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `queryOf`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, `isClerkWebhookRequest`, and the constants above. The `AuthContext`, `AuthErrorDetails`, and `ClerkWebhookPayload` types are exported too.
+
+## Testing
+
+`@neon-pixels/nuxt-auth/testing` exports the server utilities `requireAuth`, `assertRecentReverification`, and `verifySessionToken`, plus `buildSessionAuthContext(overrides)`, which returns a valid session `AuthContext` (`userId: "user-1"`, `providerId: "user_1"`, `factorVerificationAges: null`) with any field you pass replaced.
+
+The utilities call Nitro's auto-imported `createError`, and `verifySessionToken` also calls `useRuntimeConfig`, neither of which exists under plain Vitest. Stub them before importing the entry:
+
+```ts
+vi.stubGlobal("createError", (input: { statusMessage: string }) =>
+  Object.assign(new Error(input.statusMessage), input),
+);
+
+const { requireAuth, buildSessionAuthContext } =
+  await import("@neon-pixels/nuxt-auth/testing");
+
+const auth = buildSessionAuthContext({ factorVerificationAges: [1, 1] });
+requireAuth({ context: { auth } } as never); // returns auth
+```
