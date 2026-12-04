@@ -69,6 +69,8 @@ Returns a scrubbed copy and never throws. Use it as `beforeSend` and as `beforeS
 
 None of them read private SDK fields.
 
+**Known gap: the page URL in Replay's snapshot meta event.** Replay records an rrweb meta event with every full snapshot, and it carries the page's full `href`, query string and fragment included. Replay exposes no public option that sees that event (`beforeAddRecordingEvent` runs for custom frames only), so neither `scrubRecordingEvent` nor `scrubReplayEvent` can strip it, and this package does not reach into private SDK internals to do so. What you control is the URL itself: keep one-time tokens and other secrets out of page URLs, or do not start Replay on pages whose URL carries one.
+
 ### Your own token formats
 
 ```ts
