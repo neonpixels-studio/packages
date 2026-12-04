@@ -377,6 +377,23 @@ describe("UiModal", () => {
     expect(dialog.open).toBe(true);
   });
 
+  it("keeps focus inside the dialog when the focused close button is removed", async () => {
+    const { mounted, dialog } = mountModal({ closable: true });
+    await settle();
+    (dialog.querySelector(".ui-modal__close") as HTMLElement).focus();
+    mounted.rerender({ dismissible: false });
+    await settle();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("falls back to Close when closeLabel is only whitespace", async () => {
+    const { dialog } = mountModal({ closable: true, closeLabel: "  " });
+    await settle();
+    expect(
+      dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
+    ).toBe("Close");
+  });
+
   it("focuses the close button first when the body has nothing with autofocus", async () => {
     const { dialog } = mountModal(
       { closable: true },

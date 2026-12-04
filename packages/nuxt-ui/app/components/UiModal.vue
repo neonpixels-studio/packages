@@ -31,6 +31,9 @@ const emit = defineEmits<{ close: [reason: ModalCloseReason] }>();
 
 const titleId = useId();
 const showCloseButton = computed(() => props.closable && props.dismissible);
+const closeButtonLabel = computed(
+  () => props.closeLabel.trim() || DEFAULT_CLOSE_LABEL,
+);
 const dialogRef = ref<HTMLDialogElement | null>(null);
 let handle: ModalHandle | null = null;
 let pendingReason: ModalCloseReason | null = null;
@@ -175,6 +178,28 @@ async function onNativeClose(): Promise<void> {
   reshow();
 }
 
+function refocusDialog(): void {
+  const dialog = dialogRef.value;
+  if (!dialog) {
+    return;
+  }
+  (findInitialFocus(dialog) ?? dialog).focus();
+}
+
+// Removing the focused close button would drop focus out of the dialog.
+watch(
+  showCloseButton,
+  async (isShown) => {
+    const closeButton = dialogRef.value?.querySelector(".ui-modal__close");
+    if (isShown || !closeButton || closeButton !== document.activeElement) {
+      return;
+    }
+    await nextTick();
+    refocusDialog();
+  },
+  { flush: "pre" },
+);
+
 watch(open, (isOpen) => (isOpen ? show() : hide()), { flush: "post" });
 
 onMounted(() => {
@@ -213,7 +238,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="ui-modal__close"
-          :aria-label="closeLabel || DEFAULT_CLOSE_LABEL"
+          :aria-label="closeButtonLabel"
           @click="onCloseButton"
         >
           <svg
