@@ -72,6 +72,8 @@ export function readSnapshotsOptions(
     args: argv,
     options: {
       "migrations-dir": { type: "string" },
+      // Accepted and ignored so one argument list can feed both migration bins.
+      "database-url-variable": { type: "string" },
       from: { type: "string" },
     },
   });

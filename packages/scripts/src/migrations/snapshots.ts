@@ -10,6 +10,8 @@ export const ROOT_SNAPSHOT_PREV_ID = "00000000-0000-0000-0000-000000000000";
 
 const SNAPSHOT_FILENAME_PATTERN = /^(\d{4})_snapshot\.json$/;
 
+export type SnapshotAnchor = Pick<SnapshotChainLink, "tag" | "id">;
+
 export interface SnapshotChainLink {
   tag: string;
   id: string;
@@ -69,31 +71,34 @@ export function findOrphanSnapshotFiles(
  */
 export type ChainStart =
   | { kind: "root" }
-  | { kind: "after"; previous: SnapshotChainLink }
+  | { kind: "after"; previous: SnapshotAnchor }
   | { kind: "unanchored" };
 
 const ROOT_CHAIN_START: ChainStart = { kind: "root" };
 
-function expectedPrevIdFor(
+function earlierLinkFor(
   chainStart: ChainStart,
   previous: SnapshotChainLink | undefined,
+): SnapshotAnchor | undefined {
+  return (
+    previous ?? (chainStart.kind === "after" ? chainStart.previous : undefined)
+  );
+}
+
+function expectedPrevIdFor(
+  chainStart: ChainStart,
+  earlier: SnapshotAnchor | undefined,
 ): string | undefined {
-  if (previous) {
-    return previous.id;
-  }
-  if (chainStart.kind === "after") {
-    return chainStart.previous.id;
+  if (earlier) {
+    return earlier.id;
   }
   return chainStart.kind === "root" ? ROOT_SNAPSHOT_PREV_ID : undefined;
 }
 
 function describeBrokenLink(
   snapshot: SnapshotChainLink,
-  previous: SnapshotChainLink | undefined,
-  chainStart: ChainStart,
+  earlier: SnapshotAnchor | undefined,
 ): string {
-  const earlier =
-    previous ?? (chainStart.kind === "after" ? chainStart.previous : undefined);
   if (!earlier) {
     return `${snapshot.tag}: prevId "${snapshot.prevId}" is not the root sentinel "${ROOT_SNAPSHOT_PREV_ID}"`;
   }
@@ -111,11 +116,11 @@ export function findBrokenChainLinks(
   chainStart: ChainStart = ROOT_CHAIN_START,
 ): string[] {
   return orderedSnapshots.flatMap((snapshot, index) => {
-    const previous = orderedSnapshots[index - 1];
-    const expectedPrevId = expectedPrevIdFor(chainStart, previous);
+    const earlier = earlierLinkFor(chainStart, orderedSnapshots[index - 1]);
+    const expectedPrevId = expectedPrevIdFor(chainStart, earlier);
     if (expectedPrevId === undefined || snapshot.prevId === expectedPrevId) {
       return [];
     }
-    return [describeBrokenLink(snapshot, previous, chainStart)];
+    return [describeBrokenLink(snapshot, earlier)];
   });
 }

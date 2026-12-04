@@ -19,6 +19,7 @@ import {
   findMissingSnapshotTags,
   findOrphanSnapshotFiles,
   snapshotFilenameForTag,
+  type SnapshotAnchor,
   type SnapshotChainLink,
 } from "./snapshots.ts";
 
@@ -70,11 +71,31 @@ function assertFromIndexInJournal(
   fromIndex: number,
   entries: JournalEntry[],
 ): void {
-  const lastIndex = entries.at(-1)?.idx ?? 0;
+  const lastIndex = Math.max(...entries.map((entry) => entry.idx));
   if (fromIndex > lastIndex) {
     throw new Error(
       `--from ${fromIndex} is beyond the last journal idx (${lastIndex})`,
     );
+  }
+}
+
+// A skipped snapshot is never validated, so one that cannot be read or has no
+// id simply leaves the first checked snapshot unanchored.
+function readAnchor(
+  files: MigrationFiles,
+  metaFolder: string,
+  tag: string,
+): SnapshotAnchor | undefined {
+  try {
+    const path = join(metaFolder, snapshotFilenameForTag(tag) ?? "");
+    const snapshot = parseJsonFile(files.readText(path), path) as {
+      id?: unknown;
+    } | null;
+    return typeof snapshot?.id === "string"
+      ? { tag, id: snapshot.id }
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -84,20 +105,14 @@ function assertFromIndexInJournal(
 function chainStartFor(
   files: MigrationFiles,
   metaFolder: string,
-  filenames: string[],
   skippedEntries: JournalEntry[],
 ): ChainStart {
-  const lastSkipped = skippedEntries[skippedEntries.length - 1];
+  const lastSkipped = skippedEntries.at(-1);
   if (!lastSkipped) {
     return { kind: "root" };
   }
-  if (findMissingSnapshotTags([lastSkipped.tag], filenames).length > 0) {
-    return { kind: "unanchored" };
-  }
-  return {
-    kind: "after",
-    previous: loadSnapshotLink(files, metaFolder, lastSkipped.tag),
-  };
+  const previous = readAnchor(files, metaFolder, lastSkipped.tag);
+  return previous ? { kind: "after", previous } : { kind: "unanchored" };
 }
 
 function reportProblems(
@@ -132,6 +147,7 @@ export async function runCheckMigrationSnapshots(
     }
     assertFromIndexInJournal(fromIndex, entries);
     const journalTags = entries.map((entry) => entry.tag);
+    const skippedEntries = entries.filter((entry) => entry.idx < fromIndex);
     const checkedTags = entries
       .filter((entry) => entry.idx >= fromIndex)
       .map((entry) => entry.tag);
@@ -157,12 +173,7 @@ export async function runCheckMigrationSnapshots(
     }
     const broken = findBrokenChainLinks(
       loadSnapshotChain(environment.files, metaFolder, checkedTags),
-      chainStartFor(
-        environment.files,
-        metaFolder,
-        filenames,
-        entries.filter((entry) => entry.idx < fromIndex),
-      ),
+      chainStartFor(environment.files, metaFolder, skippedEntries),
     );
     if (broken.length > 0) {
       return reportProblems(
@@ -175,7 +186,7 @@ export async function runCheckMigrationSnapshots(
     environment.log(
       fromIndex === 0
         ? `All ${journalTags.length} journal entries have a matching, correctly-chained snapshot file.`
-        : `All ${checkedTags.length} journal entries from idx ${fromIndex} have a matching, correctly-chained snapshot file (${journalTags.length - checkedTags.length} earlier entries not checked).`,
+        : `All ${checkedTags.length} journal entries from idx ${fromIndex} have a matching, correctly-chained snapshot file (${skippedEntries.length} earlier ${skippedEntries.length === 1 ? "entry" : "entries"} not checked).`,
     );
     return 0;
   } catch (error) {

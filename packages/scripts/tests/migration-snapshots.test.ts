@@ -240,7 +240,7 @@ describe("--from", () => {
     );
   });
 
-  it("does not report snapshot files below the index as orphans", async () => {
+  it("anchors on a snapshot below the index without reporting it as an orphan", async () => {
     const { testEnvironment } = run({
       [`${META}/_journal.json`]: JOURNAL_OF_THREE,
       [`${META}/0000_snapshot.json`]: snapshot("a", "x"),
@@ -265,8 +265,42 @@ describe("--from", () => {
     expect(errors.join("\n")).toContain("0003_snapshot.json");
   });
 
-  it("keeps the root requirement for --from 0", async () => {
+  it("accepts a skipped snapshot with no prevId, leaving the chain unanchored", async () => {
     const { testEnvironment } = run({
+      [`${META}/_journal.json`]: JOURNAL_OF_THREE,
+      [`${META}/0001_snapshot.json`]: JSON.stringify({ id: "b" }),
+      [`${META}/0002_snapshot.json`]: snapshot("c", "b"),
+    });
+    expect(
+      await runCheckMigrationSnapshots(["--from", "2"], testEnvironment),
+    ).toBe(0);
+  });
+
+  it("leaves the chain unanchored when the entry before the index has no snapshot, even if older ones do", async () => {
+    const { testEnvironment, log } = run({
+      [`${META}/_journal.json`]: JOURNAL_OF_THREE,
+      [`${META}/0000_snapshot.json`]: snapshot("a", "x"),
+      [`${META}/0002_snapshot.json`]: snapshot("c", "unrelated"),
+    });
+    expect(
+      await runCheckMigrationSnapshots(["--from", "2"], testEnvironment),
+    ).toBe(0);
+    expect(log.join("\n")).toContain("(2 earlier entries not checked)");
+  });
+
+  it("leaves the chain unanchored when the skipped snapshot is not valid JSON", async () => {
+    const { testEnvironment } = run({
+      [`${META}/_journal.json`]: JOURNAL_OF_THREE,
+      [`${META}/0001_snapshot.json`]: "{ nope",
+      [`${META}/0002_snapshot.json`]: snapshot("c", "unrelated"),
+    });
+    expect(
+      await runCheckMigrationSnapshots(["--from", "2"], testEnvironment),
+    ).toBe(0);
+  });
+
+  it("keeps the root requirement for --from 0", async () => {
+    const { testEnvironment, errors } = run({
       [`${META}/_journal.json`]: JOURNAL,
       [`${META}/0000_snapshot.json`]: snapshot("a", "nope"),
       [`${META}/0001_snapshot.json`]: snapshot("b", "a"),
@@ -274,6 +308,7 @@ describe("--from", () => {
     expect(
       await runCheckMigrationSnapshots(["--from", "0"], testEnvironment),
     ).toBe(1);
+    expect(errors.join("\n")).toContain("not the root sentinel");
   });
 
   it.each(["abc", "-1", "1.5", "", "1e2", "99999999999999999999"])(
@@ -302,5 +337,8 @@ describe("--from", () => {
   it("reads --from as a number and defaults it to 0", () => {
     expect(readSnapshotsOptions(["--from", "7"], {}).fromIndex).toBe(7);
     expect(readSnapshotsOptions([], {}).fromIndex).toBe(0);
+    expect(() =>
+      readSnapshotsOptions(["--database-url-variable", "X"], {}),
+    ).not.toThrow();
   });
 });
