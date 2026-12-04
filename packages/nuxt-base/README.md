@@ -206,3 +206,25 @@ export default defineNuxtPlugin(() => {
 `@neon-pixels/nuxt-base/build` exports plain functions with no Nuxt import, so they can be used from a config file or unit tested directly: `assertNoRetiredEnv`, `validateSiteUrl`, `isSecureOrigin`, `requireSiteUrlForBuild`, `assertSiteUrlForBuild`, `buildRuntimeConfig`, `buildServerReplacements`, `compileScrubPatterns`, `resolveScrubber`, `dropDeliberateH3Errors`, `buildClientSentryOptions`, and `buildServerSentryOptions`. Both option builders take `scrubPatterns` (an array of sources) in their input.
 
 The entry can also be imported from server code (a Nitro route or plugin). No module under `shared/lib` spells out the `process.env.SENTRY_*` text that `nitro.replace` rewrites, so the Nitro build does not corrupt it.
+
+## Testing
+
+`@neon-pixels/nuxt-base/testing` exports `useSiteUrl` (the server util) and `cspNonce` (the Nitro CSP nonce plugin) so an app's unit tests can import them by package name.
+
+Both call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them before importing the entry, and import it dynamically so the stubs are in place first:
+
+- Importing the entry always needs `defineNitroPlugin` stubbed, because it loads the `cspNonce` plugin module, which calls it on import (even if you only use `useSiteUrl`).
+- `useSiteUrl` needs `useRuntimeConfig` (returning `{ public: { siteUrl } }`) and `createError`.
+- When the `cspNonce` hooks run, they need `useRuntimeConfig` (with a `csp` entry) and `setResponseHeader`.
+
+```ts
+vi.stubGlobal("useRuntimeConfig", () => ({
+  public: { siteUrl: "https://example.com" },
+}));
+vi.stubGlobal("defineNitroPlugin", (plugin: unknown) => plugin);
+vi.stubGlobal("createError", (input: { statusMessage: string }) =>
+  Object.assign(new Error(input.statusMessage), input),
+);
+
+const { useSiteUrl } = await import("@neon-pixels/nuxt-base/testing");
+```
