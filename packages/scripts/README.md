@@ -85,6 +85,21 @@ Run it from the repository root. It fails if it finds no workflow files, so a wr
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 ```
 
+## `np-check-scripts-version`
+
+Fails when a `scripts-version` input in `.github/workflows/*.yml` or `*.yaml` differs from the installed `@neon-pixels/scripts` version. The reusable workflows install these bins at the exact version named by that input, and Dependabot bumps the dev dependency without touching the workflow, so the two drift unless something compares them.
+
+```sh
+pnpm exec np-check-scripts-version
+```
+
+Run it from the repository root, in the `ci` job after install. It prints the file, line, found value, and expected value for each mismatch and exits 1. A repository with no `scripts-version` inputs passes. A value that is an expression (`${{ ... }}`) cannot be compared, so it is reported as not checkable and fails the check, as is a multi-line block scalar; write a literal version on one line instead. It also fails if it finds no workflow files, so a wrong working directory cannot pass silently. A bare `scripts-version:` key with no value, or a mapping value (an input declaration in a reusable workflow, including its `default:`), is ignored: only values passed by a caller are compared. The check reads line by line, so a `scripts-version:` line inside a `run: |` script body is read as an input.
+
+```yaml
+with:
+  scripts-version: 0.9.0
+```
+
 ## `np-should-deploy`
 
 Decides whether `main` has commits newer than the live Netlify production deploy, for a scheduled deploy workflow. It writes `skip=true` (the commit is already live) or `skip=false` to the file named by `GITHUB_OUTPUT`, and prints the reason.

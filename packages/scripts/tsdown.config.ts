@@ -7,6 +7,7 @@ export default defineConfig({
     "src/check-action-pinning.ts",
     "src/check-migration-drift.ts",
     "src/check-migration-snapshots.ts",
+    "src/check-scripts-version.ts",
     "src/report-lighthouse-failure.ts",
     "src/should-deploy.ts",
     "src/sync-templates.ts",
