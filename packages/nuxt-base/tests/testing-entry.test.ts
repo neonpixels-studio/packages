@@ -41,4 +41,19 @@ describe("the ./testing entry", () => {
     expect(cspNonce).toBe(plugins[0]);
     expect(typeof cspNonce).toBe("function");
   });
+
+  it("imports with only defineNitroPlugin stubbed", async () => {
+    vi.stubGlobal("defineNitroPlugin", (plugin: unknown) => plugin);
+    const entry = await import(ENTRY);
+    expect(entry.useSiteUrl).toBeTypeOf("function");
+    expect(entry.cspNonce).toBeTypeOf("function");
+  });
+
+  it("throws a 500 through the entry for an invalid siteUrl", async () => {
+    stubNuxt("not-a-url");
+    const { useSiteUrl } = await import(ENTRY);
+    expect(() => useSiteUrl()).toThrow(
+      expect.objectContaining({ statusCode: 500 }),
+    );
+  });
 });
