@@ -111,6 +111,7 @@ describe("reusable lighthouse workflow", () => {
       block.includes("      - name: Lighthouse CI\n"),
     );
     expect(step).toContain("CONFIG_PATH: ${{ inputs.config-path }}");
+    expect(step).toContain("LHCI_BIN: node_modules/.bin/lhci\n");
     expect(stepScript(LIGHTHOUSE, "Lighthouse CI")).not.toContain("${{");
   });
 
@@ -137,22 +138,24 @@ describe("reusable lighthouse workflow", () => {
       body: string,
       mode = 0o755,
     ): string {
-      const bin = join(directory, "lhci");
+      const lhciPath = join(directory, "lhci");
       writeFileSync(
-        bin,
+        lhciPath,
         `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\n${body}\n`,
         { mode },
       );
-      return bin;
+      return lhciPath;
     }
 
     it("runs the caller's installed lhci with the caller's config", () => {
       withTemporaryDirectory("np-lhci-", (directory) => {
-        const bin = writeFakeLhci(
+        const lhciPath = writeFakeLhci(
           directory,
           `echo "$@" >> "${directory}/calls"`,
         );
-        const result = runScript(script, lhciEnvironment(bin), { npx: "" });
+        const result = runScript(script, lhciEnvironment(lhciPath), {
+          npx: "",
+        });
         expect(result.status).toBe(0);
         expect(result.stdout).toContain("caller's @lhci/cli 9.9.9");
         expect(result.calls.npx).toEqual([]);
@@ -175,12 +178,14 @@ describe("reusable lighthouse workflow", () => {
 
     it("falls back when the caller's lhci is not executable", () => {
       withTemporaryDirectory("np-lhci-", (directory) => {
-        const bin = writeFakeLhci(
+        const lhciPath = writeFakeLhci(
           directory,
           `echo ran >> "${directory}/calls"`,
           0o644,
         );
-        const result = runScript(script, lhciEnvironment(bin), { npx: "" });
+        const result = runScript(script, lhciEnvironment(lhciPath), {
+          npx: "",
+        });
         expect(result.status).toBe(0);
         expect(result.calls.npx).toHaveLength(1);
         expect(existsSync(join(directory, "calls"))).toBe(false);
@@ -189,8 +194,10 @@ describe("reusable lighthouse workflow", () => {
 
     it("fails the step, without the fallback, when the caller's lhci fails", () => {
       withTemporaryDirectory("np-lhci-", (directory) => {
-        const bin = writeFakeLhci(directory, "exit 1");
-        const result = runScript(script, lhciEnvironment(bin), { npx: "" });
+        const lhciPath = writeFakeLhci(directory, "exit 1");
+        const result = runScript(script, lhciEnvironment(lhciPath), {
+          npx: "",
+        });
         expect(result.status).not.toBe(0);
         expect(result.calls.npx).toEqual([]);
       });
@@ -214,8 +221,11 @@ describe("reusable lighthouse workflow", () => {
   });
 
   it("uploads the assertion results from the unchanged path", () => {
-    expect(LIGHTHOUSE).toContain("path: .lighthouseci/assertion-results.json");
-    expect(LIGHTHOUSE).toContain("name: ${{ env.ASSERTION_ARTIFACT }}");
+    const step = stepBlocks(LIGHTHOUSE).find((block) =>
+      block.includes("      - name: Upload the assertion results\n"),
+    );
+    expect(step).toContain("name: ${{ env.ASSERTION_ARTIFACT }}\n");
+    expect(step).toContain("path: .lighthouseci/assertion-results.json");
   });
 
   it("keeps issues: write out of the job that builds the caller's code", () => {
