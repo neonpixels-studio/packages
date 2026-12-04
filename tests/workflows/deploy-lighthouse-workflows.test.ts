@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -122,81 +122,84 @@ describe("reusable lighthouse workflow", () => {
       expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
     });
 
+    const CONFIG = "./lighthouserc.cjs";
+
+    function lhciEnvironment(lhciBin: string): Record<string, string> {
+      return {
+        LHCI_BIN: lhciBin,
+        CONFIG_PATH: CONFIG,
+        FALLBACK_LHCI_VERSION: pinned,
+      };
+    }
+
+    function writeFakeLhci(
+      directory: string,
+      body: string,
+      mode = 0o755,
+    ): string {
+      const bin = join(directory, "lhci");
+      writeFileSync(
+        bin,
+        `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\n${body}\n`,
+        { mode },
+      );
+      return bin;
+    }
+
     it("runs the caller's installed lhci with the caller's config", () => {
       withTemporaryDirectory("np-lhci-", (directory) => {
-        const bin = join(directory, "lhci");
-        writeFileSync(
-          bin,
-          `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\necho "$@" >> "${directory}/calls"\n`,
-          { mode: 0o755 },
+        const bin = writeFakeLhci(
+          directory,
+          `echo "$@" >> "${directory}/calls"`,
         );
-        const result = runScript(
-          script,
-          {
-            LHCI_BIN: bin,
-            CONFIG_PATH: "./lighthouserc.cjs",
-            FALLBACK_LHCI_VERSION: pinned,
-          },
-          { npx: "" },
-        );
+        const result = runScript(script, lhciEnvironment(bin), { npx: "" });
         expect(result.status).toBe(0);
         expect(result.stdout).toContain("caller's @lhci/cli 9.9.9");
         expect(result.calls.npx).toEqual([]);
         expect(readFileSync(join(directory, "calls"), "utf-8")).toBe(
-          "autorun --config=./lighthouserc.cjs\n",
+          `autorun --config=${CONFIG}\n`,
         );
       });
     });
 
     it("falls back to the pinned version, and logs it, when the caller has none", () => {
-      const result = runScript(
-        script,
-        {
-          LHCI_BIN: "/nonexistent/lhci",
-          CONFIG_PATH: "./lighthouserc.cjs",
-          FALLBACK_LHCI_VERSION: pinned,
-        },
-        { npx: "" },
-      );
+      const result = runScript(script, lhciEnvironment("/nonexistent/lhci"), {
+        npx: "",
+      });
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(`pinned @lhci/cli ${pinned}`);
       expect(result.calls.npx).toEqual([
-        `--yes @lhci/cli@${pinned} autorun --config=./lighthouserc.cjs`,
+        `--yes @lhci/cli@${pinned} autorun --config=${CONFIG}`,
       ]);
+    });
+
+    it("falls back when the caller's lhci is not executable", () => {
+      withTemporaryDirectory("np-lhci-", (directory) => {
+        const bin = writeFakeLhci(
+          directory,
+          `echo ran >> "${directory}/calls"`,
+          0o644,
+        );
+        const result = runScript(script, lhciEnvironment(bin), { npx: "" });
+        expect(result.status).toBe(0);
+        expect(result.calls.npx).toHaveLength(1);
+        expect(existsSync(join(directory, "calls"))).toBe(false);
+      });
     });
 
     it("fails the step, without the fallback, when the caller's lhci fails", () => {
       withTemporaryDirectory("np-lhci-", (directory) => {
-        const bin = join(directory, "lhci");
-        writeFileSync(
-          bin,
-          `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\nexit 1\n`,
-          { mode: 0o755 },
-        );
-        const result = runScript(
-          script,
-          {
-            LHCI_BIN: bin,
-            CONFIG_PATH: "./lighthouserc.cjs",
-            FALLBACK_LHCI_VERSION: pinned,
-          },
-          { npx: "" },
-        );
+        const bin = writeFakeLhci(directory, "exit 1");
+        const result = runScript(script, lhciEnvironment(bin), { npx: "" });
         expect(result.status).not.toBe(0);
         expect(result.calls.npx).toEqual([]);
       });
     });
 
     it("fails the step when the pinned lhci fails", () => {
-      const result = runScript(
-        script,
-        {
-          LHCI_BIN: "/nonexistent/lhci",
-          CONFIG_PATH: "./lighthouserc.cjs",
-          FALLBACK_LHCI_VERSION: pinned,
-        },
-        { npx: "exit 1" },
-      );
+      const result = runScript(script, lhciEnvironment("/nonexistent/lhci"), {
+        npx: "exit 1",
+      });
       expect(result.status).not.toBe(0);
     });
   });
