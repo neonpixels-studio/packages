@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   inputNames,
@@ -7,6 +9,7 @@ import {
   statusOf,
   stepBlocks,
   stepScript,
+  withTemporaryDirectory,
 } from "./helpers.ts";
 
 const LIGHTHOUSE = readText(".github/workflows/lighthouse.yml");
@@ -99,9 +102,86 @@ describe("reusable lighthouse workflow", () => {
     expect(LIGHTHOUSE).not.toContain("secrets: inherit");
   });
 
-  it("runs the caller's config through the pinned Lighthouse CI action", () => {
-    expect(LIGHTHOUSE).toContain("configPath: ${{ inputs.config-path }}");
-    expect(LIGHTHOUSE).toMatch(/treosh\/lighthouse-ci-action@[0-9a-f]{40} #/);
+  it("no longer uses the bundled Lighthouse CI action", () => {
+    expect(LIGHTHOUSE).not.toContain("treosh/lighthouse-ci-action");
+  });
+
+  it("passes the caller's config path through the environment, not the script", () => {
+    const step = stepBlocks(LIGHTHOUSE).find((block) =>
+      block.includes("      - name: Lighthouse CI\n"),
+    );
+    expect(step).toContain("CONFIG_PATH: ${{ inputs.config-path }}");
+    expect(stepScript(LIGHTHOUSE, "Lighthouse CI")).not.toContain("${{");
+  });
+
+  describe("Lighthouse CI step", () => {
+    const script = stepScript(LIGHTHOUSE, "Lighthouse CI");
+    const pinned = LIGHTHOUSE.match(/FALLBACK_LHCI_VERSION: (\S+)/)?.[1] ?? "";
+
+    it("pins an exact fallback version", () => {
+      expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
+    });
+
+    it("runs the caller's installed lhci with the caller's config", () => {
+      withTemporaryDirectory("np-lhci-", (directory) => {
+        const bin = join(directory, "lhci");
+        writeFileSync(
+          bin,
+          `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\necho "$@" >> "${directory}/calls"\n`,
+          { mode: 0o755 },
+        );
+        const result = runScript(
+          script,
+          {
+            LHCI_BIN: bin,
+            CONFIG_PATH: "./lighthouserc.cjs",
+            FALLBACK_LHCI_VERSION: pinned,
+          },
+          { npx: "" },
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("caller's @lhci/cli 9.9.9");
+        expect(result.calls.npx).toEqual([]);
+        expect(readFileSync(join(directory, "calls"), "utf-8")).toBe(
+          "autorun --config=./lighthouserc.cjs\n",
+        );
+      });
+    });
+
+    it("falls back to the pinned version, and logs it, when the caller has none", () => {
+      const result = runScript(
+        script,
+        {
+          LHCI_BIN: "/nonexistent/lhci",
+          CONFIG_PATH: "./lighthouserc.cjs",
+          FALLBACK_LHCI_VERSION: pinned,
+        },
+        { npx: "" },
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`pinned @lhci/cli ${pinned}`);
+      expect(result.calls.npx).toEqual([
+        `--yes @lhci/cli@${pinned} autorun --config=./lighthouserc.cjs`,
+      ]);
+    });
+
+    it("fails the step when lhci fails", () => {
+      const result = runScript(
+        script,
+        {
+          LHCI_BIN: "/nonexistent/lhci",
+          CONFIG_PATH: "./lighthouserc.cjs",
+          FALLBACK_LHCI_VERSION: pinned,
+        },
+        { npx: "exit 1" },
+      );
+      expect(result.status).not.toBe(0);
+    });
+  });
+
+  it("uploads the assertion results from the unchanged path", () => {
+    expect(LIGHTHOUSE).toContain("path: .lighthouseci/assertion-results.json");
+    expect(LIGHTHOUSE).toContain("name: ${{ env.ASSERTION_ARTIFACT }}");
   });
 
   it("keeps issues: write out of the job that builds the caller's code", () => {
@@ -226,6 +306,11 @@ describe("README", () => {
       );
     },
   );
+
+  it("states which @lhci/cli the Lighthouse workflow runs", () => {
+    expect(README).toContain("the caller's own installed `@lhci/cli`");
+    expect(README).toContain("pinned fallback");
+  });
 
   it("documents the optional dotenvx secret, passed by name", () => {
     expect(README).toMatch(/^\| `DOTENV_PRIVATE_KEY_E2E` +\| no +\|/m);
