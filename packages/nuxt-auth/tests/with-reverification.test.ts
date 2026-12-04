@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HTTP_FORBIDDEN } from "../shared/lib/http-error.ts";
 import { REVERIFICATION_REQUIRED_CODE } from "../shared/lib/reverification.ts";
 import {
+  CLERK_REVERIFICATION_ERROR_CODE,
   ReverificationCancelledError,
   createWithReverification,
   isReverificationRequired,
@@ -17,6 +18,13 @@ function fetchError(statusCode: number, code?: string) {
 
 const reverificationError = () =>
   fetchError(HTTP_FORBIDDEN, REVERIFICATION_REQUIRED_CODE);
+
+function clerkError(...codes: string[]) {
+  return Object.assign(new Error("Clerk request failed"), {
+    status: 403,
+    errors: codes.map((code) => ({ code, message: code })),
+  });
+}
 
 function setUp(
   options: {
@@ -87,6 +95,27 @@ describe("withReverification", () => {
     expect(promptReverification).not.toHaveBeenCalled();
   });
 
+  it("prompts and retries once for Clerk's own reverification error", async () => {
+    const { promptReverification, refreshSessionToken, withReverification } =
+      setUp();
+    const action = vi
+      .fn()
+      .mockRejectedValueOnce(clerkError(CLERK_REVERIFICATION_ERROR_CODE))
+      .mockResolvedValueOnce("done");
+    expect(await withReverification(action)()).toBe("done");
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(promptReverification).toHaveBeenCalledTimes(1);
+    expect(refreshSessionToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("rethrows another Clerk error unchanged", async () => {
+    const { promptReverification, withReverification } = setUp();
+    const error = clerkError("form_identifier_not_found");
+    const action = vi.fn().mockRejectedValue(error);
+    await expect(withReverification(action)()).rejects.toBe(error);
+    expect(promptReverification).not.toHaveBeenCalled();
+  });
+
   it("rethrows a bare 403 unchanged", async () => {
     const { promptReverification, withReverification } = setUp();
     const error = fetchError(HTTP_FORBIDDEN);
@@ -146,6 +175,11 @@ describe("isReverificationRequired", () => {
         data: { data: { code: REVERIFICATION_REQUIRED_CODE } },
       },
     ],
+    ["a Clerk error", clerkError(CLERK_REVERIFICATION_ERROR_CODE)],
+    [
+      "a Clerk error with several entries",
+      clerkError("other_code", CLERK_REVERIFICATION_ERROR_CODE),
+    ],
   ])("is true for %s", (_name, error) => {
     expect(isReverificationRequired(error)).toBe(true);
   });
@@ -153,6 +187,13 @@ describe("isReverificationRequired", () => {
   it.each([
     ["no status", { data: { data: { code: REVERIFICATION_REQUIRED_CODE } } }],
     ["no data", { statusCode: 403 }],
+    ["another Clerk error", clerkError("form_identifier_not_found")],
+    ["an empty errors array", { errors: [] }],
+    [
+      "errors that is not an array",
+      { errors: "session_reverification_required" },
+    ],
+    ["errors with non-object entries", { errors: [null, "x"] }],
     ["an undefined error", undefined],
     ["a string", REVERIFICATION_REQUIRED_CODE],
   ])("is false for %s", (_name, error) => {

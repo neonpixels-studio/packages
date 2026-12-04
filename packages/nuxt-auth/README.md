@@ -281,7 +281,7 @@ On the client, every same-origin request to `/api` or a path under `/api/` carri
 
 ### Reverification prompt
 
-`useReverification()` returns `{ withReverification }`. `withReverification(action)` returns a function that runs `action`. When it fails with a 403 whose `data.code` is `reverification_required` (the server side's `REVERIFICATION_REQUIRED_CODE`), it opens Clerk's reverification prompt, and once the visitor completes it, gets a fresh session token and runs the action once more.
+`useReverification()` returns `{ withReverification }`. `withReverification(action)` returns a function that runs `action`. When it fails with a 403 whose `data.code` is `reverification_required` (the server side's `REVERIFICATION_REQUIRED_CODE`), or with a Clerk SDK error whose `errors` array has an entry with code `session_reverification_required` (what a Clerk call such as revoking another session rejects with, and what Clerk's own reverification hook matches), it opens Clerk's reverification prompt, and once the visitor completes it, gets a fresh session token and runs the action once more.
 
 ```ts
 const { withReverification } = useReverification();
@@ -299,7 +299,7 @@ try {
 }
 ```
 
-- Any other error, including a 403 with another code, is rethrown unchanged. A second reverification failure is rethrown and the prompt is not opened again.
+- Wrap Clerk SDK calls the same way as your own API calls. Any other error, including a 403 with another code or a Clerk error with another code, is rethrown unchanged. A second reverification failure is rethrown and the prompt is not opened again.
 - A cancelled prompt rejects with `ReverificationCancelledError`, which is auto-imported and exported from `@neon-pixels/nuxt-auth/build`.
 - Clerk's Vue SDK has no public wrapper for the prompt, so the layer calls `__internal_openReverification`, the entry point Clerk's own React hook uses. It is called from one function (`app/internal/openReverificationPrompt.ts`), so a Clerk upgrade that renames it is a one-line change, and it fails with a clear error when the entry point is missing.
 
