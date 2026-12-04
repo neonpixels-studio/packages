@@ -68,6 +68,8 @@ export default defineAppConfig({
 });
 ```
 
+This form typechecks: the layer's own files compile in an app that writes it (a test typechecks a fixture app to prove it), including when Nuxt widens the value to `boolean`. `appearance: true` is not valid and throws an error that names `appConfig.appearance`.
+
 With `appearance: false` the layer:
 
 - adds no script to `<head>` and does nothing in its appearance plugin, so it never writes the `dark` class, the `data-accent` attribute, or the `<prefix>:theme` and `<prefix>:accent` storage keys;
