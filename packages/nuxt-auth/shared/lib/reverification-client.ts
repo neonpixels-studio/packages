@@ -1,6 +1,10 @@
 import { HTTP_FORBIDDEN } from "./http-error.ts";
 import { REVERIFICATION_REQUIRED_CODE } from "./reverification.ts";
 
+/** The code Clerk's own SDK errors carry when a call needs reverification. */
+export const CLERK_REVERIFICATION_ERROR_CODE =
+  "session_reverification_required";
+
 export class ReverificationCancelledError extends Error {
   constructor() {
     super("Reverification was cancelled.");
@@ -14,6 +18,7 @@ type CaughtError = {
   status?: unknown;
   response?: { status?: unknown } | null;
   data?: ErrorBody | null;
+  errors?: unknown;
 };
 
 function statusOf(error: CaughtError): unknown {
@@ -27,20 +32,41 @@ function codeOf(error: CaughtError): unknown {
   return error.data?.data?.code ?? error.data?.code;
 }
 
+function hasClerkReverificationCode(entry: unknown): boolean {
+  if (typeof entry !== "object" || entry === null) {
+    return false;
+  }
+  return (entry as { code?: unknown }).code === CLERK_REVERIFICATION_ERROR_CODE;
+}
+
+// Clerk SDK calls reject with a ClerkAPIResponseError whose `errors` array
+// holds the code, the same shape Clerk's own reverification hook matches.
+function isClerkReverificationError(error: CaughtError): boolean {
+  if (!Array.isArray(error.errors)) {
+    return false;
+  }
+  return error.errors.some(hasClerkReverificationCode);
+}
+
+function isLayerReverificationError(error: CaughtError): boolean {
+  return (
+    statusOf(error) === HTTP_FORBIDDEN &&
+    codeOf(error) === REVERIFICATION_REQUIRED_CODE
+  );
+}
+
 /**
- * Only a 403 that carries the reverification code qualifies. A bare 403 (a
- * permission rule, a rate limit) must not open the prompt and re-run a
- * destructive request.
+ * Two shapes qualify: the layer's own 403 carrying the reverification code,
+ * and a Clerk SDK error whose `errors` array has
+ * `session_reverification_required`. A bare 403 (a permission rule, a rate
+ * limit) must not open the prompt and re-run a destructive request.
  */
 export function isReverificationRequired(caught: unknown): boolean {
   if (typeof caught !== "object" || caught === null) {
     return false;
   }
   const error = caught as CaughtError;
-  return (
-    statusOf(error) === HTTP_FORBIDDEN &&
-    codeOf(error) === REVERIFICATION_REQUIRED_CODE
-  );
+  return isLayerReverificationError(error) || isClerkReverificationError(error);
 }
 
 export type ReverificationDependencies = {
