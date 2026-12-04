@@ -138,8 +138,22 @@ describe("createBrowserStorage", () => {
     const refused = createBrowserStorage(refusingStorage);
     refused.setItem("key", "value");
     expect(refused.isPersisted?.("key")).toBe(false);
-    const saved = createBrowserStorage(() => createMemoryStorage());
+    const backing = createMemoryStorage();
+    const saved = createBrowserStorage(() => backing);
     saved.setItem("key", "value");
     expect(saved.isPersisted?.("key")).toBe(true);
+  });
+
+  it("reports persisted again after a refused write is followed by a saved one", () => {
+    const real = createMemoryStorage();
+    let refuse = true;
+    const storage = createBrowserStorage(() =>
+      refuse ? refusingStorage() : real,
+    );
+    storage.setItem("key", "first");
+    expect(storage.isPersisted?.("key")).toBe(false);
+    refuse = false;
+    storage.setItem("key", "second");
+    expect(storage.isPersisted?.("key")).toBe(true);
   });
 });

@@ -261,6 +261,7 @@ describe("browser storage that refuses writes", () => {
       const real = createMemoryStorage({ [LEGACY]: "accepted" });
       const consent = pageLoad(real, failure);
       expect(consent.status).toBe("unset");
+      // A second read must not find a page-only copy of the migrated value.
       expect(consent.status).toBe("unset");
       expect(consent.shouldPrompt).toBe(true);
       expect(real.entries.get(LEGACY)).toBe("accepted");
@@ -276,15 +277,19 @@ describe("browser storage that refuses writes", () => {
       });
       expect(pageLoad(real, failure).status).toBe("granted");
       expect(real.entries.get(LEGACY)).toBe(record("granted", expiresAt));
-      expect(JSON.parse(real.entries.get(LEGACY)!).expiresAt).toBe(expiresAt);
     },
   );
 
-  it.each(["throws", "drops"] as const)(
-    "does not bring the legacy choice back after deny() when the write %s",
-    (failure) => {
+  it.each([
+    ["throws", "deny"],
+    ["drops", "deny"],
+    ["throws", "grant"],
+    ["drops", "grant"],
+  ] as const)(
+    "does not bring the legacy choice back after a refused write (%s, %s)",
+    (failure, action) => {
       const real = createMemoryStorage({ [LEGACY]: "accepted" });
-      pageLoad(real, failure).deny();
+      pageLoad(real, failure)[action]();
       expect(real.entries.has(LEGACY)).toBe(false);
       expect(pageLoad(real, failure).status).toBe("unset");
     },
