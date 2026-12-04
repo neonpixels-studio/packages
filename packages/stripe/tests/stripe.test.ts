@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type Stripe from "stripe";
+import Stripe from "stripe";
 import {
   constructWebhookEvent,
   createBillingPortalSession,
@@ -52,6 +52,9 @@ function errorOf(action: () => unknown): unknown {
   return undefined;
 }
 
+const TEST_SECRET_KEY = "test-key";
+const PINNED_API_VERSION = "2020-08-27" as Stripe.StripeConfig["apiVersion"];
+
 describe("createStripeClient", () => {
   it("returns a client for a key", () => {
     expect(makeClient().webhooks).toBeDefined();
@@ -65,6 +68,25 @@ describe("createStripeClient", () => {
     const error = errorOf(() => createStripeClient(""));
     expect(error).toBeInstanceOf(MissingSecretKeyError);
     expect((error as MissingSecretKeyError).code).toBe("missing-secret-key");
+  });
+
+  it("passes the apiVersion option to the client", () => {
+    const client = createStripeClient(TEST_SECRET_KEY, {
+      apiVersion: PINNED_API_VERSION,
+    });
+    expect(client.getApiField("version")).toBe(PINNED_API_VERSION);
+  });
+
+  it("keeps the SDK default version when no options are given", () => {
+    const sdkDefault = new Stripe(TEST_SECRET_KEY).getApiField("version");
+    const client = createStripeClient(TEST_SECRET_KEY);
+    expect(client.getApiField("version")).toBe(sdkDefault);
+  });
+
+  it("still throws for a blank key when options are given", () => {
+    expect(() =>
+      createStripeClient(" ", { apiVersion: PINNED_API_VERSION }),
+    ).toThrow(MissingSecretKeyError);
   });
 });
 
