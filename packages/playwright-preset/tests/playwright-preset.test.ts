@@ -286,6 +286,23 @@ describe("authenticate", () => {
     expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
   });
 
+  it("reports the sign-in redirect when a full-page navigation destroys the evaluate context", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, setUrl } = createFakes();
+    page.evaluate = async () => {
+      setUrl("/login?redirect=/dashboard");
+      throw new Error("Execution context was destroyed");
+    };
+
+    const assertion = expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("landed on /login");
+    await vi.advanceTimersByTimeAsync(300);
+    await assertion;
+
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
   it("does not save state when no signed-in user appears before the timeout", async () => {
     vi.useFakeTimers();
     const { calls, page, clerkTesting, clerkWindow } = createFakes();
@@ -296,10 +313,14 @@ describe("authenticate", () => {
       page,
       clerkTesting,
     } as never);
+    let settled = false;
     const assertion = expect(pending).rejects.toThrow(
-      "Clerk sign-in failed: expected /dashboard, landed on /dashboard.",
+      "No signed-in Clerk user appeared within 15000ms.",
     );
-    await vi.advanceTimersByTimeAsync(20_000);
+    pending.catch(() => {}).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
     await assertion;
 
     expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);

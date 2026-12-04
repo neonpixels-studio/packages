@@ -53,6 +53,16 @@ function hasSignedInClerkUser() {
   return Boolean(window.Clerk?.user);
 }
 
+// A full-page redirect can destroy the execution context mid-evaluate;
+// treat that as "not signed in yet" so the next pass reports the new URL.
+async function readSignedInClerkUser(page) {
+  try {
+    return await page.evaluate(hasSignedInClerkUser);
+  } catch {
+    return false;
+  }
+}
+
 function signInFailure(protectedPath, landedPathname, detail = "") {
   return new Error(
     `Clerk sign-in failed: expected ${protectedPath}, landed on ${landedPathname}.${detail}`,
@@ -75,7 +85,7 @@ async function waitForSettledSession(page, protectedPath) {
     if (landedPathname !== protectedPath) {
       throw signInFailure(protectedPath, landedPathname);
     }
-    if (await page.evaluate(hasSignedInClerkUser)) {
+    if (await readSignedInClerkUser(page)) {
       return;
     }
     if (Date.now() >= deadline) {
