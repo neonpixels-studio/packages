@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { devices } from "@playwright/test";
 import { createPlaywrightConfig } from "../index.js";
 import {
@@ -178,7 +178,14 @@ describe("authenticate", () => {
   function createFakes(redirectTo?: string) {
     const calls: string[] = [];
     let currentUrl = "http://localhost/";
+    const clerkWindow: { Clerk?: { user: object | null } } = {
+      Clerk: { user: {} },
+    };
     const page = {
+      evaluate: async (pageFunction: () => unknown) => {
+        vi.stubGlobal("window", clerkWindow);
+        return pageFunction();
+      },
       goto: async (target: string) => {
         calls.push(`goto ${target}`);
         currentUrl = new URL(redirectTo ?? target, "http://localhost").href;
@@ -200,8 +207,21 @@ describe("authenticate", () => {
         },
       },
     };
-    return { calls, page, clerkTesting };
+    return {
+      calls,
+      page,
+      clerkTesting,
+      clerkWindow,
+      setUrl: (url: string) => {
+        currentUrl = new URL(url, "http://localhost").href;
+      },
+    };
   }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("sets up Clerk, signs in, confirms the session, then saves state", async () => {
     const { calls, page, clerkTesting } = createFakes();
@@ -224,6 +244,156 @@ describe("authenticate", () => {
     await expect(
       authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
     ).rejects.toThrow("landed on /login");
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("waits for a delayed Clerk session before saving state", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, clerkWindow } = createFakes();
+    clerkWindow.Clerk = { user: null };
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+
+    clerkWindow.Clerk = { user: {} };
+    await vi.advanceTimersByTimeAsync(200);
+    await pending;
+
+    expect(calls.at(-1)).toBe(`storageState ${AUTH_STATE_FILE}`);
+  });
+
+  it("does not save state when a client-side redirect to sign-in runs after goto", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, clerkWindow, setUrl } = createFakes();
+    clerkWindow.Clerk = { user: null };
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    const assertion = expect(pending).rejects.toThrow("landed on /login");
+    await vi.advanceTimersByTimeAsync(300);
+    setUrl("/login?redirect=/dashboard");
+    await vi.advanceTimersByTimeAsync(300);
+    await assertion;
+
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("reports the sign-in redirect when a full-page navigation destroys the evaluate context", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, setUrl } = createFakes();
+    page.evaluate = async () => {
+      setUrl("/login?redirect=/dashboard");
+      throw new Error("Execution context was destroyed");
+    };
+
+    const assertion = expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("landed on /login");
+    await vi.advanceTimersByTimeAsync(300);
+    await assertion;
+
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("keeps polling when a same-path navigation destroys the evaluate context", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting } = createFakes();
+    let attempts = 0;
+    page.evaluate = async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error("Execution context was destroyed");
+      }
+      return true;
+    };
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    await vi.advanceTimersByTimeAsync(300);
+    await pending;
+
+    expect(calls.at(-1)).toBe(`storageState ${AUTH_STATE_FILE}`);
+  });
+
+  it("times out when evaluate never resolves", async () => {
+    vi.useFakeTimers();
+    const { page, clerkTesting } = createFakes();
+    page.evaluate = () => new Promise(() => {});
+
+    const assertion = expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("no signed-in Clerk user appeared");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await assertion;
+  });
+
+  it("rethrows a navigation-named error that is not a destroyed context", async () => {
+    const { page, clerkTesting } = createFakes();
+    page.evaluate = async () => {
+      throw new Error("Navigation failed because page crashed!");
+    };
+
+    await expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("page crashed");
+  });
+
+  it("surfaces an evaluate error that is not a navigation", async () => {
+    const { calls, page, clerkTesting } = createFakes();
+    page.evaluate = async () => {
+      throw new Error("Target page, context or browser has been closed");
+    };
+
+    await expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("Target page, context or browser has been closed");
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("does not save state when a user appears after the page left protectedPath", async () => {
+    const { calls, page, clerkTesting, setUrl } = createFakes();
+    page.evaluate = async () => {
+      setUrl("/onboarding");
+      return true;
+    };
+
+    await expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("landed on /onboarding");
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("does not save state when no signed-in user appears before the timeout", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting, clerkWindow } = createFakes();
+    clerkWindow.Clerk = undefined;
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    let settled = false;
+    const assertion = expect(pending).rejects.toThrow(
+      "no signed-in Clerk user appeared on /dashboard within 15000ms",
+    );
+    pending.catch(() => {}).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await assertion;
+
     expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
   });
 
