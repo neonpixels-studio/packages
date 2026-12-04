@@ -81,6 +81,44 @@ describe("scheduledFunction", () => {
     );
   });
 
+  it("passes beforeSendSpan and traceLifecycle to Sentry", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const beforeSendSpan = vi.fn();
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        beforeSendSpan,
+        traceLifecycle: "static",
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ beforeSendSpan, traceLifecycle: "static" }),
+    );
+  });
+
+  it("warns about the missing span scrubber through scheduledFunction", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        beforeSend: vi.fn(),
+        beforeSendTransaction: vi.fn(),
+        tracesSampleRate: 0.1,
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain("beforeSendSpan");
+  });
+
   it("captures, flushes, then rethrows when the job throws", async () => {
     const { scheduledFunction } = await import("../src/index.ts");
     const failure = new Error("boom");

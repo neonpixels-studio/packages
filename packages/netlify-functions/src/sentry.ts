@@ -10,6 +10,10 @@ export type FunctionSentryOptions = {
   beforeSendTransaction?: NonNullable<
     Sentry.NodeOptions["beforeSendTransaction"]
   >;
+  // Spans are streamed (not sent inside transactions) unless traceLifecycle is
+  // "static", and only beforeSendSpan sees them.
+  beforeSendSpan?: NonNullable<Sentry.NodeOptions["beforeSendSpan"]>;
+  traceLifecycle?: NonNullable<Sentry.NodeOptions["traceLifecycle"]>;
   // Sentry truncates values before beforeSend runs; raise this so a scrubber
   // sees whole values.
   maxValueLength?: number;
@@ -18,15 +22,25 @@ export type FunctionSentryOptions = {
 
 let initialized = false;
 
-function logWhenTransactionsAreUnscrubbed(
-  options: FunctionSentryOptions,
-): void {
+// Mirrors the Sentry SDK, which treats anything but "static" as "stream".
+const DEFAULT_TRACE_LIFECYCLE = "stream";
+const STATIC_TRACE_LIFECYCLE = "static";
+
+function logWhenTracesAreUnscrubbed(options: FunctionSentryOptions): void {
   const tracing = (options.tracesSampleRate ?? 0) > 0;
-  if (!tracing || !options.beforeSend || options.beforeSendTransaction) {
+  if (!tracing || !options.beforeSend) {
+    return;
+  }
+  const lifecycle = options.traceLifecycle ?? DEFAULT_TRACE_LIFECYCLE;
+  const requiredHook =
+    lifecycle === STATIC_TRACE_LIFECYCLE
+      ? "beforeSendTransaction"
+      : "beforeSendSpan";
+  if (options[requiredHook]) {
     return;
   }
   console.error(
-    "Sentry tracing is on and beforeSend is set without beforeSendTransaction; transactions will not be scrubbed.",
+    `Sentry tracing is on and beforeSend is set without ${requiredHook}; traces will not be scrubbed.`,
   );
 }
 
@@ -48,11 +62,13 @@ export function initFunctionSentry(options: FunctionSentryOptions): void {
       environment: options.environment,
       beforeSend: options.beforeSend,
       beforeSendTransaction: options.beforeSendTransaction,
+      beforeSendSpan: options.beforeSendSpan,
+      traceLifecycle: options.traceLifecycle,
       maxValueLength: options.maxValueLength,
       tracesSampleRate: options.tracesSampleRate,
     });
     initialized = true;
-    logWhenTransactionsAreUnscrubbed(options);
+    logWhenTracesAreUnscrubbed(options);
   } catch (initError) {
     console.error("Failed to initialize Sentry", initError);
   }

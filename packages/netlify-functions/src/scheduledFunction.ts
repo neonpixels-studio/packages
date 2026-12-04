@@ -20,6 +20,8 @@ export type ScheduledFunctionOptions = {
   environment: (deployContext: DeployContext) => string;
   beforeSend?: FunctionSentryOptions["beforeSend"];
   beforeSendTransaction?: FunctionSentryOptions["beforeSendTransaction"];
+  beforeSendSpan?: FunctionSentryOptions["beforeSendSpan"];
+  traceLifecycle?: FunctionSentryOptions["traceLifecycle"];
   maxValueLength?: FunctionSentryOptions["maxValueLength"];
   tracesSampleRate?: number;
 };
@@ -62,6 +64,8 @@ export function scheduledFunction(
         environment: options.environment(deployContext),
         beforeSend: options.beforeSend,
         beforeSendTransaction: options.beforeSendTransaction,
+        beforeSendSpan: options.beforeSendSpan,
+        traceLifecycle: options.traceLifecycle,
         maxValueLength: options.maxValueLength,
         tracesSampleRate: options.tracesSampleRate,
       });

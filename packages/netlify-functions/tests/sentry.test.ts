@@ -50,6 +50,7 @@ describe("initFunctionSentry", () => {
       beforeSend,
       beforeSendTransaction,
       maxValueLength: 8192,
+      traceLifecycle: "static",
       tracesSampleRate: 0.1,
     });
     expect(sentry.init).toHaveBeenCalledWith(
@@ -58,7 +59,27 @@ describe("initFunctionSentry", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
-  it("logs an error once but still starts when tracing runs without beforeSendTransaction", async () => {
+  it("passes beforeSendSpan and traceLifecycle to the SDK", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { initFunctionSentry } = await import("../src/index.ts");
+    const beforeSendSpan = vi.fn();
+    initFunctionSentry({
+      dsn: FAKE_DSN,
+      environment: "production",
+      beforeSend: vi.fn(),
+      beforeSendSpan,
+      traceLifecycle: "stream",
+      tracesSampleRate: 0.1,
+    });
+    expect(sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ beforeSendSpan, traceLifecycle: "stream" }),
+    );
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("logs an error once but still starts when streamed tracing runs without beforeSendSpan", async () => {
     const logged = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -67,13 +88,63 @@ describe("initFunctionSentry", () => {
       dsn: FAKE_DSN,
       environment: "production",
       beforeSend: vi.fn(),
+      beforeSendTransaction: vi.fn(),
       tracesSampleRate: 0.1,
     };
     initFunctionSentry(options);
     initFunctionSentry(options);
     expect(logged).toHaveBeenCalledTimes(1);
-    expect(logged.mock.calls[0]?.[0]).toContain("beforeSendTransaction");
+    expect(logged.mock.calls[0]?.[0]).toContain("beforeSendSpan");
     expect(sentry.init).toHaveBeenCalledTimes(1);
+  });
+
+  it("names beforeSendSpan for an explicit stream lifecycle", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { initFunctionSentry } = await import("../src/index.ts");
+    initFunctionSentry({
+      dsn: FAKE_DSN,
+      environment: "production",
+      beforeSend: vi.fn(),
+      traceLifecycle: "stream",
+      tracesSampleRate: 0.1,
+    });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain("beforeSendSpan");
+  });
+
+  it("logs an error when static tracing runs without beforeSendTransaction", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { initFunctionSentry } = await import("../src/index.ts");
+    initFunctionSentry({
+      dsn: FAKE_DSN,
+      environment: "production",
+      beforeSend: vi.fn(),
+      beforeSendSpan: vi.fn(),
+      traceLifecycle: "static",
+      tracesSampleRate: 0.1,
+    });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain("beforeSendTransaction");
+  });
+
+  it("does not log when static tracing has beforeSendTransaction", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { initFunctionSentry } = await import("../src/index.ts");
+    initFunctionSentry({
+      dsn: FAKE_DSN,
+      environment: "production",
+      beforeSend: vi.fn(),
+      beforeSendTransaction: vi.fn(),
+      traceLifecycle: "static",
+      tracesSampleRate: 0.1,
+    });
+    expect(logged).not.toHaveBeenCalled();
   });
 
   it("does not log when tracing is off", async () => {
@@ -116,7 +187,7 @@ describe("initFunctionSentry", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
-  it("does not log when beforeSendTransaction is given", async () => {
+  it("does not log when beforeSendSpan is given", async () => {
     const logged = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -125,7 +196,7 @@ describe("initFunctionSentry", () => {
       dsn: FAKE_DSN,
       environment: "production",
       beforeSend: vi.fn(),
-      beforeSendTransaction: vi.fn(),
+      beforeSendSpan: vi.fn(),
       tracesSampleRate: 0.1,
     });
     expect(logged).not.toHaveBeenCalled();
