@@ -75,7 +75,22 @@ export function createConsent(options: ConsentOptions): Consent {
     return read().record?.choice ?? "unset";
   }
 
+  function removeSuperseded(): void {
+    // Clear first: a refused write holds the choice in memory, and a stored
+    // legacy value must not come back as current on the next load.
+    for (const staleKey of [key, legacyKey]) {
+      try {
+        if (staleKey !== undefined) {
+          storage.removeItem(staleKey);
+        }
+      } catch {
+        // An unremovable value is read again next time.
+      }
+    }
+  }
+
   function store(choice: ConsentChoice): ConsentStatus {
+    removeSuperseded();
     writeConsent(storage, key, newRecord(choice, now()));
     return status();
   }

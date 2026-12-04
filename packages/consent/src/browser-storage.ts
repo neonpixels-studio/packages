@@ -4,7 +4,8 @@ import type { ConsentStorage } from "./types.ts";
  * Wraps browser storage so blocked storage never breaks consent. The resolver
  * runs on every call, because merely reading the storage property can throw.
  * A write that storage refuses is kept in memory for the page, so the choice
- * still applies; it just does not persist. Never throws.
+ * still applies; it just does not persist. A write that storage accepts but
+ * does not keep counts as refused. `isPersisted` tells the two apart. Never throws.
  */
 export function createBrowserStorage(
   resolveStorage: () => ConsentStorage,
@@ -34,13 +35,20 @@ export function createBrowserStorage(
     },
     setItem(key, value) {
       try {
-        resolveStorage().setItem(key, value);
+        const real = resolveStorage();
+        real.setItem(key, value);
+        if (real.getItem(key) !== value) {
+          throw new Error("Storage dropped the write.");
+        }
         memory.delete(key);
       } catch {
         memory.set(key, value);
         // Never let an older stored choice outlive the one just made.
         removePersistent(key);
       }
+    },
+    isPersisted(key) {
+      return !memory.has(key);
     },
     removeItem(key) {
       const wasHeldInMemory = memory.delete(key);

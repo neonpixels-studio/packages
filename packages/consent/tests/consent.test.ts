@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CONSENT_LIFETIME_MS,
+  createBrowserStorage,
   createConsent,
   loadGoogleAnalytics,
 } from "../src/index.ts";
@@ -223,6 +224,76 @@ describe("storage that refuses writes", () => {
     consent.grant();
     consent.deny();
     expect(fakeWindow.cookieNames()).toEqual(["other"]);
+  });
+});
+
+describe("browser storage that refuses writes", () => {
+  const LEGACY = "np-consent";
+  function pageLoad(
+    real: ReturnType<typeof createMemoryStorage>,
+    failure: "throws" | "drops",
+    overrides: Partial<Parameters<typeof createConsent>[0]> = {},
+  ) {
+    const storage = createBrowserStorage(() => ({
+      getItem: real.getItem,
+      removeItem: real.removeItem,
+      setItem: () => {
+        if (failure === "throws") {
+          throw new Error("quota");
+        }
+      },
+    }));
+    return createConsent({
+      app: "demo",
+      services: SERVICES,
+      storage,
+      navigator: stubPrivacySignal(),
+      window: createFakeWindow(),
+      now: () => NOW,
+      legacyKey: LEGACY,
+      ...overrides,
+    });
+  }
+
+  it.each(["throws", "drops"] as const)(
+    "treats a bare legacy value as unset when the write %s",
+    (failure) => {
+      const real = createMemoryStorage({ [LEGACY]: "accepted" });
+      expect(pageLoad(real, failure).status).toBe("unset");
+      expect(real.entries.get(LEGACY)).toBe("accepted");
+    },
+  );
+
+  it.each(["throws", "drops"] as const)(
+    "keeps the expiry of a legacy record when the write %s",
+    (failure) => {
+      const expiresAt = NOW + 1000;
+      const real = createMemoryStorage({
+        [LEGACY]: record("granted", expiresAt),
+      });
+      expect(pageLoad(real, failure).status).toBe("granted");
+      expect(real.entries.get(LEGACY)).toBe(record("granted", expiresAt));
+      expect(JSON.parse(real.entries.get(LEGACY)!).expiresAt).toBe(expiresAt);
+    },
+  );
+
+  it.each(["throws", "drops"] as const)(
+    "does not bring the legacy choice back after deny() when the write %s",
+    (failure) => {
+      const real = createMemoryStorage({ [LEGACY]: "accepted" });
+      pageLoad(real, failure).deny();
+      expect(real.entries.has(LEGACY)).toBe(false);
+      expect(pageLoad(real, failure).status).toBe("unset");
+    },
+  );
+
+  it("removes the legacy value on a second refused choice too", () => {
+    const real = createMemoryStorage({ [LEGACY]: "accepted" });
+    const consent = pageLoad(real, "throws");
+    consent.grant();
+    consent.deny();
+    expect(consent.status).toBe("denied");
+    expect(real.entries.has(LEGACY)).toBe(false);
   });
 });
 

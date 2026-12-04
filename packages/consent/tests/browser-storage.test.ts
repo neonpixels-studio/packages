@@ -121,4 +121,25 @@ describe("createBrowserStorage", () => {
     storage.setItem("key", "denied");
     expect(storage.getItem("key")).toBe("denied");
   });
+
+  it("reports a write that storage accepted but did not keep as not persisted", () => {
+    const real = createMemoryStorage();
+    const storage = createBrowserStorage(() => ({
+      getItem: real.getItem,
+      removeItem: real.removeItem,
+      setItem: () => {},
+    }));
+    storage.setItem("key", "value");
+    expect(storage.isPersisted?.("key")).toBe(false);
+    expect(storage.getItem("key")).toBe("value");
+  });
+
+  it("reports a refused write as not persisted and a saved one as persisted", () => {
+    const refused = createBrowserStorage(refusingStorage);
+    refused.setItem("key", "value");
+    expect(refused.isPersisted?.("key")).toBe(false);
+    const saved = createBrowserStorage(() => createMemoryStorage());
+    saved.setItem("key", "value");
+    expect(saved.isPersisted?.("key")).toBe(true);
+  });
 });

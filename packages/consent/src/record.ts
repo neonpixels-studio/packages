@@ -79,7 +79,7 @@ function safeGetItem(storage: ConsentStorage, key: string): string | null {
   }
 }
 
-/** Writes the current record shape. Returns false when storage refuses the write. */
+/** Writes the current record shape. Returns false when storage refuses the write or keeps it only for the page. */
 export function writeConsent(
   storage: ConsentStorage,
   key: string,
@@ -87,7 +87,7 @@ export function writeConsent(
 ): boolean {
   try {
     storage.setItem(key, JSON.stringify(record));
-    return true;
+    return storage.isPersisted?.(key) ?? true;
   } catch {
     return false;
   }
