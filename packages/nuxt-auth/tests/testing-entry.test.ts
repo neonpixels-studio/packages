@@ -28,7 +28,7 @@ describe("the ./testing entry", () => {
       factorVerificationAges: null,
     });
     const custom = buildSessionAuthContext({ userId: "user-2" });
-    expect(custom.userId).toBe("user-2");
+    expect(custom).toEqual({ ...defaults, userId: "user-2" });
     expect(requireAuth(eventWith(custom))).toBe(custom);
   });
 
