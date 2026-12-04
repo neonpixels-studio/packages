@@ -15,6 +15,8 @@ import {
 } from "../../shared/lib/modal-stack.ts";
 import type { ModalCloseReason } from "../../shared/lib/ui-types.ts";
 
+const DEFAULT_CLOSE_LABEL = "Close";
+
 const props = withDefaults(
   defineProps<{
     title: string;
@@ -22,7 +24,7 @@ const props = withDefaults(
     closable?: boolean;
     closeLabel?: string;
   }>(),
-  { dismissible: true, closable: false, closeLabel: "Close" },
+  { dismissible: true, closable: false, closeLabel: DEFAULT_CLOSE_LABEL },
 );
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ close: [reason: ModalCloseReason] }>();
@@ -204,14 +206,14 @@ onBeforeUnmount(() => {
     @keydown="onKeydown"
   >
     <div class="ui-modal__panel">
-      <header v-if="showCloseButton" class="ui-modal__header">
+      <div v-if="showCloseButton" class="ui-modal__header">
         <h2 :id="titleId" class="ui-modal__title">
           <slot name="title">{{ title }}</slot>
         </h2>
         <button
           type="button"
           class="ui-modal__close"
-          :aria-label="closeLabel"
+          :aria-label="closeLabel || DEFAULT_CLOSE_LABEL"
           @click="onCloseButton"
         >
           <svg
@@ -230,7 +232,7 @@ onBeforeUnmount(() => {
             />
           </svg>
         </button>
-      </header>
+      </div>
       <h2 v-else :id="titleId" class="ui-modal__title">
         <slot name="title">{{ title }}</slot>
       </h2>

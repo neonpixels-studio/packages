@@ -253,7 +253,7 @@ A native `<dialog>` opened with `showModal()`.
 | `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, `"close-button"`, or `"programmatic"`.                                         |
 
 - Focus stays inside while it is open (Tab wraps), and the page behind does not scroll. On close, focus returns to the element that had it before, and scrolling is restored, also when the component is unmounted while open.
-- The first element with `autofocus` gets focus on open; with none, the first focusable element does.
+- The first element with `autofocus` gets focus on open; with none, the first focusable element does. With `closable`, that is the close button, so put `autofocus` on the control that should start focused.
 - A click that starts inside the dialog and ends on the backdrop does not close it.
 - Two modals open at once each restore focus and scrolling correctly, closed in either order.
 

@@ -338,15 +338,53 @@ describe("UiModal", () => {
   it("renders a close button named Close in the header when closable", async () => {
     const { dialog } = mountModal({ closable: true });
     await settle();
-    const header = dialog.querySelector(
-      "header.ui-modal__header",
-    ) as HTMLElement;
+    const header = dialog.querySelector("div.ui-modal__header") as HTMLElement;
     const button = header.querySelector("button") as HTMLButtonElement;
     expect(header.querySelector("h2")?.textContent?.trim()).toBe("Delete trip");
     expect(button.type).toBe("button");
     expect(button.getAttribute("aria-label")).toBe("Close");
     expect(dialog.getAttribute("aria-labelledby")).toBe(
       header.querySelector("h2")?.id,
+    );
+  });
+
+  it("falls back to Close when closeLabel is empty", async () => {
+    const { dialog } = mountModal({ closable: true, closeLabel: "" });
+    await settle();
+    expect(
+      dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
+    ).toBe("Close");
+  });
+
+  it("keeps the title slot inside the header when closable", async () => {
+    const { dialog } = mountModal(
+      { closable: true },
+      { title: () => "Custom title" },
+    );
+    await settle();
+    const heading = dialog.querySelector(".ui-modal__header h2") as HTMLElement;
+    expect(heading.textContent?.trim()).toBe("Custom title");
+    expect(dialog.getAttribute("aria-labelledby")).toBe(heading.id);
+  });
+
+  it("removes the close button when dismissible turns false while open", async () => {
+    const { mounted, dialog } = mountModal({ closable: true });
+    await settle();
+    expect(dialog.querySelector(".ui-modal__close")).not.toBeNull();
+    mounted.rerender({ dismissible: false });
+    await settle();
+    expect(dialog.querySelector(".ui-modal__close")).toBeNull();
+    expect(dialog.open).toBe(true);
+  });
+
+  it("focuses the close button first when the body has nothing with autofocus", async () => {
+    const { dialog } = mountModal(
+      { closable: true },
+      { default: () => h("input") },
+    );
+    await settle();
+    expect(document.activeElement).toBe(
+      dialog.querySelector(".ui-modal__close"),
     );
   });
 
@@ -371,7 +409,7 @@ describe("UiModal", () => {
     const { dialog } = mountModal({ closable: true, dismissible: false });
     await settle();
     expect(dialog.querySelector(".ui-modal__close")).toBeNull();
-    expect(dialog.querySelector("header")).toBeNull();
+    expect(dialog.querySelector(".ui-modal__header")).toBeNull();
   });
 
   it("closes on a click that starts and ends on the backdrop", async () => {
