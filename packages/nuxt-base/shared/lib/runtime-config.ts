@@ -2,10 +2,18 @@ import { resolveSentryEnvironment } from "@neon-pixels/sentry";
 import type { EnvironmentRecord } from "./environment.ts";
 import { buildDefaultCspConfig, type LayerCspConfig } from "./csp.ts";
 
-// Kept out of scrub-patterns.ts: the server bundle includes that file, and
-// nitro.replace would rewrite this text there too.
-export const SCRUB_PATTERNS_ENVIRONMENT_NAME =
-  "process.env.SENTRY_SCRUB_PATTERNS";
+// nitro.replace rewrites these reads verbatim in every server module, and the
+// ./build entry can be imported from server code, so the names are assembled
+// from parts here and never spelled out in one piece.
+const ENVIRONMENT_READ_PREFIX = ["process", "env"].join(".");
+
+function environmentRead(name: string): string {
+  return `${ENVIRONMENT_READ_PREFIX}.${name}`;
+}
+
+export const SCRUB_PATTERNS_ENVIRONMENT_NAME = environmentRead(
+  "SENTRY_SCRUB_PATTERNS",
+);
 
 export type LayerRuntimeConfig = {
   databaseUrl: string;
@@ -50,7 +58,7 @@ export function buildServerReplacements(
   sentry: Pick<LayerRuntimeConfig["public"]["sentry"], "dsn" | "environment">,
 ): Record<string, string> {
   return {
-    "process.env.SENTRY_DSN": JSON.stringify(sentry.dsn),
-    "process.env.SENTRY_ENVIRONMENT": JSON.stringify(sentry.environment),
+    [environmentRead("SENTRY_DSN")]: JSON.stringify(sentry.dsn),
+    [environmentRead("SENTRY_ENVIRONMENT")]: JSON.stringify(sentry.environment),
   };
 }
