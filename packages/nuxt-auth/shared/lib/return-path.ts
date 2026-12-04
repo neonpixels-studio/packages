@@ -20,13 +20,25 @@ function decodeOrNull(pathname: string): string | null {
 // vue-router decodes the path before matching, so "/%6Cogin" reaches the login
 // route even though the URL parser keeps it encoded. A path that does not
 // decode cannot be matched, so it is not treated as the login path.
-function isLoginPath(pathname: string): boolean {
+export function isLoginPath(pathname: string): boolean {
   const decoded = decodeOrNull(pathname);
   if (decoded === null) {
     return false;
   }
   const collapsed = decoded.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
   return collapsed.toLowerCase() === LOGIN_PATH;
+}
+
+// A path below the login page, such as "/login/factor-one", decoded the same
+// way vue-router decodes it before matching.
+export function isLoginSubPath(pathname: string): boolean {
+  const decoded = decodeOrNull(pathname);
+  if (decoded === null) {
+    return false;
+  }
+  return (
+    !isLoginPath(pathname) && decoded.toLowerCase().startsWith(`${LOGIN_PATH}/`)
+  );
 }
 
 // "//host" or "/\host": a browser treats both as another host.

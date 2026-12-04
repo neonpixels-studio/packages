@@ -254,20 +254,19 @@ export default defineNuxtRouteMiddleware((to) => {
 
 `buildLoginPath(currentPath)` and `getSafeReturnPath(rawValue)` are auto-imported and exported from `@neon-pixels/nuxt-auth/build`, with the query parameter name as `RETURN_TO_QUERY_PARAM` (`"return_to"`). The name is deliberately not `redirect_url`, which Clerk reads itself.
 
-`getSafeReturnPath` returns the path (with query and hash) only when the value is a string that starts with a single `/`, stays on the same origin when resolved, and does not lead back to `/login`. It returns `null` for everything else, including `//host`, `/\host`, an absolute URL, and a value with another scheme. Your login page uses it for the destination after sign-in:
+`getSafeReturnPath` returns the path (with query and hash) only when the value is a string that starts with a single `/`, stays on the same origin when resolved, and does not lead back to `/login`. It returns `null` for everything else, including `//host`, `/\host`, an absolute URL, and a value with another scheme. Your login page uses `useReturnPath()` for the destination after sign-in:
 
 ```vue
 <script setup lang="ts">
-const route = useRoute();
-const destination = computed(
-  () => getSafeReturnPath(route.query.return_to) ?? "/",
-);
+const destination = useReturnPath();
 </script>
 
 <template>
   <SignIn :force-redirect-url="destination" />
 </template>
 ```
+
+Reading `route.query.return_to` on the login page is not enough. Clerk's router keeps only its own query parameters when it moves between sign-in steps (for example to `/login/factor-one`), so on every step after the first the parameter is gone and the visitor would land on the fallback. `useReturnPath(fallback = "/")` is auto-imported and returns a computed string. It validates `return_to` with `getSafeReturnPath` on the first step, keeps the result in Nuxt state while the route moves to sign-in sub-paths, and returns `fallback` when there is no valid value. Opening `/login` itself without a valid `return_to` starts a fresh flow and clears the kept value, and so does another page that calls `useReturnPath()`. The value lives in memory, so it survives navigation between sign-in steps but not a full page reload, a new tab, or a redirect through another site.
 
 Where an app sends a visitor after sign-in when there is no return path, and redirecting signed-in visitors away from public pages, stay in the app.
 

@@ -596,6 +596,7 @@ describe("the layer's replacement of the Clerk module's client side", () => {
       "useAuthResolved",
       "useAuthHeaders",
       "useReverification",
+      "useReturnPath",
       "buildLoginPath",
       "getSafeReturnPath",
       "ReverificationCancelledError",
