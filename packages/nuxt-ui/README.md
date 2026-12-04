@@ -185,18 +185,20 @@ Every component is auto-imported with the prefix `Ui`. They are styled with plai
 
 Components read only these CSS variables. The list is exported as `UI_TOKENS` from `@neon-pixels/nuxt-ui/build`.
 
-| Variable         | Used for                                                    |
-| ---------------- | ----------------------------------------------------------- |
-| `--ui-bg`        | Background of text controls                                 |
-| `--ui-surface`   | Background of the modal, the banner, and the default button |
-| `--ui-ink`       | Text                                                        |
-| `--ui-muted`     | Hints and secondary text                                    |
-| `--ui-border`    | Borders                                                     |
-| `--ui-accent`    | Focus rings, the accent button, links                       |
-| `--ui-on-accent` | Text on an accent or danger button                          |
-| `--ui-danger`    | Errors, the required mark, the danger button                |
-| `--ui-radius`    | Corner radius                                               |
-| `--ui-backdrop`  | The color behind a modal                                    |
+| Variable         | Used for                                                                 |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--ui-bg`        | Background of text controls                                              |
+| `--ui-surface`   | Background of the modal, the banner, and the default button              |
+| `--ui-ink`       | Text                                                                     |
+| `--ui-muted`     | Hints and secondary text                                                 |
+| `--ui-border`    | Borders                                                                  |
+| `--ui-accent`    | Focus rings, the accent button fill, and links unless `--ui-link` is set |
+| `--ui-on-accent` | Text on an accent or danger button                                       |
+| `--ui-danger`    | Errors, the required mark, the danger button                             |
+| `--ui-radius`    | Corner radius                                                            |
+| `--ui-backdrop`  | The color behind a modal                                                 |
+
+One more token is optional: `--ui-link` colors link text (the consent banner's privacy link and `UiCookieSettingsLink`) and falls back to `--ui-accent` when you do not set it, so existing apps render the same. Set it when no single `--ui-accent` value passes contrast both as link text on the page and as the accent button fill under `--ui-on-accent` text (often in dark mode). It is exported as `OPTIONAL_UI_TOKENS`, and the development check never warns about it.
 
 Map your own variables onto them once, in your stylesheet, one line per token:
 
@@ -292,11 +294,12 @@ Built on [`useConsent()`](#useconsent).
 - `UiConsentBanner` renders nothing on the server and nothing until `isHydrated` is `true`, then renders while `isOpen` is `true`. Its text names only the configured services (analytics, session replay, or both) and says they are off unless the visitor allows them. It has two buttons, decline and allow, with the same size and weight. It is a labelled region. When opened through `reopen()`, focus moves to it; when it first appears on page load, focus is not moved.
   - Prop `privacyHref`: adds a link to your privacy page.
   - Default slot, receiving `{ services }`: replaces the text.
-- `UiCookieSettingsLink` is a button that calls `reopen()`. It renders nothing until `isHydrated` is `true`, nothing when no service is configured, and nothing while a privacy signal is present. Its default slot replaces the label "Cookie settings".
+- `UiCookieSettingsLink` is a button that calls `reopen()`. It renders nothing until `isHydrated` is `true`, nothing when no service is configured, and nothing while a privacy signal is present. Its default slot replaces the label "Cookie settings". It is accent colored (`--ui-link`) and underlined by default; the `inherit` prop renders it with the color and text decoration of its surroundings instead, for a muted footer column or a nav list.
 
 ```vue
 <UiConsentBanner privacy-href="/privacy" />
 <UiCookieSettingsLink />
+<UiCookieSettingsLink inherit />
 ```
 
 ### Testing an app that uses them

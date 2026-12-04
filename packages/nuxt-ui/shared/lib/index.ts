@@ -61,6 +61,7 @@ export {
   type ConsentState,
 } from "./consent-controller.ts";
 export {
+  OPTIONAL_UI_TOKENS,
   UI_TOKENS,
   findMissingTokens,
   warnAboutMissingTokens,

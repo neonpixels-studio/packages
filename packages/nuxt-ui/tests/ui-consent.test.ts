@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import UiConsentBanner from "../app/components/UiConsentBanner.vue";
 import UiCookieSettingsLink from "../app/components/UiCookieSettingsLink.vue";
@@ -26,6 +28,13 @@ const REPLAY_ONLY: ConsentSettings = {
 const NO_SERVICES: ConsentSettings = { app: CONSENT_APP, services: {} };
 
 let mounted: Mounted | undefined;
+
+function readComponentSource(name: string): string {
+  return readFileSync(
+    join(import.meta.dirname, "..", "app", "components", `${name}.vue`),
+    "utf8",
+  );
+}
 
 afterEach(() => {
   mounted?.unmount();
@@ -239,6 +248,49 @@ describe("UiCookieSettingsLink", () => {
     await startBrowser(harness);
     expect(container.querySelector("button")).toBeNull();
   });
+
+  it("applies only the base class by default", async () => {
+    const harness = installConsent();
+    const container = mountLink();
+    await startBrowser(harness);
+    expect(container.querySelector("button")?.className).toBe(
+      "ui-cookie-settings-link",
+    );
+  });
+
+  it("renders with inherited color and decoration when inherit is set", async () => {
+    const harness = installConsent();
+    mounted = mountComponent(UiCookieSettingsLink, { inherit: true });
+    await startBrowser(harness);
+    expect(mounted.container.querySelector("button")?.className).toContain(
+      "ui-cookie-settings-link--inherit",
+    );
+  });
+
+  it("styles the inherit modifier after the base rule so it wins", () => {
+    const source = readComponentSource("UiCookieSettingsLink");
+    const inheritMatch = source.match(
+      /\.ui-cookie-settings-link--inherit\s*\{[^}]*color:\s*inherit;[^}]*text-decoration:\s*inherit;/,
+    );
+    expect(inheritMatch).not.toBeNull();
+    expect(inheritMatch?.index).toBeGreaterThan(
+      source.indexOf(".ui-cookie-settings-link {"),
+    );
+  });
+
+  it.each([
+    ["UiCookieSettingsLink", ".ui-cookie-settings-link"],
+    ["UiConsentBanner", ".ui-consent__link"],
+  ])(
+    "%s reads link text from --ui-link with an --ui-accent fallback",
+    (name, selector) => {
+      expect(readComponentSource(name)).toMatch(
+        new RegExp(
+          `${selector}\\s*\\{[^}]*color:\\s*var\\(--ui-link,\\s*var\\(--ui-accent\\)\\)`,
+        ),
+      );
+    },
+  );
 
   it("reopens the banner when clicked", async () => {
     const harness = installConsent();

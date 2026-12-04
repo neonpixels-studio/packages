@@ -53,6 +53,15 @@ describe("the testing stubs", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts the inherit prop on the cookie settings link without leaking it as an attribute", () => {
+    const container = mountPage(() =>
+      h(uiStubs.UiCookieSettingsLink!, { inherit: true }),
+    );
+    const button = container.querySelector("button") as HTMLElement;
+    expect(button.textContent).toBe("Cookie settings");
+    expect(button.hasAttribute("inherit")).toBe(false);
+  });
+
   it("gives every field of a page its own id, with the label pointing at its own control", () => {
     const container = mountPage(() =>
       h("form", [

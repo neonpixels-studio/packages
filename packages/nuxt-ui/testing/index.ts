@@ -198,6 +198,9 @@ export const UiConsentBanner = defineComponent({
 
 export const UiCookieSettingsLink = defineComponent({
   name: "UiCookieSettingsLink",
+  props: {
+    inherit: Boolean,
+  },
   setup(_props, context) {
     return () => {
       const label = slotOrNothing(context.slots);
