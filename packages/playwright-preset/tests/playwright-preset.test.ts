@@ -303,6 +303,31 @@ describe("authenticate", () => {
     expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
   });
 
+  it("surfaces an evaluate error that is not a navigation", async () => {
+    const { calls, page, clerkTesting } = createFakes();
+    page.evaluate = async () => {
+      throw new Error("Target page, context or browser has been closed");
+    };
+
+    await expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("Target page, context or browser has been closed");
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
+  it("does not save state when a user appears after the page left protectedPath", async () => {
+    const { calls, page, clerkTesting, setUrl } = createFakes();
+    page.evaluate = async () => {
+      setUrl("/onboarding");
+      return true;
+    };
+
+    await expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("landed on /onboarding");
+    expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
+  });
+
   it("does not save state when no signed-in user appears before the timeout", async () => {
     vi.useFakeTimers();
     const { calls, page, clerkTesting, clerkWindow } = createFakes();

@@ -11,6 +11,7 @@ const SETUP_FILE_PATTERN = /auth\.setup\.[cm]?[jt]s$/;
 
 const SESSION_SETTLE_TIMEOUT_MS = 15_000;
 const SESSION_POLL_INTERVAL_MS = 100;
+const NAVIGATION_ERROR_PATTERN = /Execution context was destroyed|navigation/i;
 
 // @clerk/testing reads the standard CLERK_* names; Nuxt apps use these.
 const CLERK_ENV_ALIASES = [
@@ -58,7 +59,10 @@ function hasSignedInClerkUser() {
 async function readSignedInClerkUser(page) {
   try {
     return await page.evaluate(hasSignedInClerkUser);
-  } catch {
+  } catch (error) {
+    if (!NAVIGATION_ERROR_PATTERN.test(error?.message ?? "")) {
+      throw error;
+    }
     return false;
   }
 }
@@ -85,7 +89,10 @@ async function waitForSettledSession(page, protectedPath) {
     if (landedPathname !== protectedPath) {
       throw signInFailure(protectedPath, landedPathname);
     }
-    if (await readSignedInClerkUser(page)) {
+    if (
+      (await readSignedInClerkUser(page)) &&
+      new URL(page.url()).pathname === protectedPath
+    ) {
       return;
     }
     if (Date.now() >= deadline) {
