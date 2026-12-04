@@ -212,22 +212,24 @@ describe("trackGoogleAnalyticsEvent", () => {
 });
 
 describe("disableGoogleAnalytics", () => {
-  it("sets the disable flag without writing cookies or storage", () => {
+  it("sets the disable flag without writing cookies", () => {
     const window = createFakeWindow();
-    const storage = createMemoryStorage();
     const target = window as unknown as Record<string, unknown>;
     disableGoogleAnalytics(window as never, "G-TEST000000");
     expect(target["ga-disable-G-TEST000000"]).toBe(true);
     expect(window.writes).toEqual([]);
-    expect(storage.entries.size).toBe(0);
   });
 
-  it("stops events from a configured tag and leaves other ids alone", () => {
+  it("stops events and disables only the given id", () => {
     const browser = createFakeBrowser();
     loadGoogleAnalytics("G-TEST000000", browser);
+    loadGoogleAnalytics("G-OTHER00000", browser);
     disableGoogleAnalytics(browser.window as never, "G-TEST000000");
+    expect(browser.window["ga-disable-G-TEST000000"]).toBe(true);
+    expect(browser.window["ga-disable-G-OTHER00000"]).toBe(false);
+    const lengthBeforeEvent = browser.window.dataLayer!.length;
+    disableGoogleAnalytics(browser.window as never, "G-OTHER00000");
     trackGoogleAnalyticsEvent(browser.window, "x");
-    expect(browser.window["ga-disable-G-OTHER00000"]).toBeUndefined();
-    expect(browser.window.dataLayer).toHaveLength(2);
+    expect(browser.window.dataLayer).toHaveLength(lengthBeforeEvent);
   });
 });

@@ -70,7 +70,7 @@ Stores the denial and sets `ga-disable-<measurementId>` for the page. When an ea
 
 ### `disableGoogleAnalytics(window, measurementId)`
 
-Sets `ga-disable-<measurementId>` to `true` so gtag.js sends nothing, and writes nothing to storage or cookies. Use it instead of `deny()` when your code reacts to a withdrawal made elsewhere (another tab, cleared storage) and must stop measurement without recording a new choice. Use `deny()` when the visitor is making the choice now: it also stores the denial and clears `_ga` cookies.
+Sets `ga-disable-<measurementId>` to `true` so gtag.js sends nothing, and writes nothing to storage or cookies. Use it instead of `deny()` when your code reacts to a withdrawal made elsewhere (another tab, cleared storage) and must stop measurement without recording a new choice. Use `deny()` when the visitor is making the choice now: it also stores the denial and clears `_ga` cookies. The helper disables only the id you pass, so call it once for every measurement id you loaded.
 
 ### `loadGoogleAnalytics(measurementId, { document, window })`
 

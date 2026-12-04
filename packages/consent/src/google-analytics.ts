@@ -41,7 +41,7 @@ export function setAnalyticsDisabled(
  * Turns Google Analytics off for a measurement id by setting the flag gtag.js
  * checks. It writes nothing to storage or cookies, so no consent choice is
  * recorded. Use it to react to a withdrawal made elsewhere; use deny() to
- * record a denial.
+ * record a denial. It disables only the id given: call it for every id loaded.
  */
 export function disableGoogleAnalytics(
   browserWindow: BrowserWindow,
