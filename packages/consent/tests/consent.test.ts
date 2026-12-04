@@ -295,17 +295,20 @@ describe("browser storage that refuses writes", () => {
     },
   );
 
-  it("removes a legacy record that was kept when deny() follows a refused migration", () => {
-    const real = createMemoryStorage({
-      [LEGACY]: record("granted", NOW + 1000),
-    });
-    const consent = pageLoad(real, "throws");
-    expect(consent.status).toBe("granted");
-    expect(real.entries.has(LEGACY)).toBe(true);
-    consent.deny();
-    expect(consent.status).toBe("denied");
-    expect(real.entries.has(LEGACY)).toBe(false);
-  });
+  it.each(["throws", "drops"] as const)(
+    "removes a legacy record that was kept when deny() follows a refused migration (%s)",
+    (failure) => {
+      const real = createMemoryStorage({
+        [LEGACY]: record("granted", NOW + 1000),
+      });
+      const consent = pageLoad(real, failure);
+      expect(consent.status).toBe("granted");
+      expect(real.entries.has(LEGACY)).toBe(true);
+      consent.deny();
+      expect(consent.status).toBe("denied");
+      expect(real.entries.has(LEGACY)).toBe(false);
+    },
+  );
 });
 
 describe("more edge cases", () => {

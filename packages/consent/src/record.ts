@@ -105,8 +105,15 @@ export function removeQuietly(storage: ConsentStorage, key: string): void {
   try {
     storage.removeItem(key);
   } catch {
-    // Nothing to do: an unremovable legacy key is read again next time.
+    // Nothing to do: a key that cannot be removed is read again next time.
   }
+}
+
+function dropPageOnlyCopy(storage: ConsentStorage, key: string): void {
+  if (storage.isPersisted?.(key) !== false) {
+    return;
+  }
+  removeQuietly(storage, key);
 }
 
 function migrate(
@@ -126,9 +133,7 @@ function migrate(
   if (!written && parsed.expiresAt === null) {
     // A value with no expiry that cannot be saved would restart its 180 days on every read.
     // Drop the page-only copy too, or the next read would find it as a current record.
-    if (storage.isPersisted?.(key) === false) {
-      removeQuietly(storage, key);
-    }
+    dropPageOnlyCopy(storage, key);
     return null;
   }
   if (written && fromLegacyKey) {
