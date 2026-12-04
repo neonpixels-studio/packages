@@ -43,6 +43,8 @@ export const UiModal = defineComponent({
     open: { type: Boolean, default: false },
     title: { type: String, required: true },
     dismissible: { type: Boolean, default: true },
+    closable: { type: Boolean, default: false },
+    closeLabel: { type: String, default: "Close" },
   },
   emits: ["update:open", "close"],
   setup(props, context) {
