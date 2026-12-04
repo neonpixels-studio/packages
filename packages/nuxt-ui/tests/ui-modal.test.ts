@@ -348,14 +348,6 @@ describe("UiModal", () => {
     );
   });
 
-  it("falls back to Close when closeLabel is empty", async () => {
-    const { dialog } = mountModal({ closable: true, closeLabel: "" });
-    await settle();
-    expect(
-      dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
-    ).toBe("Close");
-  });
-
   it("keeps the title slot inside the header when closable", async () => {
     const { dialog } = mountModal(
       { closable: true },
@@ -386,14 +378,6 @@ describe("UiModal", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
-  it("falls back to Close when closeLabel is only whitespace", async () => {
-    const { dialog } = mountModal({ closable: true, closeLabel: "  " });
-    await settle();
-    expect(
-      dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
-    ).toBe("Close");
-  });
-
   it("focuses the close button first when the body has nothing with autofocus", async () => {
     const { dialog } = mountModal(
       { closable: true },
@@ -404,6 +388,17 @@ describe("UiModal", () => {
       dialog.querySelector(".ui-modal__close"),
     );
   });
+
+  it.each([[""], ["  "]])(
+    "falls back to Close when closeLabel is blank (%j)",
+    async (closeLabel) => {
+      const { dialog } = mountModal({ closable: true, closeLabel });
+      await settle();
+      expect(
+        dialog.querySelector(".ui-modal__close")?.getAttribute("aria-label"),
+      ).toBe("Close");
+    },
+  );
 
   it("names the close button from closeLabel", async () => {
     const { dialog } = mountModal({ closable: true, closeLabel: "Dismiss" });
