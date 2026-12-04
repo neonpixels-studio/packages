@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CONSENT_LIFETIME_MS,
+  createBrowserStorage,
   createConsent,
   loadGoogleAnalytics,
 } from "../src/index.ts";
@@ -224,6 +225,90 @@ describe("storage that refuses writes", () => {
     consent.deny();
     expect(fakeWindow.cookieNames()).toEqual(["other"]);
   });
+});
+
+describe("browser storage that refuses writes", () => {
+  const LEGACY = "np-consent";
+  function pageLoad(
+    real: ReturnType<typeof createMemoryStorage>,
+    failure: "throws" | "drops",
+    overrides: Partial<Parameters<typeof createConsent>[0]> = {},
+  ) {
+    const storage = createBrowserStorage(() => ({
+      getItem: real.getItem,
+      removeItem: real.removeItem,
+      setItem: () => {
+        if (failure === "throws") {
+          throw new Error("quota");
+        }
+      },
+    }));
+    return createConsent({
+      app: "demo",
+      services: SERVICES,
+      storage,
+      navigator: stubPrivacySignal(),
+      window: createFakeWindow(),
+      now: () => NOW,
+      legacyKey: LEGACY,
+      ...overrides,
+    });
+  }
+
+  it.each(["throws", "drops"] as const)(
+    "treats a bare legacy value as unset when the write %s",
+    (failure) => {
+      const real = createMemoryStorage({ [LEGACY]: "accepted" });
+      const consent = pageLoad(real, failure);
+      expect(consent.status).toBe("unset");
+      // A second read must not find a page-only copy of the migrated value.
+      expect(consent.status).toBe("unset");
+      expect(consent.shouldPrompt).toBe(true);
+      expect(real.entries.get(LEGACY)).toBe("accepted");
+    },
+  );
+
+  it.each(["throws", "drops"] as const)(
+    "keeps the expiry of a legacy record when the write %s",
+    (failure) => {
+      const expiresAt = NOW + 1000;
+      const real = createMemoryStorage({
+        [LEGACY]: record("granted", expiresAt),
+      });
+      expect(pageLoad(real, failure).status).toBe("granted");
+      expect(real.entries.get(LEGACY)).toBe(record("granted", expiresAt));
+    },
+  );
+
+  it.each([
+    ["throws", "deny"],
+    ["drops", "deny"],
+    ["throws", "grant"],
+    ["drops", "grant"],
+  ] as const)(
+    "does not bring the legacy choice back after a refused write (%s, %s)",
+    (failure, action) => {
+      const real = createMemoryStorage({ [LEGACY]: "accepted" });
+      pageLoad(real, failure)[action]();
+      expect(real.entries.has(LEGACY)).toBe(false);
+      expect(pageLoad(real, failure).status).toBe("unset");
+    },
+  );
+
+  it.each(["throws", "drops"] as const)(
+    "removes a legacy record that was kept when deny() follows a refused migration (%s)",
+    (failure) => {
+      const real = createMemoryStorage({
+        [LEGACY]: record("granted", NOW + 1000),
+      });
+      const consent = pageLoad(real, failure);
+      expect(consent.status).toBe("granted");
+      expect(real.entries.has(LEGACY)).toBe(true);
+      consent.deny();
+      expect(consent.status).toBe("denied");
+      expect(real.entries.has(LEGACY)).toBe(false);
+    },
+  );
 });
 
 describe("more edge cases", () => {

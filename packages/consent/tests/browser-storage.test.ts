@@ -121,4 +121,39 @@ describe("createBrowserStorage", () => {
     storage.setItem("key", "denied");
     expect(storage.getItem("key")).toBe("denied");
   });
+
+  it("reports a write that storage accepted but did not keep as not persisted", () => {
+    const real = createMemoryStorage();
+    const storage = createBrowserStorage(() => ({
+      getItem: real.getItem,
+      removeItem: real.removeItem,
+      setItem: () => {},
+    }));
+    storage.setItem("key", "value");
+    expect(storage.isPersisted?.("key")).toBe(false);
+    expect(storage.getItem("key")).toBe("value");
+  });
+
+  it("reports a refused write as not persisted and a saved one as persisted", () => {
+    const refused = createBrowserStorage(refusingStorage);
+    refused.setItem("key", "value");
+    expect(refused.isPersisted?.("key")).toBe(false);
+    const backing = createMemoryStorage();
+    const saved = createBrowserStorage(() => backing);
+    saved.setItem("key", "value");
+    expect(saved.isPersisted?.("key")).toBe(true);
+  });
+
+  it("reports persisted again after a refused write is followed by a saved one", () => {
+    const real = createMemoryStorage();
+    let refuse = true;
+    const storage = createBrowserStorage(() =>
+      refuse ? refusingStorage() : real,
+    );
+    storage.setItem("key", "first");
+    expect(storage.isPersisted?.("key")).toBe(false);
+    refuse = false;
+    storage.setItem("key", "second");
+    expect(storage.isPersisted?.("key")).toBe(true);
+  });
 });

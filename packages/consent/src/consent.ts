@@ -4,7 +4,12 @@ import {
   disableConfiguredAnalytics,
   disableGoogleAnalytics,
 } from "./google-analytics.ts";
-import { newRecord, readConsent, writeConsent } from "./record.ts";
+import {
+  newRecord,
+  readConsent,
+  removeQuietly,
+  writeConsent,
+} from "./record.ts";
 import { hasPrivacySignal } from "./signals.ts";
 import type {
   BrowserWindow,
@@ -75,7 +80,17 @@ export function createConsent(options: ConsentOptions): Consent {
     return read().record?.choice ?? "unset";
   }
 
+  function removeSuperseded(): void {
+    // Remove `key` first: it empties the page-only copy, and browser storage
+    // only removes other keys (the legacy key) once nothing is held in memory.
+    removeQuietly(storage, key);
+    if (legacyKey !== undefined) {
+      removeQuietly(storage, legacyKey);
+    }
+  }
+
   function store(choice: ConsentChoice): ConsentStatus {
+    removeSuperseded();
     writeConsent(storage, key, newRecord(choice, now()));
     return status();
   }

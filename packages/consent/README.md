@@ -86,7 +86,7 @@ trackGoogleAnalyticsEvent(window, "sign_up", { method: "email" });
 
 ### `createBrowserStorage(resolveStorage)`
 
-Wraps storage so a blocked browser never breaks consent: Safari with all cookies blocked throws on reading `window.localStorage` itself, so the resolver runs on each call, and a refused write is kept in memory for the page (the choice still applies, it just does not persist). While a refused write is held in memory, `removeItem` leaves other keys in storage alone, so a legacy key is not deleted before its replacement has persisted. It never throws.
+Wraps storage so a blocked browser never breaks consent: Safari with all cookies blocked throws on reading `window.localStorage` itself, so the resolver runs on each call, and a refused write is kept in memory for the page (the choice still applies, it just does not persist). While a refused write is held in memory, `removeItem` leaves other keys in storage alone, so a legacy key is not deleted before its replacement has persisted. A write that storage accepts but does not keep counts as refused. The wrapper's `isPersisted(key)` reports whether the last write for a key was saved, so migrating a legacy value behaves the same as for storage that throws: a bare legacy value is treated as unset, and a legacy record keeps its own expiry. `grant()` and `deny()` remove the current and legacy keys before writing, so an older choice does not come back on the next load. It never throws.
 
 ### `hasPrivacySignal({ navigator, window })`
 

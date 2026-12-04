@@ -79,7 +79,7 @@ function safeGetItem(storage: ConsentStorage, key: string): string | null {
   }
 }
 
-/** Writes the current record shape. Returns false when storage refuses the write. */
+/** Writes the current record shape. Returns false when storage refuses the write or keeps it only for the page. */
 export function writeConsent(
   storage: ConsentStorage,
   key: string,
@@ -87,7 +87,7 @@ export function writeConsent(
 ): boolean {
   try {
     storage.setItem(key, JSON.stringify(record));
-    return true;
+    return storage.isPersisted?.(key) ?? true;
   } catch {
     return false;
   }
@@ -101,12 +101,19 @@ function isValid(expiresAt: number, now: number): boolean {
   return expiresAt > now && expiresAt <= now + CONSENT_LIFETIME_MS;
 }
 
-function removeQuietly(storage: ConsentStorage, key: string): void {
+export function removeQuietly(storage: ConsentStorage, key: string): void {
   try {
     storage.removeItem(key);
   } catch {
-    // Nothing to do: an unremovable legacy key is read again next time.
+    // Nothing to do: a key that cannot be removed is read again next time.
   }
+}
+
+function dropPageOnlyCopy(storage: ConsentStorage, key: string): void {
+  if (storage.isPersisted?.(key) !== false) {
+    return;
+  }
+  removeQuietly(storage, key);
 }
 
 function migrate(
@@ -125,6 +132,8 @@ function migrate(
   const written = writeConsent(storage, key, record);
   if (!written && parsed.expiresAt === null) {
     // A value with no expiry that cannot be saved would restart its 180 days on every read.
+    // Drop the page-only copy too, or the next read would find it as a current record.
+    dropPageOnlyCopy(storage, key);
     return null;
   }
   if (written && fromLegacyKey) {

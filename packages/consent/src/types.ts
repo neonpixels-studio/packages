@@ -15,6 +15,11 @@ export interface ConsentStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /**
+   * False when the last write for `key` is held only for this page. Storage
+   * that always persists, or cannot tell, leaves it out.
+   */
+  isPersisted?(key: string): boolean;
 }
 
 /** The part of `Navigator` that carries privacy signals. */
