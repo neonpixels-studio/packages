@@ -259,7 +259,10 @@ describe("browser storage that refuses writes", () => {
     "treats a bare legacy value as unset when the write %s",
     (failure) => {
       const real = createMemoryStorage({ [LEGACY]: "accepted" });
-      expect(pageLoad(real, failure).status).toBe("unset");
+      const consent = pageLoad(real, failure);
+      expect(consent.status).toBe("unset");
+      expect(consent.status).toBe("unset");
+      expect(consent.shouldPrompt).toBe(true);
       expect(real.entries.get(LEGACY)).toBe("accepted");
     },
   );
@@ -287,10 +290,13 @@ describe("browser storage that refuses writes", () => {
     },
   );
 
-  it("removes the legacy value on a second refused choice too", () => {
-    const real = createMemoryStorage({ [LEGACY]: "accepted" });
+  it("removes a legacy record that was kept when deny() follows a refused migration", () => {
+    const real = createMemoryStorage({
+      [LEGACY]: record("granted", NOW + 1000),
+    });
     const consent = pageLoad(real, "throws");
-    consent.grant();
+    expect(consent.status).toBe("granted");
+    expect(real.entries.has(LEGACY)).toBe(true);
     consent.deny();
     expect(consent.status).toBe("denied");
     expect(real.entries.has(LEGACY)).toBe(false);

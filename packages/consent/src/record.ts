@@ -101,7 +101,7 @@ function isValid(expiresAt: number, now: number): boolean {
   return expiresAt > now && expiresAt <= now + CONSENT_LIFETIME_MS;
 }
 
-function removeQuietly(storage: ConsentStorage, key: string): void {
+export function removeQuietly(storage: ConsentStorage, key: string): void {
   try {
     storage.removeItem(key);
   } catch {
@@ -125,6 +125,8 @@ function migrate(
   const written = writeConsent(storage, key, record);
   if (!written && parsed.expiresAt === null) {
     // A value with no expiry that cannot be saved would restart its 180 days on every read.
+    // Drop the page-only copy too, or the next read would find it as a current record.
+    removeQuietly(storage, key);
     return null;
   }
   if (written && fromLegacyKey) {

@@ -4,7 +4,12 @@ import {
   disableConfiguredAnalytics,
   setAnalyticsDisabled,
 } from "./google-analytics.ts";
-import { newRecord, readConsent, writeConsent } from "./record.ts";
+import {
+  newRecord,
+  readConsent,
+  removeQuietly,
+  writeConsent,
+} from "./record.ts";
 import { hasPrivacySignal } from "./signals.ts";
 import type {
   BrowserWindow,
@@ -76,16 +81,11 @@ export function createConsent(options: ConsentOptions): Consent {
   }
 
   function removeSuperseded(): void {
-    // Clear first: a refused write holds the choice in memory, and a stored
-    // legacy value must not come back as current on the next load.
-    for (const staleKey of [key, legacyKey]) {
-      try {
-        if (staleKey !== undefined) {
-          storage.removeItem(staleKey);
-        }
-      } catch {
-        // An unremovable value is read again next time.
-      }
+    // Remove `key` first: it empties the page-only copy, and browser storage
+    // only removes other keys (the legacy key) once nothing is held in memory.
+    removeQuietly(storage, key);
+    if (legacyKey !== undefined) {
+      removeQuietly(storage, legacyKey);
     }
   }
 

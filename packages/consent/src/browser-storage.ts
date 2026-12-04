@@ -28,24 +28,30 @@ export function createBrowserStorage(
     }
   }
 
+  /** True only when storage accepted the write and now returns it. */
+  function writePersistent(key: string, value: string): boolean {
+    try {
+      const persistentStorage = resolveStorage();
+      persistentStorage.setItem(key, value);
+      return persistentStorage.getItem(key) === value;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     getItem(key) {
       // A value kept in memory is newer than whatever storage still holds.
       return memory.get(key) ?? readPersistent(key);
     },
     setItem(key, value) {
-      try {
-        const real = resolveStorage();
-        real.setItem(key, value);
-        if (real.getItem(key) !== value) {
-          throw new Error("Storage dropped the write.");
-        }
+      if (writePersistent(key, value)) {
         memory.delete(key);
-      } catch {
-        memory.set(key, value);
-        // Never let an older stored choice outlive the one just made.
-        removePersistent(key);
+        return;
       }
+      memory.set(key, value);
+      // Never let an older stored choice outlive the one just made.
+      removePersistent(key);
     },
     isPersisted(key) {
       return !memory.has(key);
