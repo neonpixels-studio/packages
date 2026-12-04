@@ -12,6 +12,7 @@ const KEY_BODY = "A".repeat(20);
 const KEY = "sk_" + "test_" + KEY_BODY;
 const LONGER_IDENTIFIER = "task_" + "test_" + KEY_BODY;
 
+// Keep the pattern within syntax shared by JavaScript and Go RE2, which gitleaks uses.
 function readClerkRegex(): RegExp {
   const template = readFileSync(TEMPLATE_URL, "utf8");
   const rule = template
