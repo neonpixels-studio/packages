@@ -8,6 +8,7 @@ export { createConsent } from "./consent.ts";
 export type { Consent, ConsentOptions } from "./consent.ts";
 export { hasPrivacySignal } from "./signals.ts";
 export {
+  disableGoogleAnalytics,
   loadGoogleAnalytics,
   trackGoogleAnalyticsEvent,
   GTAG_SCRIPT_URL,
