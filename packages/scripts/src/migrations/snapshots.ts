@@ -62,26 +62,60 @@ export function findOrphanSnapshotFiles(
   });
 }
 
+/**
+ * Where the checked chain begins: at drizzle's root (the default), after a
+ * snapshot that exists just before the first checked one, or unanchored when
+ * `--from` skips entries and no snapshot precedes the first checked one.
+ */
+export type ChainStart =
+  | { kind: "root" }
+  | { kind: "after"; previous: SnapshotChainLink }
+  | { kind: "unanchored" };
+
+const ROOT_CHAIN_START: ChainStart = { kind: "root" };
+
+function expectedPrevIdFor(
+  chainStart: ChainStart,
+  previous: SnapshotChainLink | undefined,
+): string | undefined {
+  if (previous) {
+    return previous.id;
+  }
+  if (chainStart.kind === "after") {
+    return chainStart.previous.id;
+  }
+  return chainStart.kind === "root" ? ROOT_SNAPSHOT_PREV_ID : undefined;
+}
+
+function describeBrokenLink(
+  snapshot: SnapshotChainLink,
+  previous: SnapshotChainLink | undefined,
+  chainStart: ChainStart,
+): string {
+  const earlier =
+    previous ?? (chainStart.kind === "after" ? chainStart.previous : undefined);
+  if (!earlier) {
+    return `${snapshot.tag}: prevId "${snapshot.prevId}" is not the root sentinel "${ROOT_SNAPSHOT_PREV_ID}"`;
+  }
+  return `${snapshot.tag}: prevId "${snapshot.prevId}" does not match "${earlier.tag}"'s id "${earlier.id}"`;
+}
+
 // A snapshot existing is not enough: its `prevId` can point past the snapshot
 // before it and silently skip migrations. Walks the chain in journal order
 // and reports any link whose `prevId` is not the previous snapshot's id (or,
-// for the first, drizzle's root sentinel).
+// for the first, drizzle's root sentinel). When the chain starts partway
+// through the journal, the first link is checked against the snapshot just
+// before it if there is one, and accepted as is otherwise.
 export function findBrokenChainLinks(
   orderedSnapshots: SnapshotChainLink[],
+  chainStart: ChainStart = ROOT_CHAIN_START,
 ): string[] {
   return orderedSnapshots.flatMap((snapshot, index) => {
     const previous = orderedSnapshots[index - 1];
-    const expectedPrevId = previous?.id ?? ROOT_SNAPSHOT_PREV_ID;
-    if (snapshot.prevId === expectedPrevId) {
+    const expectedPrevId = expectedPrevIdFor(chainStart, previous);
+    if (expectedPrevId === undefined || snapshot.prevId === expectedPrevId) {
       return [];
     }
-    if (!previous) {
-      return [
-        `${snapshot.tag}: prevId "${snapshot.prevId}" is not the root sentinel "${ROOT_SNAPSHOT_PREV_ID}"`,
-      ];
-    }
-    return [
-      `${snapshot.tag}: prevId "${snapshot.prevId}" does not match "${previous.tag}"'s id "${previous.id}"`,
-    ];
+    return [describeBrokenLink(snapshot, previous, chainStart)];
   });
 }
