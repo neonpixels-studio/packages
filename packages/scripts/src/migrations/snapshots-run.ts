@@ -8,15 +8,18 @@ import { systemFiles, type MigrationFiles } from "./filesystem.ts";
 import {
   journalPath,
   metaDirectory,
+  type JournalEntry,
   parseJsonFile,
   readJournal,
 } from "./journal.ts";
-import { readMigrationsOptions } from "./options.ts";
+import { readSnapshotsOptions } from "./options.ts";
 import {
   findBrokenChainLinks,
+  type ChainStart,
   findMissingSnapshotTags,
   findOrphanSnapshotFiles,
   snapshotFilenameForTag,
+  type SnapshotAnchor,
   type SnapshotChainLink,
 } from "./snapshots.ts";
 
@@ -39,26 +42,96 @@ function describeExpectedSnapshot(tag: string): string {
   return filename ? `expected ${filename}` : "tag has no NNNN_ prefix";
 }
 
+function loadSnapshotLink(
+  files: MigrationFiles,
+  metaFolder: string,
+  tag: string,
+): SnapshotChainLink {
+  const filename = snapshotFilenameForTag(tag) ?? "";
+  const path = join(metaFolder, filename);
+  const snapshot = (parseJsonFile(files.readText(path), path) ?? {}) as {
+    id?: unknown;
+    prevId?: unknown;
+  };
+  if (typeof snapshot.id !== "string" || typeof snapshot.prevId !== "string") {
+    throw new Error(`${path} is missing a string "id" or "prevId"`);
+  }
+  return { tag, id: snapshot.id, prevId: snapshot.prevId };
+}
+
 function loadSnapshotChain(
   files: MigrationFiles,
   metaFolder: string,
   journalTags: string[],
 ): SnapshotChainLink[] {
-  return journalTags.map((tag) => {
-    const filename = snapshotFilenameForTag(tag) ?? "";
-    const path = join(metaFolder, filename);
-    const snapshot = (parseJsonFile(files.readText(path), path) ?? {}) as {
-      id?: unknown;
-      prevId?: unknown;
-    };
-    if (
-      typeof snapshot.id !== "string" ||
-      typeof snapshot.prevId !== "string"
-    ) {
-      throw new Error(`${path} is missing a string "id" or "prevId"`);
-    }
-    return { tag, id: snapshot.id, prevId: snapshot.prevId };
-  });
+  return journalTags.map((tag) => loadSnapshotLink(files, metaFolder, tag));
+}
+
+function assertFromIndexInJournal(
+  fromIndex: number,
+  entries: JournalEntry[],
+): void {
+  const lastIndex = Math.max(...entries.map((entry) => entry.idx));
+  if (fromIndex > lastIndex) {
+    throw new Error(
+      `--from ${fromIndex} is beyond the last journal idx (${lastIndex})`,
+    );
+  }
+}
+
+// A skipped snapshot is never validated, so one that cannot be read or has no
+// id simply leaves the first checked snapshot unanchored.
+function readAnchor(
+  files: MigrationFiles,
+  metaFolder: string,
+  filenames: string[],
+  tag: string,
+): SnapshotAnchor | undefined {
+  const filename = snapshotFilenameForTag(tag);
+  if (!filename || !filenames.includes(filename)) {
+    return undefined;
+  }
+  const path = join(metaFolder, filename);
+  const text = files.readText(path);
+  try {
+    const snapshot = parseJsonFile(text, path) as { id?: unknown } | null;
+    return typeof snapshot?.id === "string"
+      ? { tag, id: snapshot.id }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Entries below `--from` are skipped, so the first checked snapshot is
+// anchored to the snapshot just before it when one exists, and accepted
+// as is when none does.
+function chainStartFor(
+  files: MigrationFiles,
+  metaFolder: string,
+  filenames: string[],
+  skippedEntries: JournalEntry[],
+): ChainStart {
+  const lastSkipped = skippedEntries.at(-1);
+  if (!lastSkipped) {
+    return { kind: "root" };
+  }
+  const previous = readAnchor(files, metaFolder, filenames, lastSkipped.tag);
+  return previous ? { kind: "after", previous } : { kind: "unanchored" };
+}
+
+const PASSED_SUFFIX = "have a matching, correctly-chained snapshot file";
+
+function describeSuccess(
+  fromIndex: number,
+  checkedCount: number,
+  skippedCount: number,
+): string {
+  if (skippedCount === 0) {
+    return `All ${checkedCount} journal entries ${PASSED_SUFFIX}.`;
+  }
+  const skippedWord = skippedCount === 1 ? "entry" : "entries";
+  return `All ${checkedCount} journal entries from idx ${fromIndex} ${PASSED_SUFFIX} (${skippedCount} earlier ${skippedWord} not checked).`;
 }
 
 function reportProblems(
@@ -81,21 +154,25 @@ export async function runCheckMigrationSnapshots(
   environment: CheckSnapshotsEnvironment = systemEnvironment,
 ): Promise<number> {
   try {
-    const { migrationsDirectory } = readMigrationsOptions(
+    const { migrationsDirectory, fromIndex } = readSnapshotsOptions(
       argv,
       environment.variables,
     );
     const metaFolder = metaDirectory(migrationsDirectory);
     const journalFile = journalPath(migrationsDirectory);
-    const journalTags = readJournal(environment.files, migrationsDirectory).map(
-      (entry) => entry.tag,
-    );
-    if (journalTags.length === 0) {
+    const entries = readJournal(environment.files, migrationsDirectory);
+    if (entries.length === 0) {
       throw new Error(`${journalFile} has no entries`);
     }
+    assertFromIndexInJournal(fromIndex, entries);
+    const journalTags = entries.map((entry) => entry.tag);
+    const skippedEntries = entries.filter((entry) => entry.idx < fromIndex);
+    const checkedTags = entries
+      .filter((entry) => entry.idx >= fromIndex)
+      .map((entry) => entry.tag);
     const filenames = environment.files.listNames(metaFolder);
 
-    const missing = findMissingSnapshotTags(journalTags, filenames);
+    const missing = findMissingSnapshotTags(checkedTags, filenames);
     if (missing.length > 0) {
       return reportProblems(
         environment,
@@ -114,7 +191,8 @@ export async function runCheckMigrationSnapshots(
       );
     }
     const broken = findBrokenChainLinks(
-      loadSnapshotChain(environment.files, metaFolder, journalTags),
+      loadSnapshotChain(environment.files, metaFolder, checkedTags),
+      chainStartFor(environment.files, metaFolder, filenames, skippedEntries),
     );
     if (broken.length > 0) {
       return reportProblems(
@@ -125,7 +203,7 @@ export async function runCheckMigrationSnapshots(
       );
     }
     environment.log(
-      `All ${journalTags.length} journal entries have a matching, correctly-chained snapshot file.`,
+      describeSuccess(fromIndex, checkedTags.length, skippedEntries.length),
     );
     return 0;
   } catch (error) {
