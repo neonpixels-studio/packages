@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readSnapshotsOptions } from "../src/migrations/options.ts";
+import {
+  parseFromIndex,
+  readSnapshotsOptions,
+} from "../src/migrations/options.ts";
 import { parseJournal } from "../src/migrations/journal.ts";
 import {
   findBrokenChainLinks,
@@ -318,7 +321,7 @@ describe("--from", () => {
         [`${META}/_journal.json`]: JOURNAL,
       });
       expect(
-        await runCheckMigrationSnapshots(["--from", value], testEnvironment),
+        await runCheckMigrationSnapshots([`--from=${value}`], testEnvironment),
       ).toBe(1);
       expect(errors.join("\n")).toContain("--from");
     },
@@ -332,6 +335,52 @@ describe("--from", () => {
       await runCheckMigrationSnapshots(["--from", "2"], testEnvironment),
     ).toBe(1);
     expect(errors.join("\n")).toContain("beyond the last journal idx (1)");
+  });
+
+  it("fails loudly when a skipped snapshot cannot be read", async () => {
+    const { testEnvironment, errors } = run({
+      [`${META}/_journal.json`]: JOURNAL_OF_THREE,
+      [`${META}/0001_snapshot.json`]: snapshot("b", "a"),
+      [`${META}/0002_snapshot.json`]: snapshot("c", "b"),
+    });
+    const readText = testEnvironment.files.readText;
+    testEnvironment.files.readText = (path) => {
+      if (path.endsWith("0001_snapshot.json")) {
+        throw new Error("EACCES: denied");
+      }
+      return readText(path);
+    };
+    expect(
+      await runCheckMigrationSnapshots(["--from", "2"], testEnvironment),
+    ).toBe(1);
+    expect(errors.join("\n")).toContain("EACCES");
+  });
+
+  it("does not report skipped entries when the journal starts at the index", async () => {
+    const { testEnvironment, log } = run({
+      [`${META}/_journal.json`]: journalJson([
+        { idx: 1, tag: "0001_b", when: 2 },
+      ]),
+      [`${META}/0001_snapshot.json`]: snapshot("b", ROOT_SNAPSHOT_PREV_ID),
+    });
+    expect(
+      await runCheckMigrationSnapshots(["--from", "1"], testEnvironment),
+    ).toBe(0);
+    expect(log.join("\n")).not.toContain("not checked");
+  });
+
+  it.each([
+    ["-1", false],
+    ["1.5", false],
+    ["", false],
+    ["007", 7],
+    ["0", 0],
+  ])("parseFromIndex(%j)", (value, expected) => {
+    if (expected === false) {
+      expect(() => parseFromIndex(value)).toThrow("--from");
+      return;
+    }
+    expect(parseFromIndex(value)).toBe(expected);
   });
 
   it("reads --from as a number and defaults it to 0", () => {

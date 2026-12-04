@@ -84,13 +84,17 @@ function assertFromIndexInJournal(
 function readAnchor(
   files: MigrationFiles,
   metaFolder: string,
+  filenames: string[],
   tag: string,
 ): SnapshotAnchor | undefined {
+  const filename = snapshotFilenameForTag(tag);
+  if (!filename || !filenames.includes(filename)) {
+    return undefined;
+  }
+  const path = join(metaFolder, filename);
+  const text = files.readText(path);
   try {
-    const path = join(metaFolder, snapshotFilenameForTag(tag) ?? "");
-    const snapshot = parseJsonFile(files.readText(path), path) as {
-      id?: unknown;
-    } | null;
+    const snapshot = parseJsonFile(text, path) as { id?: unknown } | null;
     return typeof snapshot?.id === "string"
       ? { tag, id: snapshot.id }
       : undefined;
@@ -105,13 +109,14 @@ function readAnchor(
 function chainStartFor(
   files: MigrationFiles,
   metaFolder: string,
+  filenames: string[],
   skippedEntries: JournalEntry[],
 ): ChainStart {
   const lastSkipped = skippedEntries.at(-1);
   if (!lastSkipped) {
     return { kind: "root" };
   }
-  const previous = readAnchor(files, metaFolder, lastSkipped.tag);
+  const previous = readAnchor(files, metaFolder, filenames, lastSkipped.tag);
   return previous ? { kind: "after", previous } : { kind: "unanchored" };
 }
 
@@ -122,7 +127,7 @@ function describeSuccess(
   checkedCount: number,
   skippedCount: number,
 ): string {
-  if (fromIndex === 0) {
+  if (skippedCount === 0) {
     return `All ${checkedCount} journal entries ${PASSED_SUFFIX}.`;
   }
   const skippedWord = skippedCount === 1 ? "entry" : "entries";
@@ -187,7 +192,7 @@ export async function runCheckMigrationSnapshots(
     }
     const broken = findBrokenChainLinks(
       loadSnapshotChain(environment.files, metaFolder, checkedTags),
-      chainStartFor(environment.files, metaFolder, skippedEntries),
+      chainStartFor(environment.files, metaFolder, filenames, skippedEntries),
     );
     if (broken.length > 0) {
       return reportProblems(
