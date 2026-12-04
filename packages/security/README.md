@@ -153,14 +153,15 @@ export default defineNitroPlugin((nitroApp) => {
       );
     }
   });
-  nitroApp.hooks.hook("beforeResponse", (event) => {
-    if (getResponseHeader(event, "Content-Security-Policy")) {
-      return;
-    }
+  // Runs first for every request. A rendered page overwrites this policy in
+  // render:html above.
+  nitroApp.hooks.hook("request", (event) => {
     sendPolicy(event);
   });
 });
 ```
+
+The no-nonce policy is set in the `request` hook rather than `beforeResponse` because h3 skips `beforeResponse` for redirects and for responses a handler sends itself, which would leave them without a Content-Security-Policy. Apps on the Nuxt layer get this from `@neon-pixels/nuxt-base`, whose `cspNonce` plugin already does it.
 
 And a server-only Nuxt plugin, `app/plugins/cspNonce.server.ts`, that stamps the head script tags unhead resolves, including `bodyOpen` scripts the Nitro plugin does not touch:
 
