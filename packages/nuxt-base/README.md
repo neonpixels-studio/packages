@@ -213,14 +213,16 @@ The entry can also be imported from server code (a Nitro route or plugin). No mo
 
 Both call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them before importing the entry, and import it dynamically so the stubs are in place first:
 
+- Importing the entry always needs `defineNitroPlugin` stubbed, because it loads the `cspNonce` plugin module, which calls it on import (even if you only use `useSiteUrl`).
 - `useSiteUrl` needs `useRuntimeConfig` (returning `{ public: { siteUrl } }`) and `createError`.
-- `cspNonce` calls `defineNitroPlugin` on import, and when its hooks run it needs `useRuntimeConfig` (with a `csp` entry) and `setResponseHeader`.
+- When the `cspNonce` hooks run, they need `useRuntimeConfig` (with a `csp` entry) and `setResponseHeader`.
 
 ```ts
 vi.stubGlobal("useRuntimeConfig", () => ({
   public: { siteUrl: "https://example.com" },
 }));
-vi.stubGlobal("createError", (input) =>
+vi.stubGlobal("defineNitroPlugin", (plugin: unknown) => plugin);
+vi.stubGlobal("createError", (input: { statusMessage: string }) =>
   Object.assign(new Error(input.statusMessage), input),
 );
 
