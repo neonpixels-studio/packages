@@ -21,7 +21,7 @@ const reverificationError = () =>
 
 function clerkError(...codes: string[]) {
   return Object.assign(new Error("Clerk request failed"), {
-    status: 403,
+    status: HTTP_FORBIDDEN,
     errors: codes.map((code) => ({ code, message: code })),
   });
 }

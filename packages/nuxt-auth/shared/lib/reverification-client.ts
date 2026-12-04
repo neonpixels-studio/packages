@@ -32,18 +32,20 @@ function codeOf(error: CaughtError): unknown {
   return error.data?.data?.code ?? error.data?.code;
 }
 
+function hasClerkReverificationCode(entry: unknown): boolean {
+  if (typeof entry !== "object" || entry === null) {
+    return false;
+  }
+  return (entry as { code?: unknown }).code === CLERK_REVERIFICATION_ERROR_CODE;
+}
+
 // Clerk SDK calls reject with a ClerkAPIResponseError whose `errors` array
 // holds the code, the same shape Clerk's own reverification hook matches.
 function isClerkReverificationError(error: CaughtError): boolean {
   if (!Array.isArray(error.errors)) {
     return false;
   }
-  return error.errors.some(
-    (entry) =>
-      typeof entry === "object" &&
-      entry !== null &&
-      (entry as { code?: unknown }).code === CLERK_REVERIFICATION_ERROR_CODE,
-  );
+  return error.errors.some(hasClerkReverificationCode);
 }
 
 function isLayerReverificationError(error: CaughtError): boolean {
