@@ -28,9 +28,12 @@ afterEach(() => {
   }
 });
 
-const CONFIG_ONLY_PACKAGES = [
+// Run only from GitHub workflows (a reusable workflow's scripts-version input), which fallow does not trace to a dependency.
+const WORKFLOW_ONLY_PACKAGE = "@neon-pixels/scripts";
+const PRESET_IGNORED_PACKAGES = [
   "@neon-pixels/fallow-config",
   "@neon-pixels/prettier-config",
+  WORKFLOW_ONLY_PACKAGE,
   "@neon-pixels/tsconfig",
 ];
 // A dependency nothing in the fixture uses, the control case for every check.
@@ -57,7 +60,7 @@ function createConsumerProject(consumerConfig: object): string {
 
 function writeConsumerSources(projectDir: string): void {
   const devDependencies = Object.fromEntries(
-    [...CONFIG_ONLY_PACKAGES, UNUSED_PACKAGE].map((name) => [name, "*"]),
+    [...PRESET_IGNORED_PACKAGES, UNUSED_PACKAGE].map((name) => [name, "*"]),
   );
   writeFileSync(
     join(projectDir, "package.json"),
@@ -75,6 +78,11 @@ function writeConsumerSources(projectDir: string): void {
   );
   mkdirSync(join(projectDir, "src"));
   writeFileSync(join(projectDir, "src/index.ts"), "export const value = 1;\n");
+  mkdirSync(join(projectDir, ".github/workflows"), { recursive: true });
+  writeFileSync(
+    join(projectDir, ".github/workflows/ci.yml"),
+    "name: ci\non: push\njobs:\n  deploy:\n    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@main\n    with:\n      scripts-version: 0.0.0\n",
+  );
 }
 
 function assertDependencyReport(
@@ -132,8 +140,8 @@ describe("base config file", () => {
     expect(baseConfig.health).toEqual({ maxCyclomatic: 20, maxCognitive: 15 });
   });
 
-  it("lists the packages that are referenced only from config files", () => {
-    expect(baseConfig.ignoreDependencies).toEqual(CONFIG_ONLY_PACKAGES);
+  it("lists the packages that are referenced only from config or workflow files", () => {
+    expect(baseConfig.ignoreDependencies).toEqual(PRESET_IGNORED_PACKAGES);
   });
 
   it("holds nothing that is specific to one app", () => {
@@ -202,20 +210,21 @@ describe("extended by a consumer through npm:", () => {
 });
 
 describe("unused dependency check on a consumer", () => {
-  it("does not report config-only packages as unused", () => {
+  it("does not report config-only or workflow-only packages as unused", () => {
     const projectDir = createConsumerProject({ ...EXTENDS_BASE });
     const unused = findUnusedDependencies(projectDir);
 
     expect(unused).toEqual([UNUSED_PACKAGE]);
   });
 
-  it("reports the extends and prettier packages when the preset is not extended", () => {
+  it("reports the config-only and workflow-only packages when the preset is not extended", () => {
     const projectDir = createConsumerProject({});
     const unused = findUnusedDependencies(projectDir);
 
     expect(unused).toEqual([
       "@neon-pixels/fallow-config",
       "@neon-pixels/prettier-config",
+      WORKFLOW_ONLY_PACKAGE,
       UNUSED_PACKAGE,
     ]);
   });
@@ -223,7 +232,7 @@ describe("unused dependency check on a consumer", () => {
   it("keeps the preset's packages used when the consumer repeats them", () => {
     const projectDir = createConsumerProject({
       ...EXTENDS_BASE,
-      ignoreDependencies: [...CONFIG_ONLY_PACKAGES, UNUSED_PACKAGE],
+      ignoreDependencies: [...PRESET_IGNORED_PACKAGES, UNUSED_PACKAGE],
     });
 
     expect(findUnusedDependencies(projectDir)).toEqual([]);
@@ -238,6 +247,7 @@ describe("unused dependency check on a consumer", () => {
     expect(findUnusedDependencies(projectDir)).toEqual([
       "@neon-pixels/fallow-config",
       "@neon-pixels/prettier-config",
+      WORKFLOW_ONLY_PACKAGE,
     ]);
   });
 });

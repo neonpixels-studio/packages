@@ -33,6 +33,7 @@ Because arrays are replaced, setting your own `ignoreDependencies` drops the bas
   "ignoreDependencies": [
     "@neon-pixels/fallow-config",
     "@neon-pixels/prettier-config",
+    "@neon-pixels/scripts",
     "@neon-pixels/tsconfig",
     "vue"
   ]
@@ -49,13 +50,16 @@ Because arrays are replaced, setting your own `ignoreDependencies` drops the bas
 
 ### Packages treated as used
 
-`ignoreDependencies` lists the `@neon-pixels` packages that an app references only from non-JavaScript config, so fallow sees no import (and `fallow fix` would otherwise delete them from `package.json`):
+`ignoreDependencies` lists the `@neon-pixels` packages that an app references only from non-JavaScript config or from GitHub workflows, so fallow sees no import (and `fallow fix` would otherwise delete them from `package.json`):
 
 | Package                        | Referenced from                        |
 | ------------------------------ | -------------------------------------- |
 | `@neon-pixels/fallow-config`   | the `npm:` extends in `.fallowrc.json` |
 | `@neon-pixels/prettier-config` | the `prettier` key in `package.json`   |
+| `@neon-pixels/scripts`         | GitHub workflows only (see below)      |
 | `@neon-pixels/tsconfig`        | `extends` in `tsconfig.json`           |
+
+`@neon-pixels/scripts` is run by its bin names from the reusable workflows (through their `scripts-version` input), so no import or `package.json` script mentions it. Without the entry, fallow reports it as an unused devDependency and `fallow fix` removes it.
 
 fallow already follows `extends` in `tsconfig*.json` files it finds (checked with fallow 3.45), so `@neon-pixels/tsconfig` is listed only as a safeguard for setups where the extending file is not scanned. Packages imported from JavaScript or TypeScript (such as `eslint-config` from `eslint.config.js`) are not listed, because fallow sees those imports.
 
