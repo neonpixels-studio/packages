@@ -165,7 +165,29 @@ describe("reusable lighthouse workflow", () => {
       ]);
     });
 
-    it("fails the step when lhci fails", () => {
+    it("fails the step, without the fallback, when the caller's lhci fails", () => {
+      withTemporaryDirectory("np-lhci-", (directory) => {
+        const bin = join(directory, "lhci");
+        writeFileSync(
+          bin,
+          `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\nexit 1\n`,
+          { mode: 0o755 },
+        );
+        const result = runScript(
+          script,
+          {
+            LHCI_BIN: bin,
+            CONFIG_PATH: "./lighthouserc.cjs",
+            FALLBACK_LHCI_VERSION: pinned,
+          },
+          { npx: "" },
+        );
+        expect(result.status).not.toBe(0);
+        expect(result.calls.npx).toEqual([]);
+      });
+    });
+
+    it("fails the step when the pinned lhci fails", () => {
       const result = runScript(
         script,
         {
@@ -177,6 +199,15 @@ describe("reusable lighthouse workflow", () => {
       );
       expect(result.status).not.toBe(0);
     });
+  });
+
+  it("uploads the full reports even when the audit fails, from a pinned action", () => {
+    const step = stepBlocks(LIGHTHOUSE).find((block) =>
+      block.includes("      - name: Upload the Lighthouse reports\n"),
+    );
+    expect(step).toContain("if: always()");
+    expect(step).toContain("path: .lighthouseci\n");
+    expect(step).toMatch(/actions\/upload-artifact@[0-9a-f]{40} #/);
   });
 
   it("uploads the assertion results from the unchanged path", () => {

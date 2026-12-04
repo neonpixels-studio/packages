@@ -103,7 +103,8 @@ jobs:
           DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
       # Runs the @lhci/cli the caller installed, so the audit uses the
       # Lighthouse version the caller's own `lhci autorun` does. Only a caller
-      # with no @lhci/cli gets the pinned fallback. Thresholds come from the
+      # with no @lhci/cli gets the pinned fallback (its own dependencies resolve
+      # fresh from the registry, so installing @lhci/cli is the reproducible path). Thresholds come from the
       # caller's config file, never from this workflow.
       - name: Lighthouse CI
         env:
@@ -123,7 +124,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lighthouse-results
+          name: ${{ env.ASSERTION_ARTIFACT }}-reports
           path: .lighthouseci
           if-no-files-found: ignore
           retention-days: 7
