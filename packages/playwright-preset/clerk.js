@@ -11,7 +11,7 @@ const SETUP_FILE_PATTERN = /auth\.setup\.[cm]?[jt]s$/;
 
 const SESSION_SETTLE_TIMEOUT_MS = 15_000;
 const SESSION_POLL_INTERVAL_MS = 100;
-const NAVIGATION_ERROR_PATTERN = /Execution context was destroyed|navigation/i;
+const NAVIGATION_ERROR_PATTERN = /Execution context was destroyed/;
 
 // @clerk/testing reads the standard CLERK_* names; Nuxt apps use these.
 const CLERK_ENV_ALIASES = [
@@ -56,20 +56,33 @@ function hasSignedInClerkUser() {
 
 // A full-page redirect can destroy the execution context mid-evaluate;
 // treat that as "not signed in yet" so the next pass reports the new URL.
-async function readSignedInClerkUser(page) {
+function isNavigationError(error) {
+  return NAVIGATION_ERROR_PATTERN.test(error?.message ?? "");
+}
+
+async function readSignedInClerkUser(page, remainingMilliseconds) {
   try {
-    return await page.evaluate(hasSignedInClerkUser);
+    return await Promise.race([
+      page.evaluate(hasSignedInClerkUser),
+      pause(remainingMilliseconds).then(() => false),
+    ]);
   } catch (error) {
-    if (!NAVIGATION_ERROR_PATTERN.test(error?.message ?? "")) {
-      throw error;
+    if (isNavigationError(error)) {
+      return false;
     }
-    return false;
+    throw error;
   }
 }
 
-function signInFailure(protectedPath, landedPathname, detail = "") {
+function signInFailure(protectedPath, landedPathname) {
   return new Error(
-    `Clerk sign-in failed: expected ${protectedPath}, landed on ${landedPathname}.${detail}`,
+    `Clerk sign-in failed: expected ${protectedPath}, landed on ${landedPathname}.`,
+  );
+}
+
+function sessionTimeoutFailure(protectedPath) {
+  return new Error(
+    `Clerk sign-in failed: no signed-in Clerk user appeared on ${protectedPath} within ${SESSION_SETTLE_TIMEOUT_MS}ms.`,
   );
 }
 
@@ -90,17 +103,13 @@ async function waitForSettledSession(page, protectedPath) {
       throw signInFailure(protectedPath, landedPathname);
     }
     if (
-      (await readSignedInClerkUser(page)) &&
+      (await readSignedInClerkUser(page, deadline - Date.now())) &&
       new URL(page.url()).pathname === protectedPath
     ) {
       return;
     }
     if (Date.now() >= deadline) {
-      throw signInFailure(
-        protectedPath,
-        landedPathname,
-        ` No signed-in Clerk user appeared within ${SESSION_SETTLE_TIMEOUT_MS}ms.`,
-      );
+      throw sessionTimeoutFailure(protectedPath);
     }
     await pause(SESSION_POLL_INTERVAL_MS);
   }

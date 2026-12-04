@@ -303,6 +303,52 @@ describe("authenticate", () => {
     expect(calls.some((call) => call.startsWith("storageState"))).toBe(false);
   });
 
+  it("keeps polling when a same-path navigation destroys the evaluate context", async () => {
+    vi.useFakeTimers();
+    const { calls, page, clerkTesting } = createFakes();
+    let attempts = 0;
+    page.evaluate = async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error("Execution context was destroyed");
+      }
+      return true;
+    };
+
+    const pending = authenticate({
+      ...SETUP_OPTIONS,
+      page,
+      clerkTesting,
+    } as never);
+    await vi.advanceTimersByTimeAsync(300);
+    await pending;
+
+    expect(calls.at(-1)).toBe(`storageState ${AUTH_STATE_FILE}`);
+  });
+
+  it("times out when evaluate never resolves", async () => {
+    vi.useFakeTimers();
+    const { page, clerkTesting } = createFakes();
+    page.evaluate = () => new Promise(() => {});
+
+    const assertion = expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("no signed-in Clerk user appeared");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await assertion;
+  });
+
+  it("rethrows a navigation-named error that is not a destroyed context", async () => {
+    const { page, clerkTesting } = createFakes();
+    page.evaluate = async () => {
+      throw new Error("Navigation failed because page crashed!");
+    };
+
+    await expect(
+      authenticate({ ...SETUP_OPTIONS, page, clerkTesting } as never),
+    ).rejects.toThrow("page crashed");
+  });
+
   it("surfaces an evaluate error that is not a navigation", async () => {
     const { calls, page, clerkTesting } = createFakes();
     page.evaluate = async () => {
@@ -340,7 +386,7 @@ describe("authenticate", () => {
     } as never);
     let settled = false;
     const assertion = expect(pending).rejects.toThrow(
-      "No signed-in Clerk user appeared within 15000ms.",
+      "no signed-in Clerk user appeared on /dashboard within 15000ms",
     );
     pending.catch(() => {}).finally(() => (settled = true));
     await vi.advanceTimersByTimeAsync(14_000);
