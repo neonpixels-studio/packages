@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   inputNames,
@@ -7,6 +9,7 @@ import {
   statusOf,
   stepBlocks,
   stepScript,
+  withTemporaryDirectory,
 } from "./helpers.ts";
 
 const LIGHTHOUSE = readText(".github/workflows/lighthouse.yml");
@@ -99,9 +102,130 @@ describe("reusable lighthouse workflow", () => {
     expect(LIGHTHOUSE).not.toContain("secrets: inherit");
   });
 
-  it("runs the caller's config through the pinned Lighthouse CI action", () => {
-    expect(LIGHTHOUSE).toContain("configPath: ${{ inputs.config-path }}");
-    expect(LIGHTHOUSE).toMatch(/treosh\/lighthouse-ci-action@[0-9a-f]{40} #/);
+  it("no longer uses the bundled Lighthouse CI action", () => {
+    expect(LIGHTHOUSE).not.toContain("treosh/lighthouse-ci-action");
+  });
+
+  it("passes the caller's config path through the environment, not the script", () => {
+    const step = stepBlocks(LIGHTHOUSE).find((block) =>
+      block.includes("      - name: Lighthouse CI\n"),
+    );
+    expect(step).toContain("CONFIG_PATH: ${{ inputs.config-path }}");
+    expect(step).toContain("LHCI_BIN: node_modules/.bin/lhci\n");
+    expect(stepScript(LIGHTHOUSE, "Lighthouse CI")).not.toContain("${{");
+  });
+
+  describe("Lighthouse CI step", () => {
+    const script = stepScript(LIGHTHOUSE, "Lighthouse CI");
+    const pinned = LIGHTHOUSE.match(/FALLBACK_LHCI_VERSION: (\S+)/)?.[1] ?? "";
+
+    it("pins an exact fallback version", () => {
+      expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
+    });
+
+    const CONFIG = "./lighthouserc.cjs";
+
+    function lhciEnvironment(lhciBin: string): Record<string, string> {
+      return {
+        LHCI_BIN: lhciBin,
+        CONFIG_PATH: CONFIG,
+        FALLBACK_LHCI_VERSION: pinned,
+      };
+    }
+
+    function writeFakeLhci(
+      directory: string,
+      body: string,
+      mode = 0o755,
+    ): string {
+      const lhciPath = join(directory, "lhci");
+      writeFileSync(
+        lhciPath,
+        `#!/bin/bash\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\n${body}\n`,
+        { mode },
+      );
+      return lhciPath;
+    }
+
+    it("runs the caller's installed lhci with the caller's config", () => {
+      withTemporaryDirectory("np-lhci-", (directory) => {
+        const lhciPath = writeFakeLhci(
+          directory,
+          `echo "$@" >> "${directory}/calls"`,
+        );
+        const result = runScript(script, lhciEnvironment(lhciPath), {
+          npx: "",
+        });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("caller's @lhci/cli 9.9.9");
+        expect(result.calls.npx).toEqual([]);
+        expect(readFileSync(join(directory, "calls"), "utf-8")).toBe(
+          `autorun --config=${CONFIG}\n`,
+        );
+      });
+    });
+
+    it("falls back to the pinned version, and logs it, when the caller has none", () => {
+      const result = runScript(script, lhciEnvironment("/nonexistent/lhci"), {
+        npx: "",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`pinned @lhci/cli ${pinned}`);
+      expect(result.calls.npx).toEqual([
+        `--yes @lhci/cli@${pinned} autorun --config=${CONFIG}`,
+      ]);
+    });
+
+    it("falls back when the caller's lhci is not executable", () => {
+      withTemporaryDirectory("np-lhci-", (directory) => {
+        const lhciPath = writeFakeLhci(
+          directory,
+          `echo ran >> "${directory}/calls"`,
+          0o644,
+        );
+        const result = runScript(script, lhciEnvironment(lhciPath), {
+          npx: "",
+        });
+        expect(result.status).toBe(0);
+        expect(result.calls.npx).toHaveLength(1);
+        expect(existsSync(join(directory, "calls"))).toBe(false);
+      });
+    });
+
+    it("fails the step, without the fallback, when the caller's lhci fails", () => {
+      withTemporaryDirectory("np-lhci-", (directory) => {
+        const lhciPath = writeFakeLhci(directory, "exit 1");
+        const result = runScript(script, lhciEnvironment(lhciPath), {
+          npx: "",
+        });
+        expect(result.status).not.toBe(0);
+        expect(result.calls.npx).toEqual([]);
+      });
+    });
+
+    it("fails the step when the pinned lhci fails", () => {
+      const result = runScript(script, lhciEnvironment("/nonexistent/lhci"), {
+        npx: "exit 1",
+      });
+      expect(result.status).not.toBe(0);
+    });
+  });
+
+  it("uploads the full reports even when the audit fails, from a pinned action", () => {
+    const step = stepBlocks(LIGHTHOUSE).find((block) =>
+      block.includes("      - name: Upload the Lighthouse reports\n"),
+    );
+    expect(step).toContain("if: always()");
+    expect(step).toContain("path: .lighthouseci\n");
+    expect(step).toMatch(/actions\/upload-artifact@[0-9a-f]{40} #/);
+  });
+
+  it("uploads the assertion results from the unchanged path", () => {
+    const step = stepBlocks(LIGHTHOUSE).find((block) =>
+      block.includes("      - name: Upload the assertion results\n"),
+    );
+    expect(step).toContain("name: ${{ env.ASSERTION_ARTIFACT }}\n");
+    expect(step).toContain("path: .lighthouseci/assertion-results.json");
   });
 
   it("keeps issues: write out of the job that builds the caller's code", () => {
@@ -226,6 +350,11 @@ describe("README", () => {
       );
     },
   );
+
+  it("states which @lhci/cli the Lighthouse workflow runs", () => {
+    expect(README).toContain("the caller's own installed `@lhci/cli`");
+    expect(README).toContain("pinned fallback");
+  });
 
   it("documents the optional dotenvx secret, passed by name", () => {
     expect(README).toMatch(/^\| `DOTENV_PRIVATE_KEY_E2E` +\| no +\|/m);
