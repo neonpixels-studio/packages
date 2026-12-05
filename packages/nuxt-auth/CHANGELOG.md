@@ -1,5 +1,19 @@
 # @neon-pixels/nuxt-auth
 
+## 0.10.0
+
+### Minor Changes
+
+- 28ad55c: Add the auto-imported `useReturnPath()` composable, which keeps the safe `return_to` path through Clerk's multi-step sign-in (where the query parameter is dropped after the first step). The README login example now uses it.
+- 5c57b93: Add a `./testing` entry that re-exports `requireAuth`, `assertRecentReverification`, and `verifySessionToken` and adds `buildSessionAuthContext` for building a session auth context, so an app's unit tests can import them by package name. `./build` now also exports `isClerkWebhookRequest` and the `AuthErrorDetails` and `ClerkWebhookPayload` types.
+
+### Patch Changes
+
+- a501a13: `useReverification` now also opens the prompt and retries once when a Clerk SDK call fails with Clerk's own `session_reverification_required` error, not only the layer's 403.
+- Updated dependencies [a5b021a]
+- Updated dependencies [3b2764a]
+  - @neon-pixels/nuxt-base@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

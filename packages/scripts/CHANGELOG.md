@@ -1,5 +1,17 @@
 # @neon-pixels/scripts
 
+## 0.10.0
+
+### Minor Changes
+
+- 8f9086e: The reusable `lighthouse.yml` now runs the caller's own installed `@lhci/cli` (a pinned version when the caller has none) instead of the bundled Lighthouse CI action, so audit scores match the caller's own `lhci autorun`.
+- ccb19f8: Add `np-check-scripts-version`, which fails when a `scripts-version` input in `.github/workflows` differs from the installed `@neon-pixels/scripts` version, and reports expression values as not checkable.
+- 7000cca: Add a `--from <idx>` option to `np-check-migration-snapshots` so repositories whose early migrations have no snapshots can check from a given migration onward.
+
+### Patch Changes
+
+- a766408: Anchor the synced gitleaks `clerk-secret-key` rule at a word boundary so identifiers that merely contain `sk_live_` or `sk_test_` (such as `task_test_...`) no longer block commits.
+
 ## 0.9.0
 
 ### Minor Changes

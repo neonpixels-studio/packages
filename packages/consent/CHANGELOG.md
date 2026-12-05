@@ -1,5 +1,15 @@
 # @neon-pixels/consent
 
+## 0.10.0
+
+### Minor Changes
+
+- c231a62: Export `disableGoogleAnalytics(window, measurementId)`, which turns Google Analytics off for a measurement id by setting the `ga-disable-<id>` flag without writing to storage or cookies. `deny()` uses it internally and behaves as before.
+
+### Patch Changes
+
+- acf569e: Stop a legacy consent value from outliving a write that storage refused: `createBrowserStorage` now reports whether a write was saved, migrating a legacy value behaves as it does for storage that throws, and `grant()` and `deny()` remove the current and legacy keys before writing.
+
 ## 0.9.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @neon-pixels/stripe
 
+## 0.10.0
+
+### Minor Changes
+
+- d4a14e4: `createStripeClient` takes an optional second argument of Stripe client options (such as `apiVersion`) and passes it to the `Stripe` constructor. With no options the call is unchanged.
+
 ## 0.9.0
 
 No changes in this release.

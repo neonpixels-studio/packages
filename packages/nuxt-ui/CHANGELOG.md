@@ -1,5 +1,24 @@
 # @neon-pixels/nuxt-ui
 
+## 0.10.0
+
+### Minor Changes
+
+- f4e07a9: Add an optional `--ui-link` token for link text (the consent banner's privacy link and `UiCookieSettingsLink`), falling back to `--ui-accent` so apps that do not set it render the same and get no missing-token warning. It is exported as `OPTIONAL_UI_TOKENS`. `UiCookieSettingsLink` gains an `inherit` prop that renders it with the color and text decoration of its surroundings, and the testing stub accepts it.
+- 9f8eb37: Keep a theme or accent chosen after start and before `syncFromAccount()` resolves instead of overwriting it with the account's value (the account's value still applies to the other field), and pass `save()` a second argument listing the fields changed since the previous save (collapsed saves get the union). Adapters written for the one-argument form keep working. Breaking for types only: code that calls `adapter.save(snapshot)` directly must now pass the `changed` argument; adapters can use `changed` to avoid writing a field the device never loaded from the account.
+- 1c6e785: `UiModal` has an opt-in `closable` prop that adds a close button to the header, with a `close-label` prop for its accessible name (default "Close"). It closes the modal like Escape and emits `close` with the new reason `"close-button"`. It is not shown when `dismissible` is `false`. The `UiModal` testing stub accepts both props. Code that handles `ModalCloseReason` exhaustively needs a `"close-button"` case.
+
+### Patch Changes
+
+- 94cc719: Typecheck the layer in an app that sets `appearance: false`. `isAppearanceOff` and `resolveAppearanceConfig` now accept the `boolean` Nuxt can infer from `defineAppConfig({ appearance: false })`, and `appearance: true` fails at run time with a message that names `appConfig.appearance`.
+- 0933f71: `UiModal` now stays open when the browser closes a non-dismissible dialog (for example a second Escape with focus outside the panel): it shows the dialog again and emits neither `update:open` nor `close`. The dialog also sets `margin: auto`, so it stays centered under a stylesheet that zeroes element margins.
+- Updated dependencies [c231a62]
+- Updated dependencies [acf569e]
+- Updated dependencies [a5b021a]
+- Updated dependencies [3b2764a]
+  - @neon-pixels/consent@0.10.0
+  - @neon-pixels/nuxt-base@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

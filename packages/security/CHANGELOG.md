@@ -1,5 +1,12 @@
 # @neon-pixels/security
 
+## 0.10.0
+
+### Patch Changes
+
+- 17522ca: Allow Clerk's bot-protection hosts in both Nuxt presets: `https://*.protect.clerk.com` in `script-src` and `frame-src`, and `https://*.protect.clerk.com:*` in `connect-src` (the only wildcard port). `nuxtPolicy` previously blocked them; `nuxtReportOnlyPolicy` now uses the wildcard instead of `cdn.protect.clerk.com` and `*.client.protect.clerk.com`.
+- 40ad252: The README's Nitro plugin example now sets the no-nonce policy in the `request` hook instead of `beforeResponse`, so redirects and responses a handler sends itself are no longer left without a Content-Security-Policy.
+
 ## 0.9.0
 
 No changes in this release.
