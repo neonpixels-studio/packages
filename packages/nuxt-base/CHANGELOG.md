@@ -1,5 +1,19 @@
 # @neon-pixels/nuxt-base
 
+## 0.10.0
+
+### Minor Changes
+
+- 3b2764a: Add a `./testing` entry that re-exports the server `useSiteUrl` util and the `cspNonce` Nitro plugin, so an app's unit tests can import them by package name.
+
+### Patch Changes
+
+- a5b021a: The `./build` entry can now be imported from server code: no module under `shared/lib` spells out the `process.env.SENTRY_*` text that `nitro.replace` rewrites.
+- Updated dependencies [17522ca]
+- Updated dependencies [40ad252]
+  - @neon-pixels/security@0.10.0
+  - @neon-pixels/sentry@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes
