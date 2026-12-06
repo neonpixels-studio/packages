@@ -1,11 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +13,8 @@ const PACKAGE_NAME = "@neon-pixels/fallow-config";
 const FALLOW_TIMEOUT_MS = 30_000;
 const FALLOW_SCHEMA_URL = "https://fallow.tools/schema.json";
 const EXTENDS_BASE = { extends: `npm:${PACKAGE_NAME}` };
+
+const PUBLISHED_FILES = ["package.json", ...packageJson.files];
 
 const projectDirs: string[] = [];
 
@@ -44,12 +40,19 @@ const UNUSED_DEPENDENCY_KEYS = [
   "unused_optional_dependencies",
 ];
 
+// Copied rather than symlinked: fallow 3.52 refuses to read a package.json that resolves outside its node_modules package.
+function installPresetPackage(projectDir: string): void {
+  const installedDir = join(projectDir, "node_modules", PACKAGE_NAME);
+  mkdirSync(installedDir, { recursive: true });
+  for (const fileName of PUBLISHED_FILES) {
+    cpSync(join(PACKAGE_DIR, fileName), join(installedDir, fileName));
+  }
+}
+
 function createConsumerProject(consumerConfig: object): string {
   const projectDir = mkdtempSync(join(tmpdir(), "fallow-config-"));
   projectDirs.push(projectDir);
-  const scopeDir = join(projectDir, "node_modules", "@neon-pixels");
-  mkdirSync(scopeDir, { recursive: true });
-  symlinkSync(PACKAGE_DIR, join(scopeDir, "fallow-config"), "dir");
+  installPresetPackage(projectDir);
   writeFileSync(
     join(projectDir, ".fallowrc.json"),
     JSON.stringify(consumerConfig),
