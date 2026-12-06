@@ -1,5 +1,11 @@
 # @neon-pixels/fallow-config
 
+## 0.10.0
+
+### Patch Changes
+
+- ca70fe1: Treat `@neon-pixels/scripts` as used: it is run only from GitHub workflows, so fallow no longer reports it as an unused devDependency or removes it with `fallow fix`.
+
 ## 0.9.0
 
 ### Patch Changes
