@@ -35,7 +35,7 @@
   },
   "peerDependencies": {
     "@electric-sql/pglite": "^0.5.16 || ^0.6.0",
-    "@neondatabase/serverless": "^1.2.0",
+    "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.0"
   },
   "peerDependenciesMeta": {
@@ -44,8 +44,8 @@
     }
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.0",
-    "@neondatabase/serverless": "^1.2.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.4"
   }
 }
