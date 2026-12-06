@@ -282,7 +282,9 @@ describe("through the callers app code uses", () => {
       join(dirname(appEntry), "composables/fetch.js"),
       "utf8",
     );
-    expect(nuxtSource).toContain('import { $fetch } from "#build/fetch"');
+    expect(nuxtSource).toMatch(
+      /import \{ \$fetch(?: as \$fetch\$1)? \} from "#build\/fetch"/,
+    );
     expect(nuxtSource).toContain("customFetch || $fetch");
     const nuxtFetch = ofetch.create({ baseURL: "/" });
     await nuxtFetch("/api/use-fetch", { query: { page: 2 } });

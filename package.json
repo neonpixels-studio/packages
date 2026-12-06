@@ -18,7 +18,7 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10.0.1",
     "@neon-pixels/eslint-config": "workspace:*",
     "@neon-pixels/prettier-config": "workspace:*",
@@ -26,14 +26,14 @@
     "@neon-pixels/tsconfig": "workspace:*",
     "@types/node": "^26.6.11",
     "@types/semver": "^7.8.0",
-    "@vitejs/plugin-vue": "^6.0.11",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
     "husky": "^9.1.7",
-    "pkg-pr-new": "^0.0.94",
+    "pkg-pr-new": "^0.0.95",
     "prettier": "^3.10.1",
     "semver": "^7.8.6",
-    "tsdown": "^0.23.7",
+    "tsdown": "^0.23.8",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"

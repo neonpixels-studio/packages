@@ -38,6 +38,6 @@
     }
   },
   "devDependencies": {
-    "@sentry/core": "^11.18.0"
+    "@sentry/core": "^11.23.0"
   }
 }

@@ -33,7 +33,7 @@
     "drizzle-orm": ">=0.45.0 <1.0.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.0",
+    "@electric-sql/pglite": "^0.6.1",
     "drizzle-orm": "^0.45.4"
   }
 }
