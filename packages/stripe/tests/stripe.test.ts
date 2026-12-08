@@ -9,6 +9,7 @@ import {
   InvalidSignatureError,
   StripeKitError,
   isEntitledStatus,
+  isForReplacedSubscription,
   isSameSecondEvent,
   isStaleEvent,
   MissingSecretKeyError,
@@ -378,6 +379,54 @@ describe("isSameSecondEvent", () => {
   it("is false when nothing was applied yet", () => {
     expect(isSameSecondEvent(event, null)).toBe(false);
     expect(isSameSecondEvent(event, undefined)).toBe(false);
+  });
+});
+
+describe("isForReplacedSubscription", () => {
+  const incoming = { id: "sub_new" };
+
+  it.each(["active", "trialing", "past_due"])(
+    "different id with stored %s is replaced",
+    (status) => {
+      expect(
+        isForReplacedSubscription(incoming, {
+          subscriptionId: "sub_old",
+          status,
+        }),
+      ).toBe(true);
+    },
+  );
+
+  it.each(["canceled", "incomplete_expired", "unpaid"])(
+    "different id with stored %s is not replaced",
+    (status) => {
+      expect(
+        isForReplacedSubscription(incoming, {
+          subscriptionId: "sub_old",
+          status,
+        }),
+      ).toBe(false);
+    },
+  );
+
+  it("same id is not replaced", () => {
+    expect(
+      isForReplacedSubscription(incoming, {
+        subscriptionId: "sub_new",
+        status: "active",
+      }),
+    ).toBe(false);
+  });
+
+  it("nothing stored is not replaced", () => {
+    expect(isForReplacedSubscription(incoming, null)).toBe(false);
+    expect(isForReplacedSubscription(incoming, undefined)).toBe(false);
+    expect(
+      isForReplacedSubscription(incoming, {
+        subscriptionId: null,
+        status: "active",
+      }),
+    ).toBe(false);
   });
 });
 

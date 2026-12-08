@@ -18,9 +18,11 @@ export {
 export {
   extractSubscriptionData,
   isEntitledStatus,
+  isForReplacedSubscription,
   isSameSecondEvent,
   isStaleEvent,
   resolveSubscriptionOwner,
+  type StoredSubscription,
   type SubscriptionData,
   type SubscriptionOwnerLookups,
 } from "./subscriptions.ts";

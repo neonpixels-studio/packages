@@ -94,6 +94,32 @@ export function isSameSecondEvent(
   return event.created * MILLISECONDS_PER_SECOND === lastAppliedAt.getTime();
 }
 
+export type StoredSubscription = {
+  subscriptionId?: string | null;
+  status?: string | null;
+};
+
+/**
+ * True when the event is for a different subscription than the one stored
+ * while the stored one is still entitled. A customer can hold an old
+ * subscription (set to cancel at period end) and a new one at once, and the
+ * old one's later `deleted` event has a newer `created` than the new one's
+ * events, so `isStaleEvent` cannot catch it. False when nothing is stored, so
+ * the first subscription is always applied. Skipped events for a genuinely new
+ * subscription are applied once the stored one's final event lands.
+ */
+export function isForReplacedSubscription(
+  subscription: Pick<Stripe.Subscription, "id">,
+  stored: StoredSubscription | null | undefined,
+): boolean {
+  if (!stored?.subscriptionId || !stored.status) {
+    return false;
+  }
+  return (
+    stored.subscriptionId !== subscription.id && isEntitledStatus(stored.status)
+  );
+}
+
 type EventObject = {
   customer?: string | { id: string } | null;
   metadata?: Record<string, string> | null;
