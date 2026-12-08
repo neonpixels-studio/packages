@@ -111,7 +111,7 @@ function resumeForUrl(): void {
   pausedForUrl = false;
   const replay = Sentry.getReplay();
   if (!replay || resumeMode === undefined) {
-    startReplayNow(requestedScrubPatterns);
+    startReplayNow();
     return;
   }
   if (replay.getReplayId()) {
@@ -154,16 +154,19 @@ function watchUrlChanges(): void {
   urlWatchInstalled = true;
 }
 
+// Resets the sample decision in the queue, not at the call, so a pause that
+// was queued before this start cannot leave the previous session's decision.
 function startReplayForUrl(): void {
+  resumeMode = undefined;
   if (isUrlRestricted()) {
     pausedForUrl = true;
     return;
   }
   pausedForUrl = false;
-  startReplayNow(requestedScrubPatterns);
+  startReplayNow();
 }
 
-function startReplayNow(scrubPatterns: readonly string[]): void {
+function startReplayNow(): void {
   const existingReplay = Sentry.getReplay();
   if (existingReplay) {
     restartReplay(existingReplay);
@@ -172,8 +175,8 @@ function startReplayNow(scrubPatterns: readonly string[]): void {
   Sentry.addIntegration(
     Sentry.replayIntegration({
       ...REPLAY_PRIVACY_OPTIONS,
-      beforeAddRecordingEvent:
-        resolveScrubber(scrubPatterns).scrubRecordingEvent,
+      beforeAddRecordingEvent: resolveScrubber(requestedScrubPatterns)
+        .scrubRecordingEvent,
     }),
   );
 }
@@ -201,7 +204,6 @@ export function startSentryReplay(): Promise<void> {
   const { scrubPatterns } = useRuntimeConfig().public.sentry;
   replayRequested = true;
   requestedScrubPatterns = scrubPatterns;
-  resumeMode = undefined;
   watchUrlChanges();
   return enqueue(() => startReplayForUrl());
 }

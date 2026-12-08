@@ -345,6 +345,18 @@ describe("URL rule", () => {
     expect(replay!.start).toHaveBeenCalledTimes(2);
   });
 
+  it("rolls fresh for a start queued behind a pause from the previous session", async () => {
+    await replayModule.startSentryReplay();
+    navigate("?code=one-time", "");
+    void replayModule.stopSentryReplay();
+    void replayModule.startSentryReplay();
+    await settle();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    navigate("", "");
+    await settle();
+    expect(random).toHaveBeenCalledTimes(1);
+  });
+
   it("does not roll the session sample rate on a URL resume", async () => {
     await replayModule.startSentryReplay();
     const random = vi.spyOn(Math, "random");
