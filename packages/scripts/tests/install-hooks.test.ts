@@ -21,6 +21,7 @@ const HUSKY_TEMPLATES = join(
 const POST_CHECKOUT_HOOK = join(HUSKY_TEMPLATES, "post-checkout");
 const POST_MERGE_HOOK = join(HUSKY_TEMPLATES, "post-merge");
 const FAIL_NPM_VARIABLE = "STUB_NPM_FAIL";
+const SKIP_NOTICE = "rebase or bisect in progress";
 const INSTALL_WARNING = "run npm install by hand";
 const IN_PROGRESS_STATE_PATHS = [
   ["a merge-backend rebase", "rebase-merge", "directory"],
@@ -36,7 +37,7 @@ let sandbox: string;
 let repository: string;
 let stubBin: string;
 
-function git(args: string[]): string {
+function git(args: string[], cwd = repository): string {
   const result = spawnSync(
     "git",
     [
@@ -50,7 +51,7 @@ function git(args: string[]): string {
       "core.hooksPath=/dev/null",
       ...args,
     ],
-    { cwd: repository, encoding: "utf8" },
+    { cwd, encoding: "utf8" },
   );
   if (result.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
@@ -80,9 +81,10 @@ function runPostCheckout(
   next: string,
   flag: string,
   failInstall = false,
+  cwd = repository,
 ) {
   return spawnSync("sh", [POST_CHECKOUT_HOOK, previous, next, flag], {
-    cwd: repository,
+    cwd,
     encoding: "utf8",
     env: hookEnvironment(failInstall),
   });
@@ -161,6 +163,7 @@ describe("post-checkout", () => {
       const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG);
       expect(result.status).toBe(0);
       expect(result.stdout).not.toContain(NPM_STUB_OUTPUT);
+      expect(result.stderr).toContain(SKIP_NOTICE);
     },
   );
 
@@ -169,16 +172,17 @@ describe("post-checkout", () => {
     const next = commitFile("package.json", '{ "changed": true }\n');
     const worktree = join(sandbox, "worktree");
     git(["worktree", "add", "--quiet", "--detach", worktree]);
-    const worktreeStatePath = spawnSync(
-      "git",
+    const worktreeStatePath = git(
       ["rev-parse", "--git-path", "rebase-merge"],
-      { cwd: worktree, encoding: "utf8" },
-    ).stdout.trim();
+      worktree,
+    );
     mkdirSync(resolve(worktree, worktreeStatePath));
-    const result = spawnSync(
-      "sh",
-      [POST_CHECKOUT_HOOK, previous, next, BRANCH_CHECKOUT_FLAG],
-      { cwd: worktree, encoding: "utf8", env: hookEnvironment(false) },
+    const result = runPostCheckout(
+      previous,
+      next,
+      BRANCH_CHECKOUT_FLAG,
+      false,
+      worktree,
     );
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain(NPM_STUB_OUTPUT);
