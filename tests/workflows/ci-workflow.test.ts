@@ -74,4 +74,15 @@ describe("ci workflow", () => {
   it("requires the gitleaks binary for the template tests", () => {
     expect(CI_WORKFLOW).toContain('REQUIRE_GITLEAKS: "1"');
   });
+
+  it("installs gitleaks before the test step that requires it", () => {
+    const installIndex = CI_WORKFLOW.indexOf("- name: Install gitleaks");
+    const testIndex = CI_WORKFLOW.indexOf("- run: pnpm test:ci");
+    const nextStepIndex = CI_WORKFLOW.indexOf("- ", testIndex + 1);
+    expect(installIndex).toBeGreaterThan(-1);
+    expect(installIndex).toBeLessThan(testIndex);
+    expect(CI_WORKFLOW.slice(testIndex, nextStepIndex)).toContain(
+      'REQUIRE_GITLEAKS: "1"',
+    );
+  });
 });
