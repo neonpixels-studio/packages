@@ -1,5 +1,14 @@
 # @neon-pixels/nuxt-auth
 
+## 0.11.0
+
+### Patch Changes
+
+- 7e350ed: Update development dependencies (fallow 3.52, nuxt 4.7.1, vitest 5.1) and adapt tests to them.
+- Updated dependencies [7e350ed]
+- Updated dependencies [02bbeb6]
+  - @neon-pixels/nuxt-base@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes
