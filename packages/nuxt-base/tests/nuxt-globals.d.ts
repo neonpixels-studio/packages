@@ -47,6 +47,7 @@ declare global {
     }) => void,
   ): unknown;
   function useRequestEvent(): ServerEvent | undefined;
+  function useRouter(): { afterEach(hook: () => void): () => void };
 }
 
 // Nuxt generates the `sentry` config key's type into `.nuxt` for an app. The
