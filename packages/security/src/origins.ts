@@ -54,6 +54,8 @@ export function sentryOriginFromDsn(
 }
 
 const PROJECT_ID_PATTERN = /^\d+$/;
+// Characters the report endpoint check in writeHeadersFile rejects; URL leaves them raw in a path.
+const UNSAFE_PATH_SEGMENT_PATTERN = /[;,"\\]/;
 const INVALID_DSN_MESSAGE =
   "Sentry DSN must be an https URL with a public key and a numeric project id";
 
@@ -89,6 +91,9 @@ function parseSentryDsn(dsn: string): {
     !projectId ||
     !PROJECT_ID_PATTERN.test(projectId)
   ) {
+    throw invalidDsn();
+  }
+  if (segments.some((segment) => UNSAFE_PATH_SEGMENT_PATTERN.test(segment))) {
     throw invalidDsn();
   }
   const pathPrefix = segments.map((segment) => `/${segment}`).join("");

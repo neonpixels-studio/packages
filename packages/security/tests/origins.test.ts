@@ -126,10 +126,10 @@ describe("sentryReportEndpointFromDsn", () => {
     );
   });
 
-  it("always carries the public key and project id", () => {
-    const url = new URL(sentryReportEndpointFromDsn(dsn)!);
-    expect(url.searchParams.get("sentry_key")).toBe(PUBLIC_KEY);
-    expect(url.pathname).toBe("/api/456/security/");
+  it("accepts a trailing slash", () => {
+    expect(sentryReportEndpointFromDsn(`${dsn}/`)).toBe(
+      sentryReportEndpointFromDsn(dsn),
+    );
   });
 
   it.each([undefined, null, ""])("returns undefined for %j", (value) => {
@@ -141,6 +141,10 @@ describe("sentryReportEndpointFromDsn", () => {
     ["a missing key", "https://o1.ingest.example.sentry.io/456"],
     ["a non-numeric project id", `https://${PUBLIC_KEY}@o1.example.test/abc`],
     ["a missing project id", `https://${PUBLIC_KEY}@o1.example.test`],
+    [
+      "a separator in the path",
+      `https://${PUBLIC_KEY}@o1.example.test/a;b/456`,
+    ],
     ["not a URL", "not a dsn"],
   ])("throws a TypeError for %s without leaking the DSN", (_name, value) => {
     let thrown: unknown;

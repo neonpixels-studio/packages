@@ -222,11 +222,17 @@ It throws `HeadersFileError` (check `error.code` and `error.files`) when:
 ```ts
 import { sentryReportEndpointFromDsn } from "@neon-pixels/security";
 
-await writeHeadersFile("dist", {
-  reportOnly: true,
-  append: true,
-  reportEndpoint: sentryReportEndpointFromDsn(dsn, { environment: "preview" }),
+const reportEndpoint = sentryReportEndpointFromDsn(dsn, {
+  environment: "preview",
 });
+// reportOnly needs an endpoint, so skip the step in a build without Sentry.
+if (reportEndpoint) {
+  await writeHeadersFile("dist", {
+    reportOnly: true,
+    append: true,
+    reportEndpoint,
+  });
+}
 ```
 
 `reportOnly: true` writes the same policy under `Content-Security-Policy-Report-Only` and writes no `Content-Security-Policy`. It also leaves out `X-Content-Type-Options` and the other security headers, so the file can be appended (`append: true`) next to a site's existing headers without setting any header twice. `production`, `hstsPreload`, and `extraDeniedFeatures` have no effect in this mode, because no security headers are written. The policy string is identical to the enforced one for the same input. Inline `style` attributes, event handlers, and `javascript:` URLs do not throw in this mode; they come back as `unhashable: [{ file, attributes }]` so the build can print them.
