@@ -614,7 +614,17 @@ describe("repo-specific sections", () => {
 });
 
 describe("gitleaks allowlists", () => {
-  const GITLEAKS_AVAILABLE = spawnSync("gitleaks", ["version"]).status === 0;
+  const GITLEAKS_INSTALLED = spawnSync("gitleaks", ["version"]).status === 0;
+  // Under CI a missing binary must fail the run, not skip these tests; the
+  // guard test below reports why.
+  const GITLEAKS_AVAILABLE = GITLEAKS_INSTALLED || Boolean(process.env.CI);
+
+  it.runIf(Boolean(process.env.CI))(
+    "has the gitleaks binary installed under CI",
+    () => {
+      expect(GITLEAKS_INSTALLED).toBe(true);
+    },
+  );
 
   const LEAKS_FOUND_EXIT_CODE = 42;
 
