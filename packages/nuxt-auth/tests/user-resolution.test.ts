@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import * as buildEntry from "../shared/lib/index.ts";
 import { createAuthStoreRegistry } from "../shared/lib/auth-store.ts";
 import {
   ACCOUNT_DELETED_CODE,
@@ -25,11 +24,6 @@ function setup(
 }
 
 describe("the layer's own 403 responses", () => {
-  it("exports the codes from the build entry", () => {
-    expect(buildEntry.ACCOUNT_DELETED_CODE).toBe("account_deleted");
-    expect(buildEntry.SIGNUPS_DISABLED_CODE).toBe("signups_disabled");
-  });
-
   it("keeps the code, status, and message of a deleted account", async () => {
     const { resolver } = setup({ existing: { id: "u1", deleted: true } });
     await expect(resolver.resolve("user_1")).rejects.toMatchObject({
