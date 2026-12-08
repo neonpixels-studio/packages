@@ -104,8 +104,8 @@ export type StoredSubscription = {
  * while the stored one is still entitled. A customer can hold an old
  * subscription (set to cancel at period end) and a new one at once, and the
  * old one's later `deleted` event has a newer `created` than the new one's
- * events, so `isStaleEvent` cannot catch it. False when nothing is stored, so
- * the first subscription is always applied. A skipped event is not
+ * events, so `isStaleEvent` cannot catch it. False when nothing is stored (no id or no
+ * status), so the first subscription is always applied. A skipped event is not
  * redelivered once you answer 2xx, so after applying the stored subscription's
  * final event, re-fetch the customer's subscriptions to pick up a replacement.
  */

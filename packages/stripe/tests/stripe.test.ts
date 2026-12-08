@@ -397,7 +397,7 @@ describe("isForReplacedSubscription", () => {
     },
   );
 
-  it.each(["canceled", "incomplete_expired", "unpaid"])(
+  it.each(["canceled", "incomplete_expired", "unpaid", "incomplete", "paused"])(
     "different id with stored %s is not replaced",
     (status) => {
       expect(
@@ -433,6 +433,7 @@ describe("isForReplacedSubscription", () => {
   it("nothing stored is not replaced", () => {
     expect(isForReplacedSubscription(incoming, null)).toBe(false);
     expect(isForReplacedSubscription(incoming, undefined)).toBe(false);
+    expect(isForReplacedSubscription(incoming, {})).toBe(false);
     expect(
       isForReplacedSubscription(incoming, {
         subscriptionId: null,
