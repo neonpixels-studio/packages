@@ -9,6 +9,7 @@ import { mountComponent, type Mounted } from "./ui-helpers.ts";
 // test would, so a wrong entry in package.json fails here.
 
 const CHILD_PROCESS_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = CHILD_PROCESS_TIMEOUT_MS + 5_000;
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
 
 let mounted: Mounted | undefined;
@@ -64,7 +65,9 @@ describe("@neon-pixels/nuxt-ui/testing/components", () => {
     const real = await import("@neon-pixels/nuxt-ui/testing/components");
     const { uiStubs } = await import("@neon-pixels/nuxt-ui/testing");
     expect(Object.keys(real).sort()).toEqual(Object.keys(uiStubs).sort());
-    expect(real.UiModal).not.toBe(uiStubs.UiModal);
+    for (const name of Object.keys(uiStubs)) {
+      expect(real[name as keyof typeof real], name).not.toBe(uiStubs[name]);
+    }
   });
 
   it("mounts the real UiModal as a <dialog> the stub does not render", async () => {
@@ -165,15 +168,25 @@ function importInPlainNode(specifier: string): string {
 }
 
 describe("@neon-pixels/nuxt-ui/testing", () => {
-  it("loads with no Vue plugin registered and still exports uiStubs", () => {
-    const names = importInPlainNode("@neon-pixels/nuxt-ui/testing").split(",");
-    expect(names).toContain("uiStubs");
-    expect(names).toContain("UiModal");
-  });
+  it(
+    "loads with no Vue plugin registered and still exports uiStubs",
+    () => {
+      const names = importInPlainNode("@neon-pixels/nuxt-ui/testing").split(
+        ",",
+      );
+      expect(names).toContain("uiStubs");
+      expect(names).toContain("UiModal");
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-  it("needs a Vue plugin once the components entry is loaded", () => {
-    expect(() =>
-      importInPlainNode("@neon-pixels/nuxt-ui/testing/components"),
-    ).toThrow(/\.vue/);
-  });
+  it(
+    "needs a Vue plugin once the components entry is loaded",
+    () => {
+      expect(() =>
+        importInPlainNode("@neon-pixels/nuxt-ui/testing/components"),
+      ).toThrow(/ERR_UNKNOWN_FILE_EXTENSION/);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
