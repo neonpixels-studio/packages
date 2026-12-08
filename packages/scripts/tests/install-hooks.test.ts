@@ -105,11 +105,20 @@ function runPostMerge(previous: string, failInstall = false) {
   });
 }
 
+function gitStatePath(name: string, cwd = repository): string {
+  return resolve(cwd, git(["rev-parse", "--git-path", name], cwd));
+}
+
+function startBisect(originalBranch: string) {
+  writeFileSync(gitStatePath("BISECT_LOG"), "");
+  writeFileSync(gitStatePath("BISECT_START"), `${originalBranch}\n`);
+}
+
 function startInProgressOperation(
   statePath: string,
   kind: (typeof IN_PROGRESS_STATE_PATHS)[number][2],
 ) {
-  const path = resolve(repository, git(["rev-parse", "--git-path", statePath]));
+  const path = gitStatePath(statePath);
   if (kind === "directory") {
     mkdirSync(path);
     return;
@@ -178,11 +187,7 @@ describe("post-checkout", () => {
     const { previous, next } = commitDependencyChange();
     const worktree = join(sandbox, "worktree");
     git(["worktree", "add", "--quiet", "--detach", worktree]);
-    const worktreeStatePath = git(
-      ["rev-parse", "--git-path", "rebase-merge"],
-      worktree,
-    );
-    mkdirSync(resolve(worktree, worktreeStatePath));
+    mkdirSync(gitStatePath("rebase-merge", worktree));
     const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG, {
       cwd: worktree,
     });
@@ -191,14 +196,19 @@ describe("post-checkout", () => {
     expect(result.stderr).toContain(SKIP_NOTICE);
   });
 
+  it("skips the install on a mid-bisect checkout of another commit", () => {
+    const { previous, next } = commitDependencyChange();
+    startBisect(git(["rev-parse", "--abbrev-ref", "HEAD"]));
+    const result = runPostCheckout(next, previous, BRANCH_CHECKOUT_FLAG);
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain(NPM_STUB_OUTPUT);
+    expect(result.stderr).toContain(SKIP_NOTICE);
+  });
+
   it("installs on the checkout that ends a bisect", () => {
     const { previous, next } = commitDependencyChange();
     const originalBranch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
-    startInProgressOperation("BISECT_LOG", "file");
-    writeFileSync(
-      resolve(repository, git(["rev-parse", "--git-path", "BISECT_START"])),
-      `${originalBranch}\n`,
-    );
+    startBisect(originalBranch);
     const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`${NPM_STUB_OUTPUT} install`);
