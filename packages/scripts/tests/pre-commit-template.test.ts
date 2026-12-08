@@ -34,8 +34,9 @@ describe("synced pre-commit template", () => {
   it("still scans only staged files with the repo config", () => {
     const tokens = readGitleaksTokens();
     expect(tokens).toContain("--staged");
-    expect(tokens).toContain("--config");
-    expect(tokens).toContain(".gitleaks.toml");
+    const configIndex = tokens.indexOf("--config");
+    expect(configIndex).toBeGreaterThan(-1);
+    expect(tokens[configIndex + 1]).toBe(".gitleaks.toml");
   });
 
   it("warns on stderr, names the minimum gitleaks version, and exits 0 when gitleaks is missing", () => {
