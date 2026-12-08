@@ -52,3 +52,70 @@ export function sentryOriginFromDsn(
     return undefined;
   }
 }
+
+const PROJECT_ID_PATTERN = /^\d+$/;
+const INVALID_DSN_MESSAGE =
+  "Sentry DSN must be an https URL with a public key and a numeric project id";
+
+function invalidDsn(): TypeError {
+  return new TypeError(INVALID_DSN_MESSAGE);
+}
+
+function parseSentryDsn(dsn: string): {
+  origin: string;
+  pathPrefix: string;
+  projectId: string;
+  publicKey: string;
+} {
+  let url: URL;
+  try {
+    url = new URL(dsn);
+  } catch {
+    throw invalidDsn();
+  }
+  const segments = url.pathname.split("/").filter(Boolean);
+  const projectId = segments.pop();
+  if (
+    url.protocol !== "https:" ||
+    !url.username ||
+    !projectId ||
+    !PROJECT_ID_PATTERN.test(projectId)
+  ) {
+    throw invalidDsn();
+  }
+  const pathPrefix = segments.map((segment) => `/${segment}`).join("");
+  return {
+    origin: url.origin,
+    pathPrefix,
+    projectId,
+    publicKey: url.username,
+  };
+}
+
+export interface SentryReportEndpointOptions {
+  /** Sentry environment name, sent as `sentry_environment`. */
+  environment?: string;
+}
+
+/**
+ * Builds Sentry's Content-Security-Policy report endpoint from a DSN:
+ * `https://<host>[/<prefix>]/api/<project id>/security/?sentry_key=<public key>`,
+ * plus `&sentry_environment=<name>` when `options.environment` is set. Returns
+ * undefined for an empty or missing DSN. Throws a `TypeError` (whose message
+ * never contains the DSN) for a DSN that is set but not https, has no public
+ * key, or has no numeric project id.
+ */
+export function sentryReportEndpointFromDsn(
+  dsn: string | null | undefined,
+  options: SentryReportEndpointOptions = {},
+): string | undefined {
+  if (!dsn) {
+    return undefined;
+  }
+  const { origin, pathPrefix, projectId, publicKey } = parseSentryDsn(dsn);
+  const query = new URLSearchParams({ sentry_key: publicKey });
+  if (options.environment) {
+    query.set("sentry_environment", options.environment);
+  }
+  return `${origin}${pathPrefix}/api/${projectId}/security/?${query.toString()}`;
+}

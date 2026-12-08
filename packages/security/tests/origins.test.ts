@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clerkOriginFromPublishableKey,
   sentryOriginFromDsn,
+  sentryReportEndpointFromDsn,
 } from "../src/index.ts";
 
 const encodeKey = (host: string, prefix = "pk_test_") =>
@@ -58,4 +59,76 @@ describe("sentryOriginFromDsn", () => {
       expect(sentryOriginFromDsn(value)).toBeUndefined();
     },
   );
+});
+
+describe("sentryReportEndpointFromDsn", () => {
+  const PUBLIC_KEY = "examplepublickey";
+  const dsn = `https://${PUBLIC_KEY}@o1.ingest.example.sentry.io/456`;
+
+  it("builds the endpoint from a plain DSN", () => {
+    expect(sentryReportEndpointFromDsn(dsn)).toBe(
+      "https://o1.ingest.example.sentry.io/api/456/security/?sentry_key=examplepublickey",
+    );
+  });
+
+  it("keeps a path prefix before the project id", () => {
+    expect(
+      sentryReportEndpointFromDsn(
+        `https://${PUBLIC_KEY}@sentry.example.test/errors/sub/789`,
+      ),
+    ).toBe(
+      "https://sentry.example.test/errors/sub/api/789/security/?sentry_key=examplepublickey",
+    );
+  });
+
+  it("adds the environment when given", () => {
+    expect(sentryReportEndpointFromDsn(dsn, { environment: "preview" })).toBe(
+      "https://o1.ingest.example.sentry.io/api/456/security/?sentry_key=examplepublickey&sentry_environment=preview",
+    );
+  });
+
+  it("omits the environment when it is empty", () => {
+    expect(sentryReportEndpointFromDsn(dsn, { environment: "" })).toBe(
+      sentryReportEndpointFromDsn(dsn),
+    );
+  });
+
+  it("encodes an environment name", () => {
+    const endpoint = sentryReportEndpointFromDsn(dsn, {
+      environment: "pr 12&x=1#a",
+    });
+    expect(endpoint).toContain("sentry_environment=pr+12%26x%3D1%23a");
+    expect(new URL(endpoint!).searchParams.get("sentry_environment")).toBe(
+      "pr 12&x=1#a",
+    );
+  });
+
+  it("always carries the public key and project id", () => {
+    const url = new URL(sentryReportEndpointFromDsn(dsn)!);
+    expect(url.searchParams.get("sentry_key")).toBe(PUBLIC_KEY);
+    expect(url.pathname).toBe("/api/456/security/");
+  });
+
+  it.each([undefined, null, ""])("returns undefined for %j", (value) => {
+    expect(sentryReportEndpointFromDsn(value)).toBeUndefined();
+  });
+
+  it.each([
+    ["http", `http://${PUBLIC_KEY}@o1.ingest.example.sentry.io/456`],
+    ["a missing key", "https://o1.ingest.example.sentry.io/456"],
+    ["a non-numeric project id", `https://${PUBLIC_KEY}@o1.example.test/abc`],
+    ["a missing project id", `https://${PUBLIC_KEY}@o1.example.test`],
+    ["not a URL", "not a dsn"],
+  ])("throws a TypeError for %s without leaking the DSN", (_name, value) => {
+    let thrown: unknown;
+    try {
+      sentryReportEndpointFromDsn(value);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(TypeError);
+    const { message } = thrown as TypeError;
+    expect(message).not.toContain(value);
+    expect(message).not.toContain(PUBLIC_KEY);
+  });
 });
