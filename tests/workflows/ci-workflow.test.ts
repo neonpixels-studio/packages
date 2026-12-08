@@ -70,4 +70,8 @@ describe("ci workflow", () => {
     expect(CI_WORKFLOW).toContain("sha256sum --check -");
     expect(GITLEAKS_WORKFLOW).toContain("sha256sum --check -");
   });
+
+  it("requires the gitleaks binary for the template tests", () => {
+    expect(CI_WORKFLOW).toContain('REQUIRE_GITLEAKS: "1"');
+  });
 });

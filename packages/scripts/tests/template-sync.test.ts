@@ -614,17 +614,19 @@ describe("repo-specific sections", () => {
 });
 
 describe("gitleaks allowlists", () => {
-  const RUNNING_IN_CI = ["true", "1"].includes(
-    process.env.CI?.toLowerCase() ?? "",
-  );
+  // The `ci` job installs gitleaks and sets REQUIRE_GITLEAKS=1, so a missing
+  // binary there fails the run instead of skipping these tests. Other jobs that
+  // run the tests (such as release) leave it unset and keep the skip.
+  const GITLEAKS_REQUIRED = process.env.REQUIRE_GITLEAKS === "1";
   const GITLEAKS_INSTALLED = spawnSync("gitleaks", ["version"]).status === 0;
-  // Under CI a missing binary must fail the run, not skip these tests; the
-  // guard test below reports why.
-  const RUN_GITLEAKS_TESTS = GITLEAKS_INSTALLED || RUNNING_IN_CI;
+  const RUN_GITLEAKS_TESTS = GITLEAKS_INSTALLED || GITLEAKS_REQUIRED;
 
-  it.runIf(RUNNING_IN_CI)("has the gitleaks binary installed under CI", () => {
-    expect(GITLEAKS_INSTALLED).toBe(true);
-  });
+  it.runIf(GITLEAKS_REQUIRED)(
+    "has the gitleaks binary installed when required",
+    () => {
+      expect(GITLEAKS_INSTALLED).toBe(true);
+    },
+  );
 
   const LEAKS_FOUND_EXIT_CODE = 42;
 

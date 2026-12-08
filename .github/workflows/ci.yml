@@ -34,7 +34,7 @@ jobs:
         env:
           HUSKY: 0
       # The scripts package tests run the real gitleaks binary against the synced
-      # config and fail, rather than skip, when it is missing under CI. Keep
+      # config and fail, rather than skip, when it is missing (REQUIRE_GITLEAKS). Keep
       # GITLEAKS_VERSION and GITLEAKS_SHA256 in step with .github/workflows/gitleaks.yml
       # (a reusable workflow cannot share a local action with its callers).
       - name: Install gitleaks
@@ -54,6 +54,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test:ci
+        env:
+          REQUIRE_GITLEAKS: "1"
       - run: pnpm build
       - name: Check actions are pinned to commit SHAs
         run: pnpm exec np-check-action-pinning
