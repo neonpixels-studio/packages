@@ -5,6 +5,7 @@ import {
   FeedbackError,
   sendFeedback,
   validateFeedback,
+  type FeedbackProblem,
   type FetchLike,
 } from "../src/index.ts";
 
@@ -519,18 +520,57 @@ describe("validateFeedback limits option", () => {
   });
 
   it("returns what it returns today when called without options", () => {
-    const inputs = [
-      { message: "hi", title: "t", email: "a@b.co", url: "u" },
-      { message: "a".repeat(FEEDBACK_LIMITS.message + 1) },
-      { message: "", title: 3, email: "a".repeat(FEEDBACK_LIMITS.email + 1) },
-      undefined,
-      null,
-      "text",
+    const tooLong = (field: keyof typeof FEEDBACK_LIMITS) => ({
+      field,
+      message: `${field} must be at most ${FEEDBACK_LIMITS[field]} characters.`,
+    });
+    const cases: Array<[unknown, FeedbackProblem[]]> = [
+      [{ message: "hi", title: "t", email: "a@b.co", url: "u" }, []],
+      [
+        { message: "a".repeat(FEEDBACK_LIMITS.message + 1) },
+        [tooLong("message")],
+      ],
+      [
+        { message: "", title: 3, email: "a".repeat(FEEDBACK_LIMITS.email + 1) },
+        [
+          { field: "message", message: "message must be a non-empty string." },
+          { field: "title", message: "title must be a string." },
+          tooLong("email"),
+        ],
+      ],
+      [
+        undefined,
+        [{ field: "message", message: "message must be a non-empty string." }],
+      ],
     ];
-    for (const input of inputs) {
-      const expected = validateFeedback(input);
+    for (const [input, expected] of cases) {
+      expect(validateFeedback(input)).toEqual(expected);
       expect(validateFeedback(input, {})).toEqual(expected);
       expect(validateFeedback(input, { limits: {} })).toEqual(expected);
     }
+  });
+
+  it("accepts a limit of 1", () => {
+    expect(
+      validateFeedback({ message: "ab" }, { limits: { message: 1 } }),
+    ).toEqual([
+      { field: "message", message: "message must be at most 1 characters." },
+    ]);
+    expect(
+      validateFeedback({ message: "a" }, { limits: { message: 1 } }),
+    ).toEqual([]);
+  });
+
+  it("throws a TypeError when options is not an object", () => {
+    for (const options of [2000, "strict", null]) {
+      expect(() =>
+        validateFeedback({ message: "hi" }, options as never),
+      ).toThrow(TypeError);
+    }
+  });
+
+  it("ignores limits inherited from a prototype", () => {
+    const limits = Object.create({ message: 1 });
+    expect(validateFeedback({ message: "abc" }, { limits })).toEqual([]);
   });
 });

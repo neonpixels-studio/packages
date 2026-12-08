@@ -72,6 +72,12 @@ function resolveLimit(field: LimitField, limit: unknown): number {
 function readGivenLimits(
   options: ValidateFeedbackOptions | undefined,
 ): Partial<Record<LimitField, unknown>> {
+  if (
+    options !== undefined &&
+    (typeof options !== "object" || options === null)
+  ) {
+    throw new TypeError("options must be an object.");
+  }
   const limits: unknown = options?.limits;
   if (limits === undefined) {
     return {};
@@ -85,7 +91,7 @@ function readGivenLimits(
   if (unknownField !== undefined) {
     throw new TypeError(`limits.${unknownField} is not a known field.`);
   }
-  return limits;
+  return Object.fromEntries(Object.entries(limits));
 }
 
 function resolveLimits(
@@ -101,8 +107,10 @@ function resolveLimits(
 }
 
 /**
- * Lists what the receiver would reject. Never throws for any `input`; it
- * throws a `TypeError` only for `options.limits` that are not stricter.
+ * Lists what the receiver would reject. Never throws for any `input`; throws
+ * a `TypeError` when `options` or `options.limits` is not an object, has an
+ * unknown key, or holds a limit that is not a positive whole number at most
+ * the receiver's.
  */
 export function validateFeedback(
   input: unknown,
