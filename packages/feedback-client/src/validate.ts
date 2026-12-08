@@ -76,8 +76,14 @@ function readGivenLimits(
   if (limits === undefined) {
     return {};
   }
-  if (typeof limits !== "object" || limits === null) {
+  if (typeof limits !== "object" || limits === null || Array.isArray(limits)) {
     throw new TypeError("limits must be an object.");
+  }
+  const unknownField = Object.keys(limits).find(
+    (field) => !(field in FEEDBACK_LIMITS),
+  );
+  if (unknownField !== undefined) {
+    throw new TypeError(`limits.${unknownField} is not a known field.`);
   }
   return limits;
 }

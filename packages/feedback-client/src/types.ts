@@ -33,5 +33,5 @@ export interface ValidateFeedbackOptions {
    * Stricter limits, in characters after trimming. Each must be a positive
    * whole number no greater than the receiver's limit for that field.
    */
-  limits?: Partial<Record<"message" | "title" | "email" | "url", number>>;
+  limits?: Partial<Record<keyof FeedbackInput, number>>;
 }

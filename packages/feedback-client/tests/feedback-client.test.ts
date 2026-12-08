@@ -467,7 +467,7 @@ describe("validateFeedback limits option", () => {
   });
 
   it.each([
-    ["above the receiver's limit", FEEDBACK_LIMITS.message + 1],
+    ["above the receiver's limit", FEEDBACK_LIMITS.title + 1],
     ["zero", 0],
     ["negative", -5],
     ["fractional", 10.5],
@@ -481,8 +481,23 @@ describe("validateFeedback limits option", () => {
     expect(call).toThrow(/limits\.title/);
   });
 
+  it("throws a TypeError naming the receiver's limit when it is exceeded", () => {
+    expect(() =>
+      validateFeedback(
+        { message: "hi" },
+        { limits: { title: FEEDBACK_LIMITS.title + 1 } },
+      ),
+    ).toThrow(`receiver's limit of ${FEEDBACK_LIMITS.title}`);
+  });
+
+  it("throws a TypeError for a misspelled field in limits", () => {
+    expect(() =>
+      validateFeedback({ message: "hi" }, { limits: { titel: 5 } } as never),
+    ).toThrow(/limits\.titel/);
+  });
+
   it("throws a TypeError when limits is not an object", () => {
-    for (const limits of [5, "x", null]) {
+    for (const limits of [5, "x", null, []]) {
       expect(() =>
         validateFeedback({ message: "hi" }, { limits } as never),
       ).toThrow(TypeError);
