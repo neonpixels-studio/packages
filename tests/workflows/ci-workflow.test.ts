@@ -7,6 +7,17 @@ const CI_WORKFLOW = readFileSync(
   "utf-8",
 ).replaceAll("\r\n", "\n");
 
+const GITLEAKS_WORKFLOW = readFileSync(
+  fileURLToPath(
+    new URL("../../.github/workflows/gitleaks.yml", import.meta.url),
+  ),
+  "utf-8",
+).replaceAll("\r\n", "\n");
+
+function pinnedValue(workflow: string, name: string): string | undefined {
+  return new RegExp(`${name}: (\\S+)`).exec(workflow)?.[1];
+}
+
 describe("ci workflow", () => {
   it.each(["ci", "gitleaks", "dependency-audit"])(
     "defines the %s job",
@@ -45,4 +56,13 @@ describe("ci workflow", () => {
   it("checks action pinning with the shared check", () => {
     expect(CI_WORKFLOW).toContain("pnpm exec np-check-action-pinning");
   });
+
+  it.each(["GITLEAKS_VERSION", "GITLEAKS_SHA256"])(
+    "installs gitleaks with the same %s as the reusable workflow",
+    (name) => {
+      const pinned = pinnedValue(GITLEAKS_WORKFLOW, name);
+      expect(pinned).toBeTruthy();
+      expect(pinnedValue(CI_WORKFLOW, name)).toBe(pinned);
+    },
+  );
 });
