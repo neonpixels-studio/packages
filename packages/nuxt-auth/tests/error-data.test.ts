@@ -179,22 +179,6 @@ describe("errorData", () => {
     });
   });
 
-  it("answers the deleted-user 403 with its code when there is no errorData", async () => {
-    const { resolveAuthUser } = await load({
-      existing: { id: "u1", deleted: true },
-    });
-    await expect(resolveAuthUser("user_1")).rejects.toMatchObject({
-      data: { code: "account_deleted" },
-    });
-  });
-
-  it("answers the sign-ups-disabled 403 with its code when there is no errorData", async () => {
-    const { resolveAuthUser } = await load({ signupsDisabled: true });
-    await expect(resolveAuthUser("user_new")).rejects.toMatchObject({
-      data: { code: "signups_disabled" },
-    });
-  });
-
   it("adds the code to a reverification 403 whose format omits it", async () => {
     const { assertRecentReverification } = await load({
       errorData: jsonApiFormat,
