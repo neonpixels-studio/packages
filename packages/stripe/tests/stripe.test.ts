@@ -409,14 +409,17 @@ describe("isForReplacedSubscription", () => {
     },
   );
 
-  it("same id is not replaced", () => {
-    expect(
-      isForReplacedSubscription(incoming, {
-        subscriptionId: "sub_new",
-        status: "active",
-      }),
-    ).toBe(false);
-  });
+  it.each(["active", "canceled", "unpaid"])(
+    "same id with stored %s is not replaced",
+    (status) => {
+      expect(
+        isForReplacedSubscription(incoming, {
+          subscriptionId: "sub_new",
+          status,
+        }),
+      ).toBe(false);
+    },
+  );
 
   it("stored id without a status is not replaced", () => {
     expect(

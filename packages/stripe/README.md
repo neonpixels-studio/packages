@@ -77,6 +77,8 @@ const payload = event.data.object as Stripe.Subscription;
 // entitled: a customer who set the old subscription to cancel at period end
 // and started a new one gets the old one's `deleted` event later, with a
 // newer `created`, and applying it would cancel the new subscription.
+// Skipped events are not redelivered: when the stored subscription ends,
+// re-fetch with stripe.subscriptions.list to store its replacement.
 // stored is { subscriptionId, status } from your own table.
 if (
   owner &&
