@@ -418,6 +418,15 @@ describe("isForReplacedSubscription", () => {
     ).toBe(false);
   });
 
+  it("stored id without a status is not replaced", () => {
+    expect(
+      isForReplacedSubscription(incoming, {
+        subscriptionId: "sub_old",
+        status: null,
+      }),
+    ).toBe(false);
+  });
+
   it("nothing stored is not replaced", () => {
     expect(isForReplacedSubscription(incoming, null)).toBe(false);
     expect(isForReplacedSubscription(incoming, undefined)).toBe(false);
