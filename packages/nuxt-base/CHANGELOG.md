@@ -1,5 +1,18 @@
 # @neon-pixels/nuxt-base
 
+## 0.11.0
+
+### Minor Changes
+
+- 02bbeb6: Session Replay now records only while the page URL has no query string or fragment, so one-time codes in OAuth callbacks and signed URLs never reach a replay; leaving such a URL starts a new replay.
+
+### Patch Changes
+
+- 7e350ed: Update development dependencies (fallow 3.52, nuxt 4.7.1, vitest 5.1) and adapt tests to them.
+- Updated dependencies [7e350ed]
+  - @neon-pixels/sentry@0.11.0
+  - @neon-pixels/security@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes

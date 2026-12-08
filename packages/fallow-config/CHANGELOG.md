@@ -1,5 +1,11 @@
 # @neon-pixels/fallow-config
 
+## 0.11.0
+
+### Patch Changes
+
+- 7e350ed: Update development dependencies (fallow 3.52, nuxt 4.7.1, vitest 5.1) and adapt tests to them.
+
 ## 0.10.0
 
 ### Patch Changes
