@@ -306,25 +306,43 @@ describe("URL rule", () => {
   });
 
   it("never starts after stopSentryReplay", async () => {
+    navigate("?code=one-time", "");
     await replayModule.startSentryReplay();
     await replayModule.stopSentryReplay();
-    sentry.addIntegration.mockClear();
-    replay!.start.mockClear();
-    replay!.startBuffering.mockClear();
+    navigate("?a=1", "");
+    await settle();
+    navigate("", "");
+    await settle();
+    expect(sentry.addIntegration).not.toHaveBeenCalled();
+  });
+
+  it("does not start a running replay again after stopSentryReplay", async () => {
+    await replayModule.startSentryReplay();
+    await replayModule.stopSentryReplay();
     navigate("?code=one-time", "");
     await settle();
     navigate("", "");
     await settle();
-    expect(sentry.addIntegration).not.toHaveBeenCalled();
     expect(replay!.start).not.toHaveBeenCalled();
     expect(replay!.startBuffering).not.toHaveBeenCalled();
   });
 
-  it("never starts when the app never asked", async () => {
-    navigate("?a=1", "");
+  it("rolls once for a start on a tokened URL after the integration exists, then reuses it", async () => {
+    await replayModule.startSentryReplay();
+    await replayModule.stopSentryReplay();
+    navigate("?code=one-time", "");
+    await replayModule.startSentryReplay();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
     navigate("", "");
     await settle();
-    expect(sentry.addIntegration).not.toHaveBeenCalled();
+    expect(random).toHaveBeenCalledTimes(1);
+    expect(replay!.start).toHaveBeenCalledTimes(1);
+    navigate("?code=two", "");
+    await settle();
+    navigate("", "");
+    await settle();
+    expect(random).toHaveBeenCalledTimes(1);
+    expect(replay!.start).toHaveBeenCalledTimes(2);
   });
 
   it("does not roll the session sample rate on a URL resume", async () => {

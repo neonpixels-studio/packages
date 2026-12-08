@@ -145,11 +145,13 @@ function watchUrlChanges(): void {
   if (urlWatchInstalled || typeof window === "undefined") {
     return;
   }
-  urlWatchInstalled = true;
+  // Look the router up first: if that throws, nothing is half installed.
+  const router = useRouter();
   for (const eventName of URL_CHANGE_EVENTS) {
     window.addEventListener(eventName, syncReplayWithUrl);
   }
-  useRouter().afterEach(syncReplayWithUrl);
+  router.afterEach(syncReplayWithUrl);
+  urlWatchInstalled = true;
 }
 
 function startReplayForUrl(): void {
