@@ -76,14 +76,20 @@ function hookEnvironment(failInstall: boolean): NodeJS.ProcessEnv {
   return environment;
 }
 
+function commitDependencyChange(): { previous: string; next: string } {
+  const previous = commitFile("package.json", "{}\n");
+  const next = commitFile("package.json", '{ "changed": true }\n');
+  return { previous, next };
+}
+
+// Husky runs hooks with `sh -e`, so the tests do too.
 function runPostCheckout(
   previous: string,
   next: string,
   flag: string,
-  failInstall = false,
-  cwd = repository,
+  { failInstall = false, cwd = repository } = {},
 ) {
-  return spawnSync("sh", [POST_CHECKOUT_HOOK, previous, next, flag], {
+  return spawnSync("sh", ["-e", POST_CHECKOUT_HOOK, previous, next, flag], {
     cwd,
     encoding: "utf8",
     env: hookEnvironment(failInstall),
@@ -92,15 +98,18 @@ function runPostCheckout(
 
 function runPostMerge(previous: string, failInstall = false) {
   git(["update-ref", "ORIG_HEAD", previous]);
-  return spawnSync("sh", [POST_MERGE_HOOK], {
+  return spawnSync("sh", ["-e", POST_MERGE_HOOK], {
     cwd: repository,
     encoding: "utf8",
     env: hookEnvironment(failInstall),
   });
 }
 
-function startInProgressOperation(statePath: string, kind: string) {
-  const path = join(repository, git(["rev-parse", "--git-path", statePath]));
+function startInProgressOperation(
+  statePath: string,
+  kind: (typeof IN_PROGRESS_STATE_PATHS)[number][2],
+) {
+  const path = resolve(repository, git(["rev-parse", "--git-path", statePath]));
   if (kind === "directory") {
     mkdirSync(path);
     return;
@@ -147,8 +156,7 @@ describe("post-checkout", () => {
   });
 
   it("skips the install on a file checkout even when dependencies differ", () => {
-    const previous = commitFile("package.json", "{}\n");
-    const next = commitFile("package.json", '{ "changed": true }\n');
+    const { previous, next } = commitDependencyChange();
     const result = runPostCheckout(previous, next, FILE_CHECKOUT_FLAG);
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain(NPM_STUB_OUTPUT);
@@ -157,8 +165,7 @@ describe("post-checkout", () => {
   it.each(IN_PROGRESS_STATE_PATHS)(
     "skips the install while %s is in progress",
     (_label, statePath, kind) => {
-      const previous = commitFile("package.json", "{}\n");
-      const next = commitFile("package.json", '{ "changed": true }\n');
+      const { previous, next } = commitDependencyChange();
       startInProgressOperation(statePath, kind);
       const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG);
       expect(result.status).toBe(0);
@@ -168,8 +175,7 @@ describe("post-checkout", () => {
   );
 
   it("finds the rebase state of a linked worktree", () => {
-    const previous = commitFile("package.json", "{}\n");
-    const next = commitFile("package.json", '{ "changed": true }\n');
+    const { previous, next } = commitDependencyChange();
     const worktree = join(sandbox, "worktree");
     git(["worktree", "add", "--quiet", "--detach", worktree]);
     const worktreeStatePath = git(
@@ -177,21 +183,32 @@ describe("post-checkout", () => {
       worktree,
     );
     mkdirSync(resolve(worktree, worktreeStatePath));
-    const result = runPostCheckout(
-      previous,
-      next,
-      BRANCH_CHECKOUT_FLAG,
-      false,
-      worktree,
-    );
+    const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG, {
+      cwd: worktree,
+    });
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain(NPM_STUB_OUTPUT);
+    expect(result.stderr).toContain(SKIP_NOTICE);
+  });
+
+  it("installs on the checkout that ends a bisect", () => {
+    const { previous, next } = commitDependencyChange();
+    const originalBranch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
+    startInProgressOperation("BISECT_LOG", "file");
+    writeFileSync(
+      resolve(repository, git(["rev-parse", "--git-path", "BISECT_START"])),
+      `${originalBranch}\n`,
+    );
+    const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`${NPM_STUB_OUTPUT} install`);
   });
 
   it("warns and exits 0 when the install fails", () => {
-    const previous = commitFile("package.json", "{}\n");
-    const next = commitFile("package.json", '{ "changed": true }\n');
-    const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG, true);
+    const { previous, next } = commitDependencyChange();
+    const result = runPostCheckout(previous, next, BRANCH_CHECKOUT_FLAG, {
+      failInstall: true,
+    });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`${NPM_STUB_OUTPUT} install`);
     expect(result.stderr).toContain(INSTALL_WARNING);
@@ -200,8 +217,7 @@ describe("post-checkout", () => {
 
 describe("post-merge", () => {
   it("runs npm install when a pull changes package.json", () => {
-    const previous = commitFile("package.json", "{}\n");
-    commitFile("package.json", '{ "changed": true }\n');
+    const { previous } = commitDependencyChange();
     const result = runPostMerge(previous);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`${NPM_STUB_OUTPUT} install`);
@@ -216,8 +232,7 @@ describe("post-merge", () => {
   });
 
   it("warns and exits 0 when the install fails", () => {
-    const previous = commitFile("package.json", "{}\n");
-    commitFile("package.json", '{ "changed": true }\n');
+    const { previous } = commitDependencyChange();
     const result = runPostMerge(previous, true);
     expect(result.status).toBe(0);
     expect(result.stderr).toContain(INSTALL_WARNING);
