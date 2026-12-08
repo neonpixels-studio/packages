@@ -322,6 +322,35 @@ import { uiStubs } from "@neon-pixels/nuxt-ui/testing";
 mount(MyPage, { global: { stubs: uiStubs } });
 ```
 
+### Testing against the real components and composables
+
+When a test needs the real behavior (for example a page's real `UiModal`, or `useConsent()` driven by a controller you control), import the real code by package name instead of by a file path inside `node_modules`:
+
+- `@neon-pixels/nuxt-ui/testing/components` exports the real `UiButton`, `UiConsentBanner`, `UiCookieSettingsLink`, `UiField`, `UiInput`, `UiModal`, and `UiTextarea`. These are `.vue` files, so the test needs a Vue compiler plugin. The `nuxt` preset of `@neon-pixels/vitest-preset` already registers `@vitejs/plugin-vue`, so nothing more is needed there.
+- `@neon-pixels/nuxt-ui/testing/composables` exports the real `useConsent` and `useAppearance`.
+- `@neon-pixels/nuxt-ui/testing` stays plain TypeScript with no `.vue` import, so it loads without a Vue plugin. It is unchanged.
+
+The composables call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them before importing the entry, and import it dynamically so the stubs are in place first:
+
+- `useConsent` needs `useNuxtApp` returning `$consentController` (`grant`, `deny`, `reopen`), `$consentSettings`, and `$consentState` (`status`, `isHydrated`, and `isReopened` refs).
+- `useAppearance` needs `useAppConfig` (returning `{ appearance }`) and `useNuxtApp` returning `$appearanceController`, `$appearanceConfig`, and `$appearanceState` (`theme` and `systemDark` refs, and an `accent` ref).
+- The components need `NuxtLink` registered (a stub is enough) where they render a link, as `UiButton` does with `to`.
+
+```ts
+vi.stubGlobal("useNuxtApp", () => ({
+  $consentController: { grant, deny, reopen },
+  $consentSettings: { app: "my-app", services: {} },
+  $consentState: {
+    status: ref("unset"),
+    isHydrated: ref(true),
+    isReopened: ref(false),
+  },
+}));
+
+const { useConsent } = await import("@neon-pixels/nuxt-ui/testing/composables");
+const { UiModal } = await import("@neon-pixels/nuxt-ui/testing/components");
+```
+
 ## What an adopting app deletes
 
 - Its theme composable or store, and any accent store.
