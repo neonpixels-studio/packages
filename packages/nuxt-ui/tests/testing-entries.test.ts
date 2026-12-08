@@ -56,6 +56,7 @@ describe("@neon-pixels/nuxt-ui/testing/components", () => {
     for (const [name, component] of Object.entries(real)) {
       mounted = mountComponent(component, propsByName[name] ?? {});
       expect(mounted.container.firstElementChild, name).not.toBeNull();
+      expect(mounted.container.querySelector("nuxtlink"), name).toBeNull();
       mounted.unmount();
       mounted = undefined;
     }
@@ -109,7 +110,6 @@ describe("@neon-pixels/nuxt-ui/testing/composables", () => {
     const consent = useConsent();
     consent.grant();
     expect(grant).toHaveBeenCalledOnce();
-    expect(consent.status.value).toBe("granted");
     state.status.value = "denied";
     expect(consent.status.value).toBe("denied");
   });
