@@ -54,7 +54,7 @@ function checkOptional(
   return checkLength(field, value, limits);
 }
 
-function assertStricterLimit(field: LimitField, limit: unknown): number {
+function resolveLimit(field: LimitField, limit: unknown): number {
   if (limit === undefined) {
     return FEEDBACK_LIMITS[field];
   }
@@ -80,7 +80,7 @@ function readGivenLimits(
     throw new TypeError("limits must be an object.");
   }
   const unknownField = Object.keys(limits).find(
-    (field) => !(field in FEEDBACK_LIMITS),
+    (field) => !Object.hasOwn(FEEDBACK_LIMITS, field),
   );
   if (unknownField !== undefined) {
     throw new TypeError(`limits.${unknownField} is not a known field.`);
@@ -93,10 +93,10 @@ function resolveLimits(
 ): FeedbackLimits {
   const given = readGivenLimits(options);
   return {
-    message: assertStricterLimit("message", given.message),
-    title: assertStricterLimit("title", given.title),
-    email: assertStricterLimit("email", given.email),
-    url: assertStricterLimit("url", given.url),
+    message: resolveLimit("message", given.message),
+    title: resolveLimit("title", given.title),
+    email: resolveLimit("email", given.email),
+    url: resolveLimit("url", given.url),
   };
 }
 
@@ -106,7 +106,7 @@ function resolveLimits(
  */
 export function validateFeedback(
   input: unknown,
-  options: ValidateFeedbackOptions = {},
+  options?: ValidateFeedbackOptions,
 ): FeedbackProblem[] {
   const limits = resolveLimits(options);
   const source: Partial<Record<keyof FeedbackInput, unknown>> =

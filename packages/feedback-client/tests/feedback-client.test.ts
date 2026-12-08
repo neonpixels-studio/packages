@@ -490,11 +490,15 @@ describe("validateFeedback limits option", () => {
     ).toThrow(`receiver's limit of ${FEEDBACK_LIMITS.title}`);
   });
 
-  it("throws a TypeError for a misspelled field in limits", () => {
-    expect(() =>
-      validateFeedback({ message: "hi" }, { limits: { titel: 5 } } as never),
-    ).toThrow(/limits\.titel/);
-  });
+  it.each(["titel", "toString", "constructor", "__proto__"])(
+    "throws a TypeError for the unknown limits field %s",
+    (field) => {
+      const limits = JSON.parse(`{ "${field}": 5 }`);
+      const call = () => validateFeedback({ message: "hi" }, { limits });
+      expect(call).toThrow(TypeError);
+      expect(call).toThrow(`limits.${field}`);
+    },
+  );
 
   it("throws a TypeError when limits is not an object", () => {
     for (const limits of [5, "x", null, []]) {
