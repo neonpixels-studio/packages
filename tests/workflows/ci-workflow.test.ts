@@ -15,7 +15,7 @@ const GITLEAKS_WORKFLOW = readFileSync(
 ).replaceAll("\r\n", "\n");
 
 function pinnedValue(workflow: string, name: string): string | undefined {
-  return new RegExp(`${name}: (\\S+)`).exec(workflow)?.[1];
+  return new RegExp(`^\\s*${name}:\\s*(\\S+)\\s*$`, "m").exec(workflow)?.[1];
 }
 
 describe("ci workflow", () => {
@@ -65,4 +65,9 @@ describe("ci workflow", () => {
       expect(pinnedValue(CI_WORKFLOW, name)).toBe(pinned);
     },
   );
+
+  it("verifies the gitleaks tarball checksum like the reusable workflow", () => {
+    expect(CI_WORKFLOW).toContain("sha256sum --check -");
+    expect(GITLEAKS_WORKFLOW).toContain("sha256sum --check -");
+  });
 });

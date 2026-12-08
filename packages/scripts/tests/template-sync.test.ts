@@ -620,7 +620,7 @@ describe("gitleaks allowlists", () => {
   const GITLEAKS_INSTALLED = spawnSync("gitleaks", ["version"]).status === 0;
   // Under CI a missing binary must fail the run, not skip these tests; the
   // guard test below reports why.
-  const GITLEAKS_AVAILABLE = GITLEAKS_INSTALLED || RUNNING_IN_CI;
+  const RUN_GITLEAKS_TESTS = GITLEAKS_INSTALLED || RUNNING_IN_CI;
 
   it.runIf(RUNNING_IN_CI)("has the gitleaks binary installed under CI", () => {
     expect(GITLEAKS_INSTALLED).toBe(true);
@@ -675,7 +675,7 @@ describe("gitleaks allowlists", () => {
     return runGitleaks(target) === LEAKS_FOUND_EXIT_CODE;
   }
 
-  it.runIf(GITLEAKS_AVAILABLE)(
+  it.runIf(RUN_GITLEAKS_TESTS)(
     "allowlists the default paths and still reports the same secret elsewhere",
     () => {
       sync(["--stack", "node"]);
@@ -684,7 +684,7 @@ describe("gitleaks allowlists", () => {
     },
   );
 
-  it.runIf(GITLEAKS_AVAILABLE)(
+  it.runIf(RUN_GITLEAKS_TESTS)(
     "applies a rule-scoped entry only to its rule, path, and value",
     () => {
       sync(["--stack", "node"]);
@@ -781,12 +781,12 @@ describe("gitleaks allowlists", () => {
     expect(read(".gitleaks.toml")).toBe(before);
     expect(read(".gitleaks.toml")).toContain(SCOPED_ALLOWLIST);
     expect(sync(["--stack", "node", "--check"])).toBe(0);
-    if (GITLEAKS_AVAILABLE) {
+    if (RUN_GITLEAKS_TESTS) {
       expect(loadsInGitleaks()).toBe(true);
     }
   });
 
-  it.runIf(GITLEAKS_AVAILABLE)(
+  it.runIf(RUN_GITLEAKS_TESTS)(
     "loads the untouched template in gitleaks",
     () => {
       sync(["--stack", "node"]);
