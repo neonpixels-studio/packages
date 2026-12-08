@@ -222,7 +222,7 @@ It throws `HeadersFileError` (check `error.code` and `error.files`) when:
 ```ts
 import { sentryReportEndpointFromDsn } from "@neon-pixels/security";
 
-const reportEndpoint = sentryReportEndpointFromDsn(dsn, {
+const reportEndpoint = sentryReportEndpointFromDsn(process.env.SENTRY_DSN, {
   environment: "preview",
 });
 // reportOnly needs an endpoint, so skip the step in a build without Sentry.

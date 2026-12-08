@@ -1,3 +1,5 @@
+import { FORBIDDEN_ENDPOINT_PATTERN } from "./reporting.ts";
+
 const HOSTNAME_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 const PUBLISHABLE_KEY_PATTERN = /^pk_(?:test|live)_([A-Za-z0-9+/_-]+={0,2})$/;
@@ -54,8 +56,6 @@ export function sentryOriginFromDsn(
 }
 
 const PROJECT_ID_PATTERN = /^\d+$/;
-// Characters the report endpoint check in writeHeadersFile rejects; URL leaves them raw in a path.
-const UNSAFE_PATH_SEGMENT_PATTERN = /[;,"\\]/;
 const INVALID_DSN_MESSAGE =
   "Sentry DSN must be an https URL with a public key and a numeric project id";
 
@@ -93,9 +93,6 @@ function parseSentryDsn(dsn: string): {
   ) {
     throw invalidDsn();
   }
-  if (segments.some((segment) => UNSAFE_PATH_SEGMENT_PATTERN.test(segment))) {
-    throw invalidDsn();
-  }
   const pathPrefix = segments.map((segment) => `/${segment}`).join("");
   return {
     origin: url.origin,
@@ -130,5 +127,10 @@ export function sentryReportEndpointFromDsn(
   if (options.environment) {
     query.set("sentry_environment", options.environment);
   }
-  return `${origin}${pathPrefix}/api/${projectId}/security/?${query.toString()}`;
+  const endpoint = `${origin}${pathPrefix}/api/${projectId}/security/?${query.toString()}`;
+  // writeHeadersFile rejects these characters; fail here without echoing the DSN.
+  if (FORBIDDEN_ENDPOINT_PATTERN.test(endpoint)) {
+    throw invalidDsn();
+  }
+  return endpoint;
 }

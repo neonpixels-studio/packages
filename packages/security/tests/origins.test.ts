@@ -126,6 +126,14 @@ describe("sentryReportEndpointFromDsn", () => {
     );
   });
 
+  it("never copies a legacy secret key", () => {
+    const endpoint = sentryReportEndpointFromDsn(
+      "https://publickey:legacysecret@sentry.example.test/5",
+    );
+    expect(endpoint).toContain("sentry_key=publickey");
+    expect(endpoint).not.toContain("legacysecret");
+  });
+
   it("accepts a trailing slash", () => {
     expect(sentryReportEndpointFromDsn(`${dsn}/`)).toBe(
       sentryReportEndpointFromDsn(dsn),
@@ -145,6 +153,7 @@ describe("sentryReportEndpointFromDsn", () => {
       "a separator in the path",
       `https://${PUBLIC_KEY}@o1.example.test/a;b/456`,
     ],
+    ["a comma in the path", `https://${PUBLIC_KEY}@o1.example.test/a,b/456`],
     ["not a URL", "not a dsn"],
   ])("throws a TypeError for %s without leaking the DSN", (_name, value) => {
     let thrown: unknown;
@@ -155,6 +164,9 @@ describe("sentryReportEndpointFromDsn", () => {
     }
     expect(thrown).toBeInstanceOf(TypeError);
     const { message } = thrown as TypeError;
+    expect(message).toBe(
+      "Sentry DSN must be an https URL with a public key and a numeric project id",
+    );
     expect(message).not.toContain(value);
     expect(message).not.toContain(PUBLIC_KEY);
   });
