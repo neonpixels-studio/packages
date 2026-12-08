@@ -333,14 +333,17 @@ When a test needs the real behavior (for example a page's real `UiModal`, or `us
 The composables call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them with `vi.stubGlobal` before you call the composable or mount a component that calls it (the globals are read when it runs, not when the entry loads):
 
 - `useConsent` needs `useNuxtApp` returning `$consentController` (`grant`, `deny`, `reopen`), `$consentSettings`, and `$consentState` (`status`, `isHydrated`, and `isReopened` refs).
-- `useAppearance` needs `useAppConfig` (returning `{ appearance }`) and `useNuxtApp` returning `$appearanceController`, `$appearanceConfig`, and `$appearanceState` (`theme` and `systemDark` refs, and an `accent` ref).
-- `UiConsentBanner` and `UiCookieSettingsLink` call `useConsent()`, so they need the same `useNuxtApp` stub as above.
+- `useAppearance` needs `useAppConfig` (returning `{ appearance }`) and `useNuxtApp` returning `$appearanceController` (`setTheme`, `setAccent`, `cycleTheme`, `syncFromAccount`), `$appearanceConfig` (`accents`), and `$appearanceState` (`theme`, `systemDark`, and `accent` refs).
+- `UiConsentBanner` and `UiCookieSettingsLink` call `useConsent()`, so they need the same `useNuxtApp` stub as above. Both stay hidden until at least one service is configured and `isHydrated` is true.
 - `UiButton` (with `to`) and `UiConsentBanner` render `NuxtLink`; register a stub for it when you mount them.
 
 ```ts
 vi.stubGlobal("useNuxtApp", () => ({
   $consentController: { grant, deny, reopen },
-  $consentSettings: { app: "my-app", services: {} },
+  $consentSettings: {
+    app: "my-app",
+    services: { analytics: { measurementId: "G-XXXX" } },
+  },
   $consentState: {
     status: ref("unset"),
     isHydrated: ref(true),

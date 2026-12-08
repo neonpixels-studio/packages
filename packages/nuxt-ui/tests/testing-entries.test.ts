@@ -31,7 +31,10 @@ function stubConsentApp(status: string) {
   };
   vi.stubGlobal("useNuxtApp", () => ({
     $consentController: { grant, deny: vi.fn(), reopen: vi.fn() },
-    $consentSettings: { app: "fixture", services: {} },
+    $consentSettings: {
+      app: "fixture",
+      services: { analytics: { measurementId: "G-TEST" } },
+    },
     $consentState: state,
   }));
   return { grant, state };
@@ -46,10 +49,12 @@ describe("@neon-pixels/nuxt-ui/testing/components", () => {
       UiInput: { label: "Name" },
       UiTextarea: { label: "Notes" },
       UiModal: { title: "Title" },
+      UiButton: { to: "/somewhere" },
+      UiConsentBanner: { privacyHref: "/privacy" },
     };
     for (const [name, component] of Object.entries(real)) {
       mounted = mountComponent(component, propsByName[name] ?? {});
-      expect(mounted.container.innerHTML, name).not.toBe("");
+      expect(mounted.container.firstElementChild, name).not.toBeNull();
       mounted.unmount();
       mounted = undefined;
     }
@@ -138,12 +143,13 @@ describe("@neon-pixels/nuxt-ui/testing/composables", () => {
   });
 });
 
-// A plain Node process has no bundler, so no Vue plugin: it can load a `.ts`
-// entry (Node strips the types) but not a `.vue` file.
+// A plain Node process has no bundler, so no Vue plugin. This checks that the
+// stubs entry has no `.vue` dependency; it is not how a consumer loads it.
 function importInPlainNode(specifier: string): string {
   return execFileSync(
     process.execPath,
     [
+      "--experimental-strip-types",
       "--input-type=module",
       "-e",
       `const entry = await import(${JSON.stringify(specifier)});
