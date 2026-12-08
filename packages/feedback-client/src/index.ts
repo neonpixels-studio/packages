@@ -11,4 +11,5 @@ export type {
   FetchLike,
   SendFeedbackInput,
   SendFeedbackOptions,
+  ValidateFeedbackOptions,
 } from "./types.ts";

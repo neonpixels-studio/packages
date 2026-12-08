@@ -409,3 +409,109 @@ describe("validateFeedback", () => {
     }
   });
 });
+
+describe("validateFeedback limits option", () => {
+  const lowerMessageLimit = 500;
+
+  it("rejects a message the default allows and names the lower limit", () => {
+    const message = "a".repeat(lowerMessageLimit + 1);
+    expect(validateFeedback({ message })).toEqual([]);
+    expect(
+      validateFeedback({ message }, { limits: { message: lowerMessageLimit } }),
+    ).toEqual([
+      {
+        field: "message",
+        message: `message must be at most ${lowerMessageLimit} characters.`,
+      },
+    ]);
+  });
+
+  it("accepts a message exactly at the lower limit", () => {
+    const message = "a".repeat(lowerMessageLimit);
+    expect(
+      validateFeedback({ message }, { limits: { message: lowerMessageLimit } }),
+    ).toEqual([]);
+  });
+
+  it("keeps the receiver's limits for fields not given", () => {
+    const input = {
+      message: "hi",
+      title: "a".repeat(FEEDBACK_LIMITS.title),
+      email: "a".repeat(FEEDBACK_LIMITS.email + 1),
+      url: "a".repeat(FEEDBACK_LIMITS.url),
+    };
+    const problems = validateFeedback(input, { limits: { message: 5 } });
+    expect(problems).toEqual([
+      {
+        field: "email",
+        message: `email must be at most ${FEEDBACK_LIMITS.email} characters.`,
+      },
+    ]);
+  });
+
+  it.each(["message", "title", "email", "url"] as const)(
+    "applies a lower %s limit",
+    (field) => {
+      const input = { message: "hi", [field]: "a".repeat(11) };
+      const problems = validateFeedback(input, { limits: { [field]: 10 } });
+      expect(problems).toEqual([
+        { field, message: `${field} must be at most 10 characters.` },
+      ]);
+    },
+  );
+
+  it("accepts a limit equal to the receiver's", () => {
+    expect(() =>
+      validateFeedback({ message: "hi" }, { limits: { ...FEEDBACK_LIMITS } }),
+    ).not.toThrow();
+  });
+
+  it.each([
+    ["above the receiver's limit", FEEDBACK_LIMITS.message + 1],
+    ["zero", 0],
+    ["negative", -5],
+    ["fractional", 10.5],
+    ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+    ["a string", "100"],
+  ])("throws a TypeError naming the field for a limit that is %s", (_, bad) => {
+    const call = () =>
+      validateFeedback({ message: "hi" }, { limits: { title: bad as number } });
+    expect(call).toThrow(TypeError);
+    expect(call).toThrow(/limits\.title/);
+  });
+
+  it("throws a TypeError when limits is not an object", () => {
+    for (const limits of [5, "x", null]) {
+      expect(() =>
+        validateFeedback({ message: "hi" }, { limits } as never),
+      ).toThrow(TypeError);
+    }
+  });
+
+  it("returns problems, not a throw, for bad input with valid options", () => {
+    const options = { limits: { message: 10 } };
+    for (const input of [undefined, null, 5, "text", [], () => {}]) {
+      expect(() => validateFeedback(input, options)).not.toThrow();
+      expect(
+        validateFeedback(input, options).map((problem) => problem.field),
+      ).toEqual(["message"]);
+    }
+  });
+
+  it("returns what it returns today when called without options", () => {
+    const inputs = [
+      { message: "hi", title: "t", email: "a@b.co", url: "u" },
+      { message: "a".repeat(FEEDBACK_LIMITS.message + 1) },
+      { message: "", title: 3, email: "a".repeat(FEEDBACK_LIMITS.email + 1) },
+      undefined,
+      null,
+      "text",
+    ];
+    for (const input of inputs) {
+      const expected = validateFeedback(input);
+      expect(validateFeedback(input, {})).toEqual(expected);
+      expect(validateFeedback(input, { limits: {} })).toEqual(expected);
+    }
+  });
+});

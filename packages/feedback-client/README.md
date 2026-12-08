@@ -49,6 +49,15 @@ Sends a `POST` with `Authorization: Bearer <token>` and a JSON body. `message` i
 
 A non-2xx answer, a timeout, and a network failure each throw a `FeedbackError`. Its message never contains the token.
 
-### `validateFeedback(input)` and `FEEDBACK_LIMITS`
+### `validateFeedback(input, options?)` and `FEEDBACK_LIMITS`
 
 Returns a list of `{ field, message }` problems and never throws. It checks that `message` is a non-empty string and that each field is within `FEEDBACK_LIMITS` after trimming: message 10000, title 120, email 254, url 2000 characters. These mirror the receiver; if the receiver changes them, this package changes with it.
+
+Pass `{ limits }` to hold a field to a stricter limit than the receiver's, so one call replaces your own length check. `limits` is a partial map of `message`, `title`, `email`, and `url`. A given limit replaces the receiver's for that field, in the check and in the problem message; fields you leave out keep `FEEDBACK_LIMITS`. A limit must be a positive whole number no greater than the receiver's: anything else throws a `TypeError` naming the field, because it is a programming error and not bad input. `validateFeedback` still never throws for any `input`. `sendFeedback` always uses the receiver's limits.
+
+```ts
+const problems = validateFeedback(
+  { message, title },
+  { limits: { message: 2000 } },
+);
+```
