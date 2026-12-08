@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAuthStoreRegistry } from "../shared/lib/auth-store.ts";
+import {
+  ACCOUNT_DELETED_CODE,
+  SIGNUPS_DISABLED_CODE,
+} from "../shared/lib/reverification.ts";
 import { createUserResolver } from "../shared/lib/user-resolution.ts";
 
 function setup(
@@ -18,6 +22,28 @@ function setup(
   });
   return { store, resolver };
 }
+
+describe("the layer's own 403 responses", () => {
+  it("keeps the code, status, and message of a deleted account", async () => {
+    const { resolver } = setup({ existing: { id: "u1", deleted: true } });
+    await expect(resolver.resolve("user_1")).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: "This account was deleted.",
+      data: { code: ACCOUNT_DELETED_CODE },
+    });
+    expect(ACCOUNT_DELETED_CODE).toBe("account_deleted");
+  });
+
+  it("keeps the code, status, and message when sign-ups are disabled", async () => {
+    const { resolver } = setup({ signupDisabled: true });
+    await expect(resolver.resolve("user_1")).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: "Sign-ups are disabled.",
+      data: { code: SIGNUPS_DISABLED_CODE },
+    });
+    expect(SIGNUPS_DISABLED_CODE).toBe("signups_disabled");
+  });
+});
 
 describe("createUserResolver", () => {
   it("returns an existing user without creating one", async () => {

@@ -13,7 +13,9 @@ export {
   HTTP_UNAUTHORIZED,
 } from "./http-error.ts";
 export {
+  ACCOUNT_DELETED_CODE,
   REVERIFICATION_REQUIRED_CODE,
+  SIGNUPS_DISABLED_CODE,
   REVERIFICATION_WINDOW_MINUTES,
   isRecentlyVerified,
 } from "./reverification.ts";

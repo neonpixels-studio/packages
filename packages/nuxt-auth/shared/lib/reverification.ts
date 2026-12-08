@@ -7,6 +7,12 @@ import {
 /** The client matches on this `data.code` to start Clerk's reverification flow. */
 export const REVERIFICATION_REQUIRED_CODE = "reverification_required";
 
+/** The `data.code` of the 403 for a user the store marks as deleted. */
+export const ACCOUNT_DELETED_CODE = "account_deleted";
+
+/** The `data.code` of the 403 for a new user while sign-ups are disabled. */
+export const SIGNUPS_DISABLED_CODE = "signups_disabled";
+
 export const REVERIFICATION_WINDOW_MINUTES = 10;
 
 function isInsideWindow(ageMinutes: number): boolean {
