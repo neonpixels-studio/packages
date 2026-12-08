@@ -2,12 +2,13 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nextTick, ref } from "vue";
+import { ref } from "vue";
 import { mountComponent, type Mounted } from "./ui-helpers.ts";
 
 // Every import below goes through the package's `exports` map, as a consumer's
 // test would, so a wrong entry in package.json fails here.
 
+const CHILD_PROCESS_TIMEOUT_MS = 20_000;
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
 
 let mounted: Mounted | undefined;
@@ -19,7 +20,41 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+// The one Nuxt global the README documents for `useConsent` and the consent
+// components.
+function stubConsentApp(status: string) {
+  const grant = vi.fn();
+  const state = {
+    status: ref(status),
+    isHydrated: ref(true),
+    isReopened: ref(false),
+  };
+  vi.stubGlobal("useNuxtApp", () => ({
+    $consentController: { grant, deny: vi.fn(), reopen: vi.fn() },
+    $consentSettings: { app: "fixture", services: {} },
+    $consentState: state,
+  }));
+  return { grant, state };
+}
+
 describe("@neon-pixels/nuxt-ui/testing/components", () => {
+  it("mounts every real component with only the documented stubs", async () => {
+    stubConsentApp("unset");
+    const real = await import("@neon-pixels/nuxt-ui/testing/components");
+    const propsByName: Record<string, Record<string, unknown>> = {
+      UiField: { label: "Name" },
+      UiInput: { label: "Name" },
+      UiTextarea: { label: "Notes" },
+      UiModal: { title: "Title" },
+    };
+    for (const [name, component] of Object.entries(real)) {
+      mounted = mountComponent(component, propsByName[name] ?? {});
+      expect(mounted.container.innerHTML, name).not.toBe("");
+      mounted.unmount();
+      mounted = undefined;
+    }
+  });
+
   it("exports the real components, not the stand-ins", async () => {
     const real = await import("@neon-pixels/nuxt-ui/testing/components");
     const { uiStubs } = await import("@neon-pixels/nuxt-ui/testing");
@@ -39,6 +74,7 @@ describe("@neon-pixels/nuxt-ui/testing/components", () => {
       dialog?.querySelector("h2")?.id,
     );
     mounted.unmount();
+    mounted = undefined;
 
     mounted = mountComponent(uiStubs.UiModal!, {
       title: "Delete trip",
@@ -59,24 +95,39 @@ describe("@neon-pixels/nuxt-ui/testing/composables", () => {
   });
 
   it("drives the real useConsent through the stubbed Nuxt app", async () => {
-    const grant = vi.fn();
-    vi.stubGlobal("useNuxtApp", () => ({
-      $consentController: { grant, deny: vi.fn(), reopen: vi.fn() },
-      $consentSettings: { app: "fixture", services: {} },
-      $consentState: {
-        status: ref("unset"),
-        isHydrated: ref(true),
-        isReopened: ref(false),
-      },
-    }));
+    const { grant, state } = stubConsentApp("granted");
     const { useConsent } =
       await import("@neon-pixels/nuxt-ui/testing/composables");
     const consent = useConsent();
     consent.grant();
-    await nextTick();
     expect(grant).toHaveBeenCalledOnce();
-    expect(consent.status.value).toBe("unset");
-    expect(consent.isHydrated.value).toBe(true);
+    expect(consent.status.value).toBe("granted");
+    state.status.value = "denied";
+    expect(consent.status.value).toBe("denied");
+  });
+
+  it("drives the real useAppearance through the stubbed Nuxt app", async () => {
+    vi.stubGlobal("useAppConfig", () => ({ appearance: {} }));
+    const setTheme = vi.fn();
+    const theme = ref("dark");
+    vi.stubGlobal("useNuxtApp", () => ({
+      $appearanceController: { setTheme },
+      $appearanceConfig: { accents: ["teal"] },
+      $appearanceState: {
+        theme,
+        systemDark: ref(false),
+        accent: ref("teal"),
+      },
+    }));
+    const { useAppearance } =
+      await import("@neon-pixels/nuxt-ui/testing/composables");
+    const appearance = useAppearance();
+    appearance.setTheme("light");
+    expect(setTheme).toHaveBeenCalledWith("light");
+    expect(appearance.resolvedTheme.value).toBe("dark");
+    theme.value = "light";
+    expect(appearance.resolvedTheme.value).toBe("light");
+    expect(appearance.accents).toEqual(["teal"]);
   });
 
   it("makes useAppearance read the stubbed app config", async () => {
@@ -98,7 +149,12 @@ function importInPlainNode(specifier: string): string {
       `const entry = await import(${JSON.stringify(specifier)});
        console.log(Object.keys(entry).join(","));`,
     ],
-    { cwd: PACKAGE_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    {
+      cwd: PACKAGE_ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: CHILD_PROCESS_TIMEOUT_MS,
+    },
   ).trim();
 }
 

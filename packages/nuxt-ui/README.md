@@ -330,11 +330,12 @@ When a test needs the real behavior (for example a page's real `UiModal`, or `us
 - `@neon-pixels/nuxt-ui/testing/composables` exports the real `useConsent` and `useAppearance`.
 - `@neon-pixels/nuxt-ui/testing` stays plain TypeScript with no `.vue` import, so it loads without a Vue plugin. It is unchanged.
 
-The composables call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them before importing the entry, and import it dynamically so the stubs are in place first:
+The composables call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them with `vi.stubGlobal` before you call the composable or mount a component that calls it (the globals are read when it runs, not when the entry loads):
 
 - `useConsent` needs `useNuxtApp` returning `$consentController` (`grant`, `deny`, `reopen`), `$consentSettings`, and `$consentState` (`status`, `isHydrated`, and `isReopened` refs).
 - `useAppearance` needs `useAppConfig` (returning `{ appearance }`) and `useNuxtApp` returning `$appearanceController`, `$appearanceConfig`, and `$appearanceState` (`theme` and `systemDark` refs, and an `accent` ref).
-- The components need `NuxtLink` registered (a stub is enough) where they render a link, as `UiButton` does with `to`.
+- `UiConsentBanner` and `UiCookieSettingsLink` call `useConsent()`, so they need the same `useNuxtApp` stub as above.
+- `UiButton` (with `to`) and `UiConsentBanner` render `NuxtLink`; register a stub for it when you mount them.
 
 ```ts
 vi.stubGlobal("useNuxtApp", () => ({
@@ -347,8 +348,14 @@ vi.stubGlobal("useNuxtApp", () => ({
   },
 }));
 
-const { useConsent } = await import("@neon-pixels/nuxt-ui/testing/composables");
-const { UiModal } = await import("@neon-pixels/nuxt-ui/testing/components");
+const consent = useConsent();
+```
+
+with the entries imported as usual:
+
+```ts
+import { UiModal } from "@neon-pixels/nuxt-ui/testing/components";
+import { useConsent } from "@neon-pixels/nuxt-ui/testing/composables";
 ```
 
 ## What an adopting app deletes
