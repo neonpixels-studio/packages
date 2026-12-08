@@ -1,10 +1,13 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const TEMPLATE_URL = new URL(
   "../templates/base/.husky/pre-commit",
   import.meta.url,
 );
+const README_URL = new URL("../README.md", import.meta.url);
 const MINIMUM_GITLEAKS_VERSION = "8.25.0";
 
 function readTemplate(): string {
@@ -34,13 +37,18 @@ describe("synced pre-commit template", () => {
     expect(call).toContain("--config .gitleaks.toml");
   });
 
-  it("warns, names the minimum gitleaks version, and exits 0 when gitleaks is missing", () => {
-    const template = readTemplate();
-    const guard = template.slice(
-      template.indexOf("if ! command -v gitleaks"),
-      template.indexOf("fi\n", template.indexOf("if ! command -v gitleaks")),
-    );
-    expect(guard).toContain(MINIMUM_GITLEAKS_VERSION);
-    expect(guard).toContain("exit 0");
+  it("warns on stderr, names the minimum gitleaks version, and exits 0 when gitleaks is missing", () => {
+    const result = spawnSync("/bin/sh", [fileURLToPath(TEMPLATE_URL)], {
+      env: { PATH: "/nonexistent" },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("SKIPPED");
+    expect(result.stderr).toContain(MINIMUM_GITLEAKS_VERSION);
+  });
+
+  it("states the same minimum version in the README", () => {
+    const readme = readFileSync(README_URL, "utf8");
+    expect(readme).toContain(`gitleaks ${MINIMUM_GITLEAKS_VERSION} or newer`);
   });
 });
