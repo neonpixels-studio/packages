@@ -165,7 +165,7 @@ describe("sentryReportEndpointFromDsn", () => {
     expect(thrown).toBeInstanceOf(TypeError);
     const { message } = thrown as TypeError;
     expect(message).toBe(
-      "Sentry DSN must be an https URL with a public key and a numeric project id",
+      "Sentry DSN must be an https URL with a public key, a numeric project id, and no separators or quotes in its path",
     );
     expect(message).not.toContain(value);
     expect(message).not.toContain(PUBLIC_KEY);

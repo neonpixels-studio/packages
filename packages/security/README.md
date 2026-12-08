@@ -55,7 +55,7 @@ const { policy: reporting, reportingEndpoints } = withReporting(policy, {
 - `mergeCspDirectives(...maps)` merges directive maps and de-duplicates.
 - `generateCspNonce()` returns 16 random bytes, base64 encoded. Use a new one per response.
 - `clerkOriginFromPublishableKey(key)` and `sentryOriginFromDsn(dsn)` return the origin to allow, or `undefined` for a missing or malformed value. Filter the `undefined` out before passing sources.
-- `sentryReportEndpointFromDsn(dsn, { environment })` builds Sentry's CSP report endpoint (`https://<host>/api/<project id>/security/?sentry_key=<public key>`, keeping any path prefix in the DSN) for `reportEndpoint`. `environment` is optional and added as `sentry_environment`. It returns `undefined` for an empty or missing DSN, and throws a `TypeError` (the message never contains the DSN) when the DSN is set but is not `https`, has no public key, or has no numeric project id.
+- `sentryReportEndpointFromDsn(dsn, { environment })` builds Sentry's CSP report endpoint (`https://<host>/api/<project id>/security/?sentry_key=<public key>`, keeping any path prefix in the DSN) for `reportEndpoint`. `environment` is optional and added as `sentry_environment`. It returns `undefined` for an empty or missing DSN, and throws a `TypeError` (the message never contains the DSN) when the DSN is set but is not `https`, has no public key, has no numeric project id, or has a path containing `;`, `,`, `\`, quotes, or whitespace.
 - `withReporting(policy, { endpoint, group })` adds `report-uri` and `report-to` (replacing any already there) and returns `{ policy, reportingEndpoints }`. Send `reportingEndpoints` as the `Reporting-Endpoints` header. `group` defaults to `csp-endpoint`.
 
 ### Nuxt report-only preset

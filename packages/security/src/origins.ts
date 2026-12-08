@@ -57,7 +57,7 @@ export function sentryOriginFromDsn(
 
 const PROJECT_ID_PATTERN = /^\d+$/;
 const INVALID_DSN_MESSAGE =
-  "Sentry DSN must be an https URL with a public key and a numeric project id";
+  "Sentry DSN must be an https URL with a public key, a numeric project id, and no separators or quotes in its path";
 
 function invalidDsn(): TypeError {
   return new TypeError(INVALID_DSN_MESSAGE);
@@ -71,12 +71,14 @@ function decodeUserinfo(value: string): string {
   }
 }
 
-function parseSentryDsn(dsn: string): {
+interface ParsedSentryDsn {
   origin: string;
   pathPrefix: string;
   projectId: string;
   publicKey: string;
-} {
+}
+
+function parseSentryDsn(dsn: string): ParsedSentryDsn {
   let url: URL;
   try {
     url = new URL(dsn);
@@ -113,7 +115,7 @@ export interface SentryReportEndpointOptions {
  * plus `&sentry_environment=<name>` when `options.environment` is set. Returns
  * undefined for an empty or missing DSN. Throws a `TypeError` (whose message
  * never contains the DSN) for a DSN that is set but not https, has no public
- * key, or has no numeric project id.
+ * key, has no numeric project id, or has a path containing `;`, `,`, `\`, quotes, or whitespace.
  */
 export function sentryReportEndpointFromDsn(
   dsn: string | null | undefined,
