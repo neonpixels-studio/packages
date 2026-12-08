@@ -81,6 +81,29 @@ describe("sentryReportEndpointFromDsn", () => {
     );
   });
 
+  it("keeps an explicit port", () => {
+    expect(
+      sentryReportEndpointFromDsn(
+        `https://${PUBLIC_KEY}@sentry.example.test:9000/789`,
+      ),
+    ).toBe(
+      "https://sentry.example.test:9000/api/789/security/?sentry_key=examplepublickey",
+    );
+  });
+
+  it("does not encode a percent-encoded key twice", () => {
+    const endpoint = sentryReportEndpointFromDsn(
+      "https://key%2Bone@sentry.example.test/5",
+    );
+    expect(new URL(endpoint!).searchParams.get("sentry_key")).toBe("key+one");
+  });
+
+  it("throws a TypeError for a malformed percent-escape in the key", () => {
+    expect(() =>
+      sentryReportEndpointFromDsn("https://bad%zz@sentry.example.test/5"),
+    ).toThrow(TypeError);
+  });
+
   it("adds the environment when given", () => {
     expect(sentryReportEndpointFromDsn(dsn, { environment: "preview" })).toBe(
       "https://o1.ingest.example.sentry.io/api/456/security/?sentry_key=examplepublickey&sentry_environment=preview",

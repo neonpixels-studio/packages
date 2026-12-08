@@ -61,6 +61,14 @@ function invalidDsn(): TypeError {
   return new TypeError(INVALID_DSN_MESSAGE);
 }
 
+function decodeUserinfo(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw invalidDsn();
+  }
+}
+
 function parseSentryDsn(dsn: string): {
   origin: string;
   pathPrefix: string;
@@ -88,7 +96,7 @@ function parseSentryDsn(dsn: string): {
     origin: url.origin,
     pathPrefix,
     projectId,
-    publicKey: url.username,
+    publicKey: decodeUserinfo(url.username),
   };
 }
 
