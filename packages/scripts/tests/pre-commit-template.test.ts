@@ -14,27 +14,28 @@ function readTemplate(): string {
   return readFileSync(TEMPLATE_URL, "utf8");
 }
 
-function readGitleaksCall(): string {
+function readGitleaksTokens(): string[] {
   const call = readTemplate()
     .split("\n")
     .find((line) => line.startsWith("gitleaks git "));
   if (!call) {
     throw new Error("gitleaks call not found in pre-commit template");
   }
-  return call;
+  return call.split(/\s+/);
 }
 
 describe("synced pre-commit template", () => {
   it("shows where a secret was found without printing it", () => {
-    const call = readGitleaksCall();
-    expect(call).toContain("--verbose");
-    expect(call).toContain("--redact");
+    const tokens = readGitleaksTokens();
+    expect(tokens).toContain("--verbose");
+    expect(tokens).toContain("--redact");
   });
 
   it("still scans only staged files with the repo config", () => {
-    const call = readGitleaksCall();
-    expect(call).toContain("--staged");
-    expect(call).toContain("--config .gitleaks.toml");
+    const tokens = readGitleaksTokens();
+    expect(tokens).toContain("--staged");
+    expect(tokens).toContain("--config");
+    expect(tokens).toContain(".gitleaks.toml");
   });
 
   it("warns on stderr, names the minimum gitleaks version, and exits 0 when gitleaks is missing", () => {
@@ -42,6 +43,7 @@ describe("synced pre-commit template", () => {
       env: { PATH: "/nonexistent" },
       encoding: "utf8",
     });
+    expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("SKIPPED");
     expect(result.stderr).toContain(MINIMUM_GITLEAKS_VERSION);
