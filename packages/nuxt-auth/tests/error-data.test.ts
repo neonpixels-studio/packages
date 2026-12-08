@@ -163,6 +163,22 @@ describe("errorData", () => {
     });
   });
 
+  it("passes the sign-ups-disabled code and message to the function", async () => {
+    const errorData = vi.fn<ErrorData>(() => undefined);
+    const { resolveAuthUser } = await load({
+      errorData,
+      signupsDisabled: true,
+    });
+    await expect(resolveAuthUser("user_new")).rejects.toMatchObject({
+      data: { code: "signups_disabled" },
+    });
+    expect(errorData).toHaveBeenCalledWith({
+      statusCode: 403,
+      statusMessage: "Sign-ups are disabled.",
+      code: "signups_disabled",
+    });
+  });
+
   it("answers the deleted-user 403 with its code when there is no errorData", async () => {
     const { resolveAuthUser } = await load({
       existing: { id: "u1", deleted: true },

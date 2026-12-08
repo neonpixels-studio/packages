@@ -15,8 +15,8 @@ export {
 export {
   ACCOUNT_DELETED_CODE,
   REVERIFICATION_REQUIRED_CODE,
-  SIGNUPS_DISABLED_CODE,
   REVERIFICATION_WINDOW_MINUTES,
+  SIGNUPS_DISABLED_CODE,
   isRecentlyVerified,
 } from "./reverification.ts";
 export {
