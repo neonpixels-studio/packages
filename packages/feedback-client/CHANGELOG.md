@@ -1,5 +1,11 @@
 # @neon-pixels/feedback-client
 
+## 0.12.0
+
+### Minor Changes
+
+- c051354: `validateFeedback` takes an optional `{ limits }` second argument to hold message, title, email, or url to a stricter limit than the receiver's.
+
 ## 0.11.0
 
 No changes in this release.

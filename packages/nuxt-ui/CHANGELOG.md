@@ -1,5 +1,16 @@
 # @neon-pixels/nuxt-ui
 
+## 0.12.0
+
+### Minor Changes
+
+- d6e6041: Add `@neon-pixels/nuxt-ui/testing/components` and `@neon-pixels/nuxt-ui/testing/composables`, package entries for the layer's real components and the `useConsent` and `useAppearance` composables, so unit tests no longer import them by file path.
+
+### Patch Changes
+
+- @neon-pixels/nuxt-base@0.12.0
+  - @neon-pixels/consent@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

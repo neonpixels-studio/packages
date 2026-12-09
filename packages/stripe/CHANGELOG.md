@@ -1,5 +1,11 @@
 # @neon-pixels/stripe
 
+## 0.12.0
+
+### Minor Changes
+
+- fde6139: Add `isForReplacedSubscription` to skip webhook events for a different subscription while the stored one is still entitled, and use it in the README webhook example.
+
 ## 0.11.0
 
 No changes in this release.
