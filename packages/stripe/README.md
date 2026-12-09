@@ -21,6 +21,7 @@ import {
   createStripeClient,
   extractSubscriptionData,
   isEntitledStatus,
+  isForReplacedSubscription,
   isSameSecondEvent,
   isStaleEvent,
   resolveSubscriptionOwner,
@@ -71,8 +72,20 @@ const owner = await resolveSubscriptionOwner(event, {
   findByUserId,
 });
 // lastEventCreatedAt is the `created` time of the last event you applied
-if (owner && !isStaleEvent(event, owner.lastEventCreatedAt)) {
-  const payload = event.data.object as Stripe.Subscription;
+const payload = event.data.object as Stripe.Subscription;
+// Skip an event for a different subscription while the stored one is still
+// entitled: a customer who set the old subscription to cancel at period end
+// and started a new one gets the old one's `deleted` event later, with a
+// newer `created`, and applying it would cancel the new subscription.
+// Skipped events are not redelivered: when the stored subscription ends,
+// re-fetch with stripe.subscriptions.list to store its replacement.
+// owner.stored is { subscriptionId, status }, returned by your lookups from
+// your own table.
+if (
+  owner &&
+  !isStaleEvent(event, owner.lastEventCreatedAt) &&
+  !isForReplacedSubscription(payload, owner.stored)
+) {
   // Only customer.subscription.* events reach here (guarded above). `created`
   // has one-second resolution. On a tie the order is unknown, so
   // re-fetch the current state; apply the payload only when strictly newer.
@@ -93,6 +106,7 @@ if (owner && !isStaleEvent(event, owner.lastEventCreatedAt)) {
 - `isEntitledStatus(status)` is `true` for `active`, `trialing`, and `past_due`.
 - `isStaleEvent(event, lastAppliedAt)` is `true` when the event is strictly older than the last one you applied. Pass that event's `created` time (`new Date(event.created * 1000)`), not when you processed it. An equal timestamp is not stale, so this cannot order two events from the same second; use `isSameSecondEvent` for that.
 - `isSameSecondEvent(event, lastAppliedAt)` is `true` when the event's `created` second equals `lastAppliedAt` (same contract as `isStaleEvent`), and `false` when nothing was applied yet. On a tie, re-fetch with `stripe.subscriptions.retrieve` instead of applying the event payload, as in the webhook example. This assumes events for one owner are applied one at a time; serialize concurrent handlers per owner.
+- `isForReplacedSubscription(subscription, stored)` is `true` when the event's subscription id differs from `stored.subscriptionId` and `isEntitledStatus(stored.status)` is `true`, and `false` when nothing is stored (`null`, `undefined`, or no subscription id or status), so the first subscription is always applied. It guards the case `isStaleEvent` cannot: the old subscription's late `deleted` or `updated` event overwriting a newer, live one. It does not apply a new subscription while the old one is still entitled: that subscription's events are skipped too. A skipped event is not redelivered once you answer 2xx, so after you apply the old subscription's final event, or whenever you need the current subscription, call `stripe.subscriptions.list` for the customer and apply the live one.
 - `createCheckoutSession(stripe, params)` creates a subscription checkout session and writes `userId` to `client_reference_id`, session metadata, and subscription metadata. A trial is added only when `trialDays` is a positive whole number. `buildCheckoutSessionParams` returns the parameters without calling Stripe.
 - `createBillingPortalSession(stripe, { customerId, returnUrl })` returns `{ url }`.
 - `PlanLimitError(message, { plan, limit })` has `status` 403, `code` `plan_limit_reached`, `plan`, and `limit`. You write the message.
