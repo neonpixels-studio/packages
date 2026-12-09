@@ -13,7 +13,8 @@ permissions:
 env:
   # Bump GITLEAKS_VERSION and GITLEAKS_SHA256 together. The SHA is the linux x64
   # tarball digest from the release's checksums.txt, pinned here so the trusted
-  # artifact is auditable in the diff.
+  # artifact is auditable in the diff. The `ci` job in ci.yml installs the same
+  # release with the same digest: bump both files together.
   GITLEAKS_VERSION: 8.30.1
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
