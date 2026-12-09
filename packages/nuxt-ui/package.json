@@ -16,7 +16,9 @@
     "./build": "./shared/lib/index.ts",
     "./dark-variant.css": "./dark-variant.css",
     "./package.json": "./package.json",
-    "./testing": "./testing/index.ts"
+    "./testing": "./testing/index.ts",
+    "./testing/components": "./testing/components.ts",
+    "./testing/composables": "./testing/composables.ts"
   },
   "files": [
     "nuxt.config.ts",

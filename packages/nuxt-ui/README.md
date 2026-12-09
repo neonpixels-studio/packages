@@ -322,6 +322,45 @@ import { uiStubs } from "@neon-pixels/nuxt-ui/testing";
 mount(MyPage, { global: { stubs: uiStubs } });
 ```
 
+### Testing against the real components and composables
+
+When a test needs the real behavior (for example a page's real `UiModal`, or `useConsent()` driven by a controller you control), import the real code by package name instead of by a file path inside `node_modules`:
+
+- `@neon-pixels/nuxt-ui/testing/components` exports the real `UiButton`, `UiConsentBanner`, `UiCookieSettingsLink`, `UiField`, `UiInput`, `UiModal`, and `UiTextarea`. These are `.vue` files, so the test needs a Vue compiler plugin. The `nuxt` preset of `@neon-pixels/vitest-preset` already registers `@vitejs/plugin-vue`, so nothing more is needed there.
+- `@neon-pixels/nuxt-ui/testing/composables` exports the real `useConsent` and `useAppearance`.
+- `@neon-pixels/nuxt-ui/testing` stays plain TypeScript with no `.vue` import, so it loads without a Vue plugin. It is unchanged.
+
+The composables call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them with `vi.stubGlobal` before you call the composable or mount a component that calls it (the globals are read when it runs, not when the entry loads):
+
+- `useConsent` needs `useNuxtApp` returning `$consentController` (`grant`, `deny`, `reopen`), `$consentSettings`, and `$consentState` (`status`, `isHydrated`, and `isReopened` refs).
+- `useAppearance` needs `useAppConfig` (returning `{ appearance }`) and `useNuxtApp` returning `$appearanceController` (`setTheme`, `setAccent`, `cycleTheme`, `syncFromAccount`), `$appearanceConfig` (`accents`), and `$appearanceState` (`theme`, `systemDark`, and `accent` refs).
+- `UiConsentBanner` and `UiCookieSettingsLink` call `useConsent()`, so they need the same `useNuxtApp` stub as above. Both stay hidden until at least one service is configured and `isHydrated` is true.
+- `UiButton` (with `to`) and `UiConsentBanner` render `NuxtLink`; register a stub for it when you mount them.
+
+```ts
+vi.stubGlobal("useNuxtApp", () => ({
+  $consentController: { grant, deny, reopen },
+  $consentSettings: {
+    app: "my-app",
+    services: { analytics: { measurementId: "G-XXXX" } },
+  },
+  $consentState: {
+    status: ref("unset"),
+    isHydrated: ref(true),
+    isReopened: ref(false),
+  },
+}));
+
+const consent = useConsent();
+```
+
+with the entries imported as usual:
+
+```ts
+import { UiModal } from "@neon-pixels/nuxt-ui/testing/components";
+import { useConsent } from "@neon-pixels/nuxt-ui/testing/composables";
+```
+
 ## What an adopting app deletes
 
 - Its theme composable or store, and any accent store.
