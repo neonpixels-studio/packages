@@ -239,7 +239,7 @@ Broken markers (unclosed, nested, duplicated, or unmatched) and sections with co
 
 #### Gitleaks allowlists
 
-The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template's own entry allowlists example env files, `*.example` files, and fixture directories. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs.
+The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template's own entry allowlists example env files, `*.example` files, and fixture directories. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Needs gitleaks 8.25.0 or newer: that release added global `[[allowlists]]`, and an older gitleaks ignores them without an error, so a local scan flags files that CI allows. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs. The synced pre-commit hook passes `--redact --verbose`, so a blocked commit shows the file, line, and rule without printing the secret.
 
 An entry limited to one path and one value for the rules that match it (a `sk_test_` key matches both the Clerk rule and gitleaks' default Stripe rule, so list both):
 
