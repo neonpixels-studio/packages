@@ -10,6 +10,8 @@ export {
 export {
   clerkOriginFromPublishableKey,
   sentryOriginFromDsn,
+  sentryReportEndpointFromDsn,
+  type SentryReportEndpointOptions,
 } from "./origins.ts";
 export {
   withReporting,

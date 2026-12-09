@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HeadersFileError, writeHeadersFile } from "../src/netlify.ts";
+import { sentryReportEndpointFromDsn } from "../src/origins.ts";
 import { findInlineSources } from "../src/inline.ts";
 
 const sha256 = (content: string) =>
@@ -242,6 +243,19 @@ describe("writeHeadersFile in report-only mode", () => {
       ?.split(": ")
       .slice(1)
       .join(": ");
+
+  it("accepts the endpoint built from a Sentry DSN", async () => {
+    await writeSite({ "index.html": page("<p>hi</p>") });
+    const reportEndpoint = sentryReportEndpointFromDsn(
+      "https://examplepublickey@o1.ingest.example.sentry.io/456",
+      { environment: "preview" },
+    );
+    await expect(
+      writeHeadersFile(outDir, { reportOnly: true, reportEndpoint }),
+    ).resolves.toBeDefined();
+    const file = await readFile(join(outDir, "_headers"), "utf8");
+    expect(file).toContain(reportEndpoint);
+  });
 
   it("writes only the report-only policy and the reporting endpoint", async () => {
     await writeSite({

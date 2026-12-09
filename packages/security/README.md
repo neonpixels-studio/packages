@@ -55,6 +55,7 @@ const { policy: reporting, reportingEndpoints } = withReporting(policy, {
 - `mergeCspDirectives(...maps)` merges directive maps and de-duplicates.
 - `generateCspNonce()` returns 16 random bytes, base64 encoded. Use a new one per response.
 - `clerkOriginFromPublishableKey(key)` and `sentryOriginFromDsn(dsn)` return the origin to allow, or `undefined` for a missing or malformed value. Filter the `undefined` out before passing sources.
+- `sentryReportEndpointFromDsn(dsn, { environment })` builds Sentry's CSP report endpoint (`https://<host>/api/<project id>/security/?sentry_key=<public key>`, keeping any path prefix in the DSN) for `reportEndpoint`. `environment` is optional and added as `sentry_environment`. It returns `undefined` for an empty or missing DSN, and throws a `TypeError` (the message never contains the DSN) when the DSN is set but is not `https`, has no public key, has no numeric project id, or has a path containing `;`, `,`, `\`, quotes, or whitespace.
 - `withReporting(policy, { endpoint, group })` adds `report-uri` and `report-to` (replacing any already there) and returns `{ policy, reportingEndpoints }`. Send `reportingEndpoints` as the `Reporting-Endpoints` header. `group` defaults to `csp-endpoint`.
 
 ### Nuxt report-only preset
@@ -219,12 +220,19 @@ It throws `HeadersFileError` (check `error.code` and `error.files`) when:
 #### Rolling out a hashed policy with `reportOnly`
 
 ```ts
-await writeHeadersFile("dist", {
-  reportOnly: true,
-  append: true,
-  reportEndpoint:
-    "https://o123.ingest.us.sentry.io/api/456/security/?sentry_key=abc",
+import { sentryReportEndpointFromDsn } from "@neon-pixels/security";
+
+const reportEndpoint = sentryReportEndpointFromDsn(process.env.SENTRY_DSN, {
+  environment: "preview",
 });
+// reportOnly needs an endpoint, so skip the step in a build without Sentry.
+if (reportEndpoint) {
+  await writeHeadersFile("dist", {
+    reportOnly: true,
+    append: true,
+    reportEndpoint,
+  });
+}
 ```
 
 `reportOnly: true` writes the same policy under `Content-Security-Policy-Report-Only` and writes no `Content-Security-Policy`. It also leaves out `X-Content-Type-Options` and the other security headers, so the file can be appended (`append: true`) next to a site's existing headers without setting any header twice. `production`, `hstsPreload`, and `extraDeniedFeatures` have no effect in this mode, because no security headers are written. The policy string is identical to the enforced one for the same input. Inline `style` attributes, event handlers, and `javascript:` URLs do not throw in this mode; they come back as `unhashable: [{ file, attributes }]` so the build can print them.
