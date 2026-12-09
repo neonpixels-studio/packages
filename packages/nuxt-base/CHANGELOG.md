@@ -1,5 +1,13 @@
 # @neon-pixels/nuxt-base
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [ef1d818]
+  - @neon-pixels/security@0.12.0
+  - @neon-pixels/sentry@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

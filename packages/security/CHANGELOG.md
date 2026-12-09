@@ -1,5 +1,11 @@
 # @neon-pixels/security
 
+## 0.12.0
+
+### Minor Changes
+
+- ef1d818: Add `sentryReportEndpointFromDsn(dsn, { environment })` to build Sentry's CSP report endpoint from a DSN, for `writeHeadersFile({ reportEndpoint })`.
+
 ## 0.11.0
 
 No changes in this release.

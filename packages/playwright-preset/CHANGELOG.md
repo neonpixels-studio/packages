@@ -1,5 +1,11 @@
 # @neon-pixels/playwright-preset
 
+## 0.12.0
+
+### Patch Changes
+
+- @neon-pixels/consent@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

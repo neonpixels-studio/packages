@@ -1,5 +1,12 @@
 # @neon-pixels/scripts
 
+## 0.12.0
+
+### Patch Changes
+
+- 6b0daa7: The synced `post-checkout` hook no longer runs `npm install` during a rebase or bisect, and no longer fails the checkout when `npm install` fails; both hooks print a warning to run it by hand.
+- f90bf67: The synced pre-commit hook now shows the file, line, and rule of a blocked secret, and the README and the "not installed" warning state that gitleaks 8.25.0 or newer is needed for `[[allowlists]]`.
+
 ## 0.11.0
 
 No changes in this release.
