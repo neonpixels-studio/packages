@@ -3,6 +3,10 @@ import {
   HTTP_FORBIDDEN,
   HTTP_INTERNAL_SERVER_ERROR,
 } from "./http-error.ts";
+import {
+  ACCOUNT_DELETED_CODE,
+  SIGNUPS_DISABLED_CODE,
+} from "./reverification.ts";
 import { createUserCache, type UserCache } from "./user-cache.ts";
 import type { AuthUsersStore } from "../types/auth.ts";
 
@@ -41,13 +45,21 @@ export function createUserResolver(
     const store = dependencies.getStore();
     const existing = await store.findByProviderId(providerId);
     if (existing?.deleted) {
-      throw new AuthHttpError(HTTP_FORBIDDEN, "This account was deleted.");
+      throw new AuthHttpError(
+        HTTP_FORBIDDEN,
+        "This account was deleted.",
+        ACCOUNT_DELETED_CODE,
+      );
     }
     if (existing) {
       return assertUserId(existing.id);
     }
     if (dependencies.isSignupDisabled()) {
-      throw new AuthHttpError(HTTP_FORBIDDEN, "Sign-ups are disabled.");
+      throw new AuthHttpError(
+        HTTP_FORBIDDEN,
+        "Sign-ups are disabled.",
+        SIGNUPS_DISABLED_CODE,
+      );
     }
     return assertUserId((await store.create(providerId)).id);
   }

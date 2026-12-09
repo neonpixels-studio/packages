@@ -118,6 +118,67 @@ describe("errorData", () => {
     });
   });
 
+  it("adds the layer's code to the 403 for a deleted user", async () => {
+    const { resolveAuthUser } = await load({
+      errorData: jsonApiFormat,
+      existing: { id: "u1", deleted: true },
+    });
+    await expect(resolveAuthUser("user_1")).rejects.toMatchObject({
+      statusCode: 403,
+      data: {
+        errors: [expect.objectContaining({ status: "403" })],
+        code: "account_deleted",
+      },
+    });
+  });
+
+  it("adds the layer's code to the 403 when sign-ups are disabled", async () => {
+    const { resolveAuthUser } = await load({
+      errorData: jsonApiFormat,
+      signupsDisabled: true,
+    });
+    await expect(resolveAuthUser("user_new")).rejects.toMatchObject({
+      statusCode: 403,
+      data: {
+        errors: [expect.objectContaining({ status: "403" })],
+        code: "signups_disabled",
+      },
+    });
+  });
+
+  it("hands errorData the code already set and lets it override the data", async () => {
+    const errorData = vi.fn<ErrorData>(({ code }) => ({ code: `app_${code}` }));
+    const { resolveAuthUser } = await load({
+      errorData,
+      existing: { id: "u1", deleted: true },
+    });
+    await expect(resolveAuthUser("user_1")).rejects.toMatchObject({
+      statusCode: 403,
+      data: { code: "app_account_deleted" },
+    });
+    expect(errorData).toHaveBeenCalledWith({
+      statusCode: 403,
+      statusMessage: "This account was deleted.",
+      code: "account_deleted",
+    });
+  });
+
+  it("passes the sign-ups-disabled code and message to the function", async () => {
+    const errorData = vi.fn<ErrorData>(() => undefined);
+    const { resolveAuthUser } = await load({
+      errorData,
+      signupsDisabled: true,
+    });
+    await expect(resolveAuthUser("user_new")).rejects.toMatchObject({
+      data: { code: "signups_disabled" },
+    });
+    expect(errorData).toHaveBeenCalledWith({
+      statusCode: 403,
+      statusMessage: "Sign-ups are disabled.",
+      code: "signups_disabled",
+    });
+  });
+
   it("adds the code to a reverification 403 whose format omits it", async () => {
     const { assertRecentReverification } = await load({
       errorData: jsonApiFormat,
