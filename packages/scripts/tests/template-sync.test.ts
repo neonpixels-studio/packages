@@ -436,7 +436,7 @@ describe("dependabot reusable workflow group", () => {
   );
 
   it.each(STACKS)(
-    "leaves other actions in the actions group for %s",
+    "does not let the shared workflow group claim ordinary actions for %s",
     (stack) => {
       sync(["--stack", stack]);
       const entry = githubActionsEntry(read(DEPENDABOT_PATH));
