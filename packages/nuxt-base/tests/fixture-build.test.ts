@@ -37,7 +37,7 @@ function withoutLayerEnvironment(
 }
 
 function runNuxtBuild(cwd: string, authToken?: string): void {
-  const sentryEnvironment: NodeJS.ProcessEnv = {
+  const buildEnvironment: NodeJS.ProcessEnv = {
     ...withoutLayerEnvironment(process.env),
     NITRO_PRESET: "node-server",
     SENTRY_DSN: FAKE_DSN,
@@ -47,12 +47,12 @@ function runNuxtBuild(cwd: string, authToken?: string): void {
     NUXT_TELEMETRY_DISABLED: "1",
   };
   if (authToken) {
-    sentryEnvironment.SENTRY_AUTH_TOKEN = authToken;
+    buildEnvironment.SENTRY_AUTH_TOKEN = authToken;
   }
   execFileSync(resolve(LAYER_DIRECTORY, "node_modules/.bin/nuxt"), ["build"], {
     cwd,
     stdio: "pipe",
-    env: sentryEnvironment,
+    env: buildEnvironment,
   });
 }
 
