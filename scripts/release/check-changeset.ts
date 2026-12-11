@@ -2,7 +2,12 @@
 // changeset naming it. Usage: node scripts/release/check-changeset.ts [base-ref]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { checkChangesets, type GateResult } from "./changeset-gate.ts";
+import {
+  checkChangesets,
+  MAJOR_APPROVAL_LABEL,
+  parseLabels,
+  type GateResult,
+} from "./changeset-gate.ts";
 import { listWorkspacePackages } from "./workspace.ts";
 
 const DEFAULT_BASE_REF = "origin/main";
@@ -36,7 +41,8 @@ function readChangesets(range: string): string[] {
 function problemMessages({
   missing,
   unknown,
-  majorBumps,
+  unapprovedMajors,
+  missingDependents,
 }: GateResult): string[] {
   return [
     ...missing.map(
@@ -46,9 +52,13 @@ function problemMessages({
     ...unknown.map(
       (name) => `A changeset names ${name}, which is not a workspace package.`,
     ),
-    ...majorBumps.map(
+    ...unapprovedMajors.map(
       (name) =>
-        `A changeset bumps ${name} by major. Versions stay below 1.0: use minor.`,
+        `A changeset bumps ${name} by major. A major needs the maintainer's "${MAJOR_APPROVAL_LABEL}" label on the pull request.`,
+    ),
+    ...missingDependents.map(
+      ({ major, dependent }) =>
+        `A changeset bumps ${major} by major, but ${dependent} depends on it and no changeset names ${dependent}. Add a changeset for ${dependent} and choose its bump.`,
     ),
   ];
 }
@@ -59,6 +69,7 @@ function main(): number {
     changedFiles: git(["diff", "--name-only", "--no-renames", range]),
     changesetContents: readChangesets(range),
     packages: listWorkspacePackages(process.cwd()),
+    labels: parseLabels(process.env.PR_LABELS),
   });
 
   const problems = problemMessages(result);

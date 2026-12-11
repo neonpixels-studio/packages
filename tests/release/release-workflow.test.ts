@@ -11,6 +11,7 @@ function read(path: string): string {
 
 const RELEASE = read("../../.github/workflows/release.yml");
 const CI = read("../../.github/workflows/ci.yml");
+const CHANGESET_CHECK = read("../../.github/workflows/changeset-check.yml");
 
 function jobBlock(workflow: string, job: string): string {
   const match = new RegExp(
@@ -98,10 +99,28 @@ describe("release workflow", () => {
 
 describe("ci workflow release checks", () => {
   it("gates pull requests on a changeset, except the release branch", () => {
-    const block = jobBlock(CI, "changeset-check");
+    const block = jobBlock(CHANGESET_CHECK, "changeset-check");
     expect(block).toContain("check-changeset.ts");
     expect(block).toContain("github.head_ref == 'changeset-release/main'");
     expect(block).toContain("head.repo.full_name == github.repository");
+  });
+
+  it("moved the changeset check out of ci.yml", () => {
+    expect(jobBlock(CI, "changeset-check")).toBe("");
+  });
+
+  it("re-runs the changeset check when a label is added or removed", () => {
+    expect(CHANGESET_CHECK).toMatch(
+      /types: \[opened, synchronize, reopened, labeled, unlabeled\]/,
+    );
+  });
+
+  it("passes labels through an environment variable, never inline", () => {
+    expect(CHANGESET_CHECK).toContain(
+      "PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}",
+    );
+    expect(CHANGESET_CHECK).toMatch(/permissions:\n {2}contents: read/);
+    expect(CHANGESET_CHECK).toContain("fetch-depth: 0");
   });
 
   it("runs a publish dry run", () => {

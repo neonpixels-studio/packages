@@ -6,6 +6,8 @@ export interface GateInput {
   /** Raw contents of the changeset files this pull request adds or edits. */
   changesetContents: string[];
   packages: WorkspacePackage[];
+  /** Names of the labels on the pull request. */
+  labels?: string[];
 }
 
 export interface GateResult {
@@ -13,9 +15,18 @@ export interface GateResult {
   missing: string[];
   /** Package names in a changeset that are not in the workspace. */
   unknown: string[];
-  /** Packages a changeset bumps by major; versions stay below 1.0. */
-  majorBumps: string[];
+  /** Packages a changeset bumps by major without the approval label. */
+  unapprovedMajors: string[];
+  /** Dependents of a major-bumped package that no changeset names. */
+  missingDependents: MissingDependent[];
 }
+
+export interface MissingDependent {
+  major: string;
+  dependent: string;
+}
+
+export const MAJOR_APPROVAL_LABEL = "semver-major";
 
 const BUMP_TYPES = new Set(["major", "minor", "patch"]);
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---/;
@@ -56,6 +67,18 @@ function parseReleases(contents: string): ChangesetRelease[] {
   });
 }
 
+/** Parses the JSON array of label names the workflow passes in PR_LABELS. */
+export function parseLabels(raw: string | undefined): string[] {
+  if (!raw || raw.trim() === "") {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.some((it) => typeof it !== "string")) {
+    throw new Error("PR_LABELS must be a JSON array of label names.");
+  }
+  return parsed as string[];
+}
+
 export function parseChangesetPackages(contents: string): string[] {
   return parseReleases(contents).map((release) => release.name);
 }
@@ -76,20 +99,44 @@ function findChangedPackages(
     .map((workspacePackage) => workspacePackage.name);
 }
 
+function findMissingDependents(
+  packages: WorkspacePackage[],
+  releases: ChangesetRelease[],
+): MissingDependent[] {
+  const named = new Set(releases.map((release) => release.name));
+  const majors = new Set(
+    releases
+      .filter((release) => release.bump === "major")
+      .map((release) => release.name),
+  );
+  return [...majors].flatMap((major) =>
+    packages
+      .filter((workspacePackage) =>
+        workspacePackage.dependencies?.includes(major),
+      )
+      .filter((workspacePackage) => !named.has(workspacePackage.name))
+      .map((workspacePackage) => ({ major, dependent: workspacePackage.name })),
+  );
+}
+
 export function checkChangesets(input: GateInput): GateResult {
   const releases = input.changesetContents.flatMap(parseReleases);
   const named = new Set(releases.map((release) => release.name));
   const known = new Set(
     input.packages.map((workspacePackage) => workspacePackage.name),
   );
+  const approved = (input.labels ?? []).includes(MAJOR_APPROVAL_LABEL);
 
   return {
     missing: findChangedPackages(input.packages, input.changedFiles).filter(
       (name) => !named.has(name),
     ),
     unknown: [...named].filter((name) => !known.has(name)),
-    majorBumps: releases
-      .filter((release) => release.bump === "major")
-      .map((release) => release.name),
+    unapprovedMajors: approved
+      ? []
+      : releases
+          .filter((release) => release.bump === "major")
+          .map((release) => release.name),
+    missingDependents: findMissingDependents(input.packages, releases),
   };
 }

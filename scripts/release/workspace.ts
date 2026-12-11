@@ -8,7 +8,15 @@ export interface WorkspacePackage {
   isPrivate: boolean;
   /** The package.json `files` list; undefined means npm packs everything. */
   files?: string[];
+  /** Names listed in dependencies, peerDependencies, or optionalDependencies. */
+  dependencies?: string[];
 }
+
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "peerDependencies",
+  "optionalDependencies",
+] as const;
 
 const PACKAGES_DIRECTORY = "packages";
 
@@ -22,12 +30,17 @@ function readPackage(root: string, directory: string): WorkspacePackage | null {
     name: string;
     private?: boolean;
     files?: string[];
-  };
+  } & Partial<
+    Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
+  >;
   return {
     name: manifest.name,
     directory,
     isPrivate: manifest.private === true,
     ...(manifest.files ? { files: manifest.files } : {}),
+    dependencies: DEPENDENCY_FIELDS.flatMap((field) =>
+      Object.keys(manifest[field] ?? {}),
+    ),
   };
 }
 
