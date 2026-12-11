@@ -130,7 +130,7 @@ Prerendered or cached routes share one nonce between visitors, as described in t
 - `isPromptDue`, `isPromptOpen`: whether the consent prompt is due or open.
 - `listServices`: the consent services configured for the app.
 
-The entry also exports the types these functions use: `Theme`, `ResolvedTheme`, `AppearanceField`, `AppearanceValues`, `AppearanceSnapshot`, `AppearanceSyncAdapter`, `AppearanceConfig`, `AppearanceConfigInput`, `AppearanceController`, `AppearanceState`, `AppearanceStorage`, `ControllerDependencies`, `StorageEventLike`, `StorageLike`, `SyncRegistry`, `LegacyKeys`, `BrowserWindow`, `ConsentBrowser`, `ConsentConfigInput`, `ConsentController`, `ConsentControllerDependencies`, `ConsentEnvironment`, `ConsentSettings`, `ConsentState`, `ButtonSize`, `ButtonVariant`, `InputType`, and `ModalCloseReason`.
+The entry also exports the types these functions use: `Theme`, `ResolvedTheme`, `AppearanceField`, `AppearanceValues`, `AppearanceSnapshot`, `AppearanceSyncAdapter`, `AppearanceConfig`, `AppearanceConfigInput`, `AppearanceController`, `AppearanceState`, `AppearanceStorage`, `ControllerDependencies`, `StorageEventLike`, `StorageLike`, `SyncRegistry`, `LegacyKeys`, `BrowserWindow`, `ConsentBrowser`, `ConsentConfigInput`, `ConsentController`, `ConsentControllerDependencies`, `ConsentEnvironment`, `ConsentSettings`, and `ConsentState`. It exports the component prop types `ButtonSize`, `ButtonVariant`, `InputType`, and `ModalCloseReason` too.
 
 ## Save the choice to the visitor's account
 
