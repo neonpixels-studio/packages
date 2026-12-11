@@ -37,7 +37,9 @@ export type {
   AuthErrorDetails,
   AuthUserRecord,
   AuthUsersStore,
+  OtherAuthContext,
   OtherBearerResult,
+  SessionAuthContext,
 } from "./types/auth.ts";
 export {
   hasClerkQueryParameter,

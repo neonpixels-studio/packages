@@ -339,7 +339,7 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 
 - Values: `parseBearerToken`, `isApiPath`, `normalizeRequestPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `queryOf`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, `isReverificationRequired`, and `isClerkWebhookRequest`.
 - Constants: `LOGIN_PATH`, `RETURN_TO_QUERY_PARAM`, `ACCOUNT_DELETED_CODE`, `SIGNUPS_DISABLED_CODE`, `REVERIFICATION_REQUIRED_CODE`, `REJECTED_CREDENTIAL_REASONS`, and `SESSION_TOKEN_TIMEOUT_MS`.
-- Types: `AuthContext`, `AuthErrorDetails`, `ClerkWebhookPayload`, `AuthUserRecord`, `AuthUsersStore`, and the types in the signatures above (`AuthRuntimeConfig`, `EnvironmentRecord`, `FactorVerificationAges`, `NormalizedRequestPath`, `OtherBearerResult`, `ReverificationDependencies`, `SessionTokenGetter`, `UserCache`, `UserCacheOptions`, `UserResolver`, and `UserResolverDependencies`).
+- Types: `AuthContext`, `AuthErrorDetails`, `ClerkWebhookPayload`, `AuthUserRecord`, `AuthUsersStore`, and the types in the signatures above (`AuthRuntimeConfig`, `EnvironmentRecord`, `FactorVerificationAges`, `NormalizedRequestPath`, `OtherAuthContext`, `OtherBearerResult`, `ReverificationDependencies`, `SessionAuthContext`, `SessionTokenGetter`, `UserCache`, `UserCacheOptions`, `UserResolver`, and `UserResolverDependencies`).
 
 ## Testing
 

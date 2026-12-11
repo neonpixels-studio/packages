@@ -19,25 +19,28 @@ function decodeOrNull(pathname: string): string | null {
 
 // vue-router decodes the path before matching, so "/%6Cogin" reaches the login
 // route even though the URL parser keeps it encoded. A path that does not
-// decode cannot be matched, so it is not treated as the login path.
-export function isLoginPath(pathname: string): boolean {
+// decode cannot be matched, so it is not treated as a login path.
+function matchablePath(pathname: string): string | null {
   const decoded = decodeOrNull(pathname);
   if (decoded === null) {
-    return false;
+    return null;
   }
-  const collapsed = decoded.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
-  return collapsed.toLowerCase() === LOGIN_PATH;
+  return decoded.replace(/\/{2,}/g, "/").toLowerCase();
 }
 
-// A path below the login page, such as "/login/factor-one", decoded the same
-// way vue-router decodes it before matching.
+export function isLoginPath(pathname: string): boolean {
+  const matchable = matchablePath(pathname);
+  return matchable !== null && matchable.replace(/\/+$/, "") === LOGIN_PATH;
+}
+
+// A path below the login page, such as "/login/factor-one", matched the same
+// way as the login path itself.
 export function isLoginSubPath(pathname: string): boolean {
-  const decoded = decodeOrNull(pathname);
-  if (decoded === null) {
-    return false;
-  }
+  const matchable = matchablePath(pathname);
   return (
-    !isLoginPath(pathname) && decoded.toLowerCase().startsWith(`${LOGIN_PATH}/`)
+    matchable !== null &&
+    !isLoginPath(pathname) &&
+    matchable.startsWith(`${LOGIN_PATH}/`)
   );
 }
 

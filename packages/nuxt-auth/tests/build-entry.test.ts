@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
 import * as buildEntry from "@neon-pixels/nuxt-auth/build";
+import type * as Build from "@neon-pixels/nuxt-auth/build";
+
+// Checked by `pnpm typecheck`: it stops compiling when a public type goes away.
+export type PublicTypes = [
+  Build.AuthContext,
+  Build.AuthErrorDetails,
+  Build.AuthRuntimeConfig,
+  Build.AuthUserRecord,
+  Build.AuthUsersStore,
+  Build.ClerkWebhookPayload,
+  Build.EnvironmentRecord,
+  Build.FactorVerificationAges,
+  Build.NormalizedRequestPath,
+  Build.OtherAuthContext,
+  Build.OtherBearerResult,
+  Build.ReverificationDependencies,
+  Build.SessionAuthContext,
+  Build.SessionTokenGetter,
+  Build.UserCache<string>,
+  Build.UserCacheOptions,
+  Build.UserResolver,
+  Build.UserResolverDependencies,
+];
 
 const PUBLIC_VALUES = [
   "ACCOUNT_DELETED_CODE",

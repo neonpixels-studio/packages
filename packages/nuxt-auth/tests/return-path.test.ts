@@ -86,6 +86,8 @@ describe("getSafeReturnPath", () => {
     ["a sign-in step below the login path", "/login/factor-one"],
     ["a mixed-case sign-in step", "/LOGIN/sso-callback"],
     ["an encoded sign-in step", "/%6Cogin/factor-one"],
+    ["a sign-in step behind an encoded slash", "/%2Flogin/factor-one"],
+    ["a sign-in step with a doubled slash", "/login//factor-one"],
     ["a sign-in step with a query", "/login/factor-one?x=1"],
   ])("returns null for %s", (_name, value) => {
     expect(getSafeReturnPath(value)).toBeNull();
