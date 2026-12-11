@@ -47,6 +47,8 @@ describe("getSafeReturnPath", () => {
     ["/loginx"],
     ["/a/login"],
     ["/logins"],
+    ["/account/login"],
+    ["/account/login/factor-one"],
   ])("returns %s unchanged", (path) => {
     expect(getSafeReturnPath(path)).toBe(path);
   });
@@ -81,6 +83,10 @@ describe("getSafeReturnPath", () => {
     ["the login path with an encoded letter", "/%6Cogin"],
     ["the login path with a lowercase encoded letter", "/log%69n/"],
     ["the login path behind an encoded slash", "/%2Flogin"],
+    ["a sign-in step below the login path", "/login/factor-one"],
+    ["a mixed-case sign-in step", "/LOGIN/sso-callback"],
+    ["an encoded sign-in step", "/%6Cogin/factor-one"],
+    ["a sign-in step with a query", "/login/factor-one?x=1"],
   ])("returns null for %s", (_name, value) => {
     expect(getSafeReturnPath(value)).toBeNull();
   });

@@ -69,7 +69,7 @@ function parseAgainstValidationOrigin(rawValue: string): URL | null {
 /**
  * Validates an untrusted `return_to` value before it is used to navigate.
  * Returns the path (with query and hash), or `null` for anything that is not a
- * same-origin path or that leads back to the login page. The check uses the
+ * same-origin path or that leads to the login page or a step below it. The check uses the
  * WHATWG URL parser a browser uses, so tabs, newlines, backslashes, and dot
  * segments that a browser would normalize into another host are caught.
  */
@@ -84,7 +84,7 @@ export function getSafeReturnPath(rawValue: unknown): string | null {
   if (!parsed || parsed.origin !== VALIDATION_ORIGIN) {
     return null;
   }
-  if (isLoginPath(parsed.pathname)) {
+  if (isLoginPath(parsed.pathname) || isLoginSubPath(parsed.pathname)) {
     return null;
   }
   const safePath = `${parsed.pathname}${parsed.search}${parsed.hash}`;

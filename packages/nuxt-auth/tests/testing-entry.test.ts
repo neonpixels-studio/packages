@@ -60,11 +60,26 @@ describe("the ./testing entry", () => {
     ).not.toThrow();
   });
 
-  it("exports verifySessionToken, which answers 500 without a secret key", async () => {
-    const { verifySessionToken } = await load({ secretKey: "" });
-    await expect(verifySessionToken("token")).rejects.toMatchObject({
-      statusCode: 500,
+  it("exports exactly the documented helpers", async () => {
+    const entry = await load();
+    expect(Object.keys(entry).sort()).toEqual([
+      "assertRecentReverification",
+      "buildSessionAuthContext",
+      "requireAuth",
+    ]);
+  });
+
+  it("does not load @clerk/backend when imported", async () => {
+    vi.resetModules();
+    vi.doMock("@clerk/backend", () => {
+      throw new Error("loaded");
     });
+    try {
+      await expect(load()).resolves.toBeDefined();
+    } finally {
+      vi.doUnmock("@clerk/backend");
+      vi.resetModules();
+    }
   });
 });
 

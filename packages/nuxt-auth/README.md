@@ -11,10 +11,10 @@ Not part of this package: the login, sign-up, and account pages, API keys (`@neo
 ## Install
 
 ```sh
-pnpm add @neon-pixels/nuxt-auth @clerk/nuxt @clerk/vue @clerk/backend
+pnpm add @neon-pixels/nuxt-auth @clerk/nuxt @clerk/vue @clerk/backend @sentry/nuxt
 ```
 
-Peer dependencies: `nuxt` 4, `vue` 3, `@clerk/nuxt` 3, `@clerk/vue` 2, and `@clerk/backend` 3. The layer extends `@neon-pixels/nuxt-base`, which is installed with it, so an app lists only this layer:
+Peer dependencies: `nuxt` 4, `vue` 3, `@clerk/nuxt` 3, `@clerk/vue` 2, `@clerk/backend` 3, and `@sentry/nuxt` 11. The layer extends `@neon-pixels/nuxt-base`, which is installed with it, so an app lists only this layer:
 
 ```ts
 export default defineNuxtConfig({
@@ -254,7 +254,7 @@ export default defineNuxtRouteMiddleware((to) => {
 
 `buildLoginPath(currentPath)` and `getSafeReturnPath(rawValue)` are auto-imported and exported from `@neon-pixels/nuxt-auth/build`, with the query parameter name as `RETURN_TO_QUERY_PARAM` (`"return_to"`). The name is deliberately not `redirect_url`, which Clerk reads itself.
 
-`getSafeReturnPath` returns the path (with query and hash) only when the value is a string that starts with a single `/`, stays on the same origin when resolved, and does not lead back to `/login`. It returns `null` for everything else, including `//host`, `/\host`, an absolute URL, and a value with another scheme. Your login page uses `useReturnPath()` for the destination after sign-in:
+`getSafeReturnPath` returns the path (with query and hash) only when the value is a string that starts with a single `/`, stays on the same origin when resolved, and does not lead to `/login` or a step below it (such as `/login/factor-one`). It returns `null` for everything else, including `//host`, `/\host`, an absolute URL, and a value with another scheme. Your login page uses `useReturnPath()` for the destination after sign-in:
 
 ```vue
 <script setup lang="ts">
@@ -335,13 +335,17 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 
 ## Pure functions
 
-`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt: `parseBearerToken`, `isApiPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `queryOf`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, `isClerkWebhookRequest`, and the constants above. The `AuthContext`, `AuthErrorDetails`, and `ClerkWebhookPayload` types are exported too.
+`@neon-pixels/nuxt-auth/build` exports the functions behind the utilities, with nothing imported from Nuxt. This list is the whole public surface; nothing else under `shared/` is public, and any other file there may change in any release.
+
+- Values: `parseBearerToken`, `isApiPath`, `normalizeRequestPath`, `buildAuthRuntimeConfig`, `parseFactorVerificationAges`, `isRecentlyVerified`, `createUserCache`, `createUserResolver`, `shouldDeferClerk`, `hasClerkQueryParameter`, `queryOf`, `buildLoginPath`, `getSafeReturnPath`, `createSessionTokenFetch`, `createWithReverification`, `ReverificationCancelledError`, `isReverificationRequired`, and `isClerkWebhookRequest`.
+- Constants: `LOGIN_PATH`, `RETURN_TO_QUERY_PARAM`, `ACCOUNT_DELETED_CODE`, `SIGNUPS_DISABLED_CODE`, `REVERIFICATION_REQUIRED_CODE`, `REJECTED_CREDENTIAL_REASONS`, and `SESSION_TOKEN_TIMEOUT_MS`.
+- Types: `AuthContext`, `AuthErrorDetails`, `ClerkWebhookPayload`, `AuthUserRecord`, `AuthUsersStore`, and the types in the signatures above (`AuthRuntimeConfig`, `EnvironmentRecord`, `FactorVerificationAges`, `NormalizedRequestPath`, `OtherBearerResult`, `ReverificationDependencies`, `SessionTokenGetter`, `UserCache`, `UserCacheOptions`, `UserResolver`, and `UserResolverDependencies`).
 
 ## Testing
 
-`@neon-pixels/nuxt-auth/testing` exports the server utilities `requireAuth`, `assertRecentReverification`, and `verifySessionToken`, plus `buildSessionAuthContext(overrides)`, which returns a valid session `AuthContext` (`userId: "user-1"`, `providerId: "user_1"`, `factorVerificationAges: null`) with any field you pass replaced.
+`@neon-pixels/nuxt-auth/testing` exports the server utilities `requireAuth` and `assertRecentReverification`, plus `buildSessionAuthContext(overrides)`, which returns a valid session `AuthContext` (`userId: "user-1"`, `providerId: "user_1"`, `factorVerificationAges: null`) with any field you pass replaced.
 
-The utilities call Nitro's auto-imported `createError`, and `verifySessionToken` also calls `useRuntimeConfig`, neither of which exists under plain Vitest. Stub them before importing the entry (and again in `beforeEach` if your setup calls `vi.unstubAllGlobals()` after each test):
+The utilities call Nitro's auto-imported `createError`, which does not exist under plain Vitest. Stub it before importing the entry (and again in `beforeEach` if your setup calls `vi.unstubAllGlobals()` after each test):
 
 ```ts
 vi.stubGlobal("createError", (input: { statusMessage: string }) =>

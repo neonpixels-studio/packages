@@ -13,7 +13,7 @@
   "exports": {
     ".": "./nuxt.config.ts",
     "./nuxt.config": "./nuxt.config.ts",
-    "./build": "./shared/lib/index.ts",
+    "./build": "./shared/build.ts",
     "./testing": "./testing/index.ts",
     "./package.json": "./package.json"
   },
