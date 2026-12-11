@@ -376,6 +376,79 @@ describe("dependabot repository sections", () => {
   });
 });
 
+const WORKFLOW_DEPENDENCY =
+  "neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml";
+
+function githubActionsEntry(text: string): DependabotEntry {
+  const config = parse(text) as { updates: DependabotEntry[] };
+  const entry = config.updates.find(
+    (update) => update["package-ecosystem"] === "github-actions",
+  );
+  if (!entry) {
+    throw new Error("dependabot.yml has no github-actions entry");
+  }
+  return entry;
+}
+
+// Dependabot patterns use `*` as a wildcard over the whole dependency name.
+function matchesPattern(pattern: string, name: string): boolean {
+  const source = pattern
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
+  return new RegExp(`^${source}$`).test(name);
+}
+
+function groupsMatching(entry: DependabotEntry, name: string): string[] {
+  return Object.entries(entry.groups)
+    .filter(([, group]) =>
+      (group.patterns ?? []).some((pattern) => matchesPattern(pattern, name)),
+    )
+    .map(([groupName]) => groupName);
+}
+
+describe("dependabot reusable workflow group", () => {
+  it("matches only patterns that the wildcard helper understands", () => {
+    expect(
+      matchesPattern("neonpixels-studio/packages/*", WORKFLOW_DEPENDENCY),
+    ).toBe(true);
+    expect(
+      matchesPattern("neonpixels-studio/packages/*", "actions/checkout"),
+    ).toBe(false);
+  });
+
+  it.each(STACKS)(
+    "claims every shared workflow reference before the broader actions group for %s",
+    (stack) => {
+      sync(["--stack", stack]);
+      const entry = githubActionsEntry(read(DEPENDABOT_PATH));
+      const groupNames = Object.keys(entry.groups);
+      const [firstMatch] = groupsMatching(entry, WORKFLOW_DEPENDENCY);
+      expect(firstMatch).toBe("shared-workflows");
+      expect(
+        entry.groups["shared-workflows"]?.["update-types"],
+      ).toBeUndefined();
+      expect(groupNames.indexOf("shared-workflows")).toBeLessThan(
+        groupNames.indexOf("actions"),
+      );
+      expect(entry.groups.actions).toBeDefined();
+    },
+  );
+
+  it.each(STACKS)(
+    "leaves other actions in the actions group for %s",
+    (stack) => {
+      sync(["--stack", stack]);
+      const entry = githubActionsEntry(read(DEPENDABOT_PATH));
+      expect(groupsMatching(entry, "actions/checkout")).toEqual([]);
+      expect(entry.groups.actions?.["update-types"]).toEqual([
+        "minor",
+        "patch",
+      ]);
+    },
+  );
+});
+
 describe("package.json fields", () => {
   it("sets engines.node and leaves every other field alone", () => {
     sync(["--stack", "node"]);
