@@ -51,3 +51,37 @@ describe("gitleaks clerk-secret-key rule", () => {
     expect(regex.test(text)).toBe(false);
   });
 });
+
+describe("gitleaks template allowlists", () => {
+  const template = readFileSync(TEMPLATE_URL, "utf8");
+  const entries = template
+    .split(/^\[\[allowlists\]\]$/m)
+    .slice(1)
+    .map((block) => block.split("# np-sync:begin repo-allowlists")[0] ?? "");
+  const sampleEntries = entries.filter((entry) =>
+    /\.(example|sample)/.test(entry),
+  );
+
+  it("has an entry for sample and example files", () => {
+    expect(sampleEntries.length).toBeGreaterThan(0);
+  });
+
+  it("never exempts sample or example files by path alone", () => {
+    for (const entry of sampleEntries) {
+      expect(entry).toMatch(/^targetRules = \[/m);
+      expect(entry).toMatch(/^condition = "AND"$/m);
+      expect(entry).toMatch(/^regexes = \[/m);
+    }
+  });
+
+  it("scopes the fixture exemption to a test root", () => {
+    const fixtureEntry = entries.find((entry) => /fixtures/.test(entry));
+    expect(fixtureEntry).toBeDefined();
+    expect(fixtureEntry).toContain("(test|tests|__tests__|e2e|spec|");
+    const patterns = [...(fixtureEntry ?? "").matchAll(/'''(.*)'''/g)];
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const [, pattern] of patterns) {
+      expect(pattern).toContain("(test|tests|__tests__|e2e|spec|");
+    }
+  });
+});

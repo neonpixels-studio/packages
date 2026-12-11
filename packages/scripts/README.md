@@ -239,15 +239,15 @@ Broken markers (unclosed, nested, duplicated, or unmatched) and sections with co
 
 #### Gitleaks allowlists
 
-The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template's own entry allowlists example env files, `*.example` files, and fixture directories. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Needs gitleaks 8.25.0 or newer: that release added global `[[allowlists]]`, and an older gitleaks ignores them without an error, so a local scan flags files that CI allows. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs. The synced pre-commit hook passes `--redact --verbose`, so a blocked commit shows the file, line, and rule without printing the secret.
+The synced `.gitleaks.toml` uses `[[allowlists]]` and has no `[allowlist]` table: gitleaks deprecated the single table and refuses to load a file that has both forms. The template has two entries. The first covers `.env.example`, `.env.sample`, and `*.example` files, and exempts a finding there only when the file path matches and the secret itself looks like a placeholder: an angle-bracket, brace, or `${VAR}` placeholder, a value containing `your`, `example`, `changeme`, `placeholder`, `dummy`, `fake`, `redacted`, or a run of four `x`, or a secret that is only the word `test` (the password in `test:test@localhost`). It names the `clerk-secret-key`, `stripe-access-token`, `postgres-connection-string-with-credentials`, and `generic-api-key` rules (gitleaks 8.30.1 ignores `regexes` in an entry that has `paths` but no `targetRules`), so every other rule scans those files with no exemption (the Postgres rule now takes the password as its secret, so a placeholder user or host cannot hide a real password, and a `regexes` entry for that rule matches the password only), and a working key pasted into a sample file is reported. The second entry exempts fixture directories (`fixture`, `fixtures`, `__fixtures__`, `test-fixture`, `test-fixtures`) only under a test root: `test/`, `tests/`, `__tests__/`, `e2e/`, `spec/`, or `.vitepress/tests/`. A directory named `fixtures` anywhere else is scanned. Put every allowlist of your own in the `repo-allowlists` section as a whole `[[allowlists]]` entry, so it keeps its own `targetRules`, `paths`, `regexes`, `commits`, and `condition`. Needs gitleaks 8.25.0 or newer: that release added global `[[allowlists]]`, and an older gitleaks ignores them without an error, so a local scan flags files that CI allows. Verified against gitleaks 8.30.1, the version `gitleaks.yml` installs. The synced pre-commit hook passes `--redact --verbose`, so a blocked commit shows the file, line, and rule without printing the secret.
 
-An entry limited to one path and one value for the rules that match it (a `sk_test_` key matches both the Clerk rule and gitleaks' default Stripe rule, so list both):
+An entry for a synthetic secret limited to one path and one value for the rules that match it (a `sk_test_` key matches the Clerk rule, gitleaks' default Stripe rule, and, once those are exempt, the generic API key rule, so list all three). Prefer this form over a path-only entry:
 
 ```toml
 # np-sync:begin repo-allowlists
 [[allowlists]]
 description = "Documented sample key in one test helper"
-targetRules = ["clerk-secret-key", "stripe-access-token"]
+targetRules = ["clerk-secret-key", "stripe-access-token", "generic-api-key"]
 condition = "AND"
 paths = ['''^tests/helpers/session\.ts$''']
 regexes = ['''^sk_test_example[a-z]*$''']
