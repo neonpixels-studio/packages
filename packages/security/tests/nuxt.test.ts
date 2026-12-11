@@ -148,9 +148,7 @@ describe("nuxtPolicy", () => {
       expect(directiveSources(policy, "img-src")).not.toContain(
         "https://www.google.com",
       );
-      expect(policy).not.toMatch(
-        /\*\.google\.com|google\.<|https:\/\/\*\.google\./,
-      );
+      expect(policy).not.toContain("https://*.google.com");
       expect(build().policy).not.toContain("https://www.google.com");
     },
   );

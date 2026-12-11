@@ -56,8 +56,9 @@ const UNSAFE_EVAL_SOURCE = "'unsafe-eval'";
 const GOOGLE_TAG_MANAGER_ORIGIN = "https://www.googletagmanager.com";
 // Google's CSP guide for Google Analytics lists https://*.google.com in
 // connect-src for the collect endpoint (https://www.google.com/g/collect). Only
-// the www host is allowed here, in connect-src alone. The guide's regional
-// google.<TLD> hosts belong to its Ads features, which are out of scope.
+// the www host is allowed here, in connect-src alone. The guide pairs its
+// regional google.<TLD> and doubleclick hosts with Ads-linked features, and
+// lists img-src google.com hosts only for those, so they are left out.
 // https://developers.google.com/tag-platform/security/guides/csp
 const GOOGLE_COLLECT_ORIGIN = "https://www.google.com";
 const GOOGLE_ANALYTICS_ORIGINS = [
