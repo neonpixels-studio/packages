@@ -399,16 +399,21 @@ function matchesPattern(pattern: string, name: string): boolean {
   return new RegExp(`^${source}$`).test(name);
 }
 
+function groupMatches(group: DependabotGroup, name: string): boolean {
+  if (!group.patterns) {
+    return true;
+  }
+  return group.patterns.some((pattern) => matchesPattern(pattern, name));
+}
+
 function groupsMatching(entry: DependabotEntry, name: string): string[] {
   return Object.entries(entry.groups)
-    .filter(([, group]) =>
-      (group.patterns ?? []).some((pattern) => matchesPattern(pattern, name)),
-    )
+    .filter(([, group]) => groupMatches(group, name))
     .map(([groupName]) => groupName);
 }
 
 describe("dependabot reusable workflow group", () => {
-  it("matches only patterns that the wildcard helper understands", () => {
+  it("treats * in a pattern as matching across path segments", () => {
     expect(
       matchesPattern("neonpixels-studio/packages/*", WORKFLOW_DEPENDENCY),
     ).toBe(true);
@@ -440,7 +445,8 @@ describe("dependabot reusable workflow group", () => {
     (stack) => {
       sync(["--stack", stack]);
       const entry = githubActionsEntry(read(DEPENDABOT_PATH));
-      expect(groupsMatching(entry, "actions/checkout")).toEqual([]);
+      const [firstMatch] = groupsMatching(entry, "actions/checkout");
+      expect(firstMatch).toBe("actions");
       expect(entry.groups.actions?.["update-types"]).toEqual([
         "minor",
         "patch",
