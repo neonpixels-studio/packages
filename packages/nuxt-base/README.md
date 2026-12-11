@@ -209,7 +209,7 @@ export default defineNuxtPlugin(() => {
 
 Nothing else under `shared/` is public; the entry also exports the types `EnvironmentRecord` and the argument and result types of these functions.
 
-The entry can also be imported from server code (a Nitro route or plugin). No module under `shared/lib` spells out the `process.env.SENTRY_*` text that `nitro.replace` rewrites, so the Nitro build does not corrupt it.
+The entry can also be imported from server code (a Nitro route or plugin). No module under `shared` spells out the `process.env.SENTRY_*` text that `nitro.replace` rewrites, so the Nitro build does not corrupt it.
 
 ## Testing
 
