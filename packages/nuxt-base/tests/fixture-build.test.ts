@@ -11,6 +11,7 @@ import {
 } from "./helpers.ts";
 
 const BUILD_TIMEOUT_MS = 240_000;
+const FIXTURE_AUTH_TOKEN = "fixture-token";
 const FAKE_DSN = "https://fixture@example.invalid/1";
 // Nothing listens on the discard port, so the source map upload fails fast.
 const UNREACHABLE_SENTRY_URL = "http://127.0.0.1:9";
@@ -35,20 +36,23 @@ function withoutLayerEnvironment(
   return remaining;
 }
 
-function runNuxtBuild(cwd: string): void {
+function runNuxtBuild(cwd: string, authToken?: string): void {
+  const sentryEnvironment: NodeJS.ProcessEnv = {
+    ...withoutLayerEnvironment(process.env),
+    NITRO_PRESET: "node-server",
+    SENTRY_DSN: FAKE_DSN,
+    SENTRY_ORG: "fixture-org",
+    SENTRY_PROJECT: "fixture-project",
+    SENTRY_URL: UNREACHABLE_SENTRY_URL,
+    NUXT_TELEMETRY_DISABLED: "1",
+  };
+  if (authToken) {
+    sentryEnvironment.SENTRY_AUTH_TOKEN = authToken;
+  }
   execFileSync(resolve(LAYER_DIRECTORY, "node_modules/.bin/nuxt"), ["build"], {
     cwd,
     stdio: "pipe",
-    env: {
-      ...withoutLayerEnvironment(process.env),
-      NITRO_PRESET: "node-server",
-      SENTRY_DSN: FAKE_DSN,
-      SENTRY_ORG: "fixture-org",
-      SENTRY_PROJECT: "fixture-project",
-      SENTRY_AUTH_TOKEN: "fixture-token",
-      SENTRY_URL: UNREACHABLE_SENTRY_URL,
-      NUXT_TELEMETRY_DISABLED: "1",
-    },
+    env: sentryEnvironment,
   });
 }
 
@@ -69,7 +73,7 @@ describe("nuxt build of a fixture app with the node-server preset", () => {
   it(
     "bakes the DSN into the server bundle and leaves no source maps in the public output",
     () => {
-      runNuxtBuild(FIXTURE_DIRECTORIES.app);
+      runNuxtBuild(FIXTURE_DIRECTORIES.app, FIXTURE_AUTH_TOKEN);
 
       const serverFiles = listFiles(
         join(FIXTURE_DIRECTORIES.app, ".output/server"),
@@ -88,6 +92,21 @@ describe("nuxt build of a fixture app with the node-server preset", () => {
         existsSync(join(FIXTURE_DIRECTORIES.app, ".output/server/index.mjs")),
       ).toBe(true);
       expect(existsSync(join(FIXTURE_DIRECTORIES.app, ".netlify"))).toBe(false);
+
+      const publicFiles = listFiles(join(FIXTURE_DIRECTORIES.app, "dist"));
+      expect(publicFiles.some((file) => file.endsWith(".js"))).toBe(true);
+      expect(publicFiles.filter((file) => file.endsWith(".map"))).toEqual([]);
+    },
+    BUILD_TIMEOUT_MS,
+  );
+});
+
+describe("nuxt build of a fixture app without SENTRY_AUTH_TOKEN", () => {
+  it(
+    "leaves no source maps in the public output",
+    () => {
+      cleanFixtureOutput([FIXTURE_DIRECTORIES.app]);
+      runNuxtBuild(FIXTURE_DIRECTORIES.app);
 
       const publicFiles = listFiles(join(FIXTURE_DIRECTORIES.app, "dist"));
       expect(publicFiles.some((file) => file.endsWith(".js"))).toBe(true);

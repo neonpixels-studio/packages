@@ -12,7 +12,7 @@ Authentication, theming, consent, and Tailwind are not part of it.
 pnpm add @neon-pixels/nuxt-base @sentry/nuxt
 ```
 
-Peer dependencies: `nuxt` 4 and `@sentry/nuxt` 11. `@neon-pixels/sentry` and `@neon-pixels/security` are installed with the layer.
+Peer dependencies: `nuxt` 4, `@sentry/nuxt` 11, and `h3` 1 (Nuxt 4 already provides it; the layer imports `isError` from it at run time). `@neon-pixels/sentry` and `@neon-pixels/security` are installed with the layer.
 
 ## Adopt it
 
@@ -205,7 +205,9 @@ export default defineNuxtPlugin(() => {
 
 ## Build-time helpers
 
-`@neon-pixels/nuxt-base/build` exports plain functions with no Nuxt import, so they can be used from a config file or unit tested directly: `assertNoRetiredEnv`, `validateSiteUrl`, `isSecureOrigin`, `requireSiteUrlForBuild`, `assertSiteUrlForBuild`, `buildRuntimeConfig`, `buildServerReplacements`, `compileScrubPatterns`, `resolveScrubber`, `dropDeliberateH3Errors`, `buildClientSentryOptions`, and `buildServerSentryOptions`. Both option builders take `scrubPatterns` (an array of sources) in their input.
+`@neon-pixels/nuxt-base/build` exports plain functions with no Nuxt import, so they can be used from a config file or unit tested directly: `assertNoRetiredEnv`, `validateSiteUrl`, `isSecureOrigin`, `requireSiteUrlForBuild`, `assertSiteUrlForBuild`, `buildRuntimeConfig`, `buildServerReplacements`, `compileScrubPatterns`, `resolveScrubber`, `dropDeliberateH3Errors`, `buildClientSentryOptions`, `buildServerSentryOptions`, and `buildCspHeaders`. `buildCspHeaders(config, { nonce, development })` returns the layer's Content-Security-Policy response headers as a plain object. Both option builders take `scrubPatterns` (an array of sources) in their input.
+
+Nothing else under `shared/` is public; the entry also exports the types `EnvironmentRecord` and the argument and result types of these functions.
 
 The entry can also be imported from server code (a Nitro route or plugin). No module under `shared/lib` spells out the `process.env.SENTRY_*` text that `nitro.replace` rewrites, so the Nitro build does not corrupt it.
 
