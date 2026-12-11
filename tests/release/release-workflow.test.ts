@@ -119,6 +119,10 @@ describe("ci workflow release checks", () => {
     expect(CHANGESET_CHECK).toContain(
       "PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}",
     );
+    const runLines = CHANGESET_CHECK.split("\n").filter((line) =>
+      line.trim().startsWith("- run:"),
+    );
+    expect(runLines.join("\n")).not.toContain("${{");
     expect(CHANGESET_CHECK).toMatch(/permissions:\n {2}contents: read/);
     expect(CHANGESET_CHECK).toContain("fetch-depth: 0");
   });

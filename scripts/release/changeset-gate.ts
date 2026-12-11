@@ -67,11 +67,13 @@ function parseReleases(contents: string): ChangesetRelease[] {
   });
 }
 
+const INVALID_LABELS_MESSAGE = "PR_LABELS must be a JSON array of label names.";
+
 function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
   } catch (error) {
-    throw new Error("PR_LABELS must be a JSON array of label names.", {
+    throw new Error(INVALID_LABELS_MESSAGE, {
       cause: error,
     });
   }
@@ -87,7 +89,7 @@ export function parseLabels(raw: string | undefined): string[] {
     !Array.isArray(parsed) ||
     parsed.some((label) => typeof label !== "string")
   ) {
-    throw new Error("PR_LABELS must be a JSON array of label names.");
+    throw new Error(INVALID_LABELS_MESSAGE);
   }
   return parsed as string[];
 }
@@ -124,10 +126,10 @@ function findMajorNames(releases: ChangesetRelease[]): string[] {
 
 function findMissingDependents(
   packages: WorkspacePackage[],
-  releases: ChangesetRelease[],
+  majors: string[],
+  named: Set<string>,
 ): MissingDependent[] {
-  const named = new Set(releases.map((release) => release.name));
-  return findMajorNames(releases).flatMap((major) =>
+  return majors.flatMap((major) =>
     packages
       .filter((workspacePackage) => !workspacePackage.isPrivate)
       .filter((workspacePackage) =>
@@ -144,6 +146,7 @@ export function checkChangesets(input: GateInput): GateResult {
   const known = new Set(
     input.packages.map((workspacePackage) => workspacePackage.name),
   );
+  const majors = findMajorNames(releases);
   const approved = (input.labels ?? []).includes(MAJOR_APPROVAL_LABEL);
 
   return {
@@ -151,7 +154,7 @@ export function checkChangesets(input: GateInput): GateResult {
       (name) => !named.has(name),
     ),
     unknown: [...named].filter((name) => !known.has(name)),
-    unapprovedMajors: approved ? [] : findMajorNames(releases),
-    missingDependents: findMissingDependents(input.packages, releases),
+    unapprovedMajors: approved ? [] : majors,
+    missingDependents: findMissingDependents(input.packages, majors, named),
   };
 }

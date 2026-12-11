@@ -193,9 +193,11 @@ describe("checkChangesets", () => {
       changesetContents: [changesetFor(["@neon-pixels/core", "major"])],
       packages,
     });
-    expect(result.missingDependents.map((it) => it.dependent)).not.toContain(
-      "@neon-pixels/private-app",
-    );
+    expect(
+      result.missingDependents.map(
+        (missingDependent) => missingDependent.dependent,
+      ),
+    ).not.toContain("@neon-pixels/private-app");
   });
 
   it("reports a major named in two changesets once", () => {
