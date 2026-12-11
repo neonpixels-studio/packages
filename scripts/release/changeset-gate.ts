@@ -67,13 +67,26 @@ function parseReleases(contents: string): ChangesetRelease[] {
   });
 }
 
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw new Error("PR_LABELS must be a JSON array of label names.", {
+      cause: error,
+    });
+  }
+}
+
 /** Parses the JSON array of label names the workflow passes in PR_LABELS. */
 export function parseLabels(raw: string | undefined): string[] {
   if (!raw || raw.trim() === "") {
     return [];
   }
-  const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed) || parsed.some((it) => typeof it !== "string")) {
+  const parsed = parseJson(raw);
+  if (
+    !Array.isArray(parsed) ||
+    parsed.some((label) => typeof label !== "string")
+  ) {
     throw new Error("PR_LABELS must be a JSON array of label names.");
   }
   return parsed as string[];
@@ -99,18 +112,24 @@ function findChangedPackages(
     .map((workspacePackage) => workspacePackage.name);
 }
 
+function findMajorNames(releases: ChangesetRelease[]): string[] {
+  return [
+    ...new Set(
+      releases
+        .filter((release) => release.bump === "major")
+        .map((release) => release.name),
+    ),
+  ];
+}
+
 function findMissingDependents(
   packages: WorkspacePackage[],
   releases: ChangesetRelease[],
 ): MissingDependent[] {
   const named = new Set(releases.map((release) => release.name));
-  const majors = new Set(
-    releases
-      .filter((release) => release.bump === "major")
-      .map((release) => release.name),
-  );
-  return [...majors].flatMap((major) =>
+  return findMajorNames(releases).flatMap((major) =>
     packages
+      .filter((workspacePackage) => !workspacePackage.isPrivate)
       .filter((workspacePackage) =>
         workspacePackage.dependencies?.includes(major),
       )
@@ -132,11 +151,7 @@ export function checkChangesets(input: GateInput): GateResult {
       (name) => !named.has(name),
     ),
     unknown: [...named].filter((name) => !known.has(name)),
-    unapprovedMajors: approved
-      ? []
-      : releases
-          .filter((release) => release.bump === "major")
-          .map((release) => release.name),
+    unapprovedMajors: approved ? [] : findMajorNames(releases),
     missingDependents: findMissingDependents(input.packages, releases),
   };
 }

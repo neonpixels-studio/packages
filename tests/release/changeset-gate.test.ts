@@ -1,10 +1,16 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   checkChangesets,
   parseChangesetPackages,
   parseLabels,
 } from "../../scripts/release/changeset-gate.ts";
-import type { WorkspacePackage } from "../../scripts/release/workspace.ts";
+import {
+  listWorkspacePackages,
+  type WorkspacePackage,
+} from "../../scripts/release/workspace.ts";
 
 const PACKAGES: WorkspacePackage[] = [
   { name: "@neon-pixels/alpha", directory: "packages/alpha", isPrivate: false },
@@ -162,6 +168,43 @@ describe("checkChangesets", () => {
     expect(result.missingDependents).toEqual([]);
   });
 
+  it("still requires dependents when the label is present", () => {
+    const result = checkChangesets({
+      changedFiles: [],
+      changesetContents: [changesetFor(["@neon-pixels/core", "major"])],
+      packages: PACKAGES,
+      labels: ["semver-major"],
+    });
+    expect(result.missingDependents).toHaveLength(2);
+  });
+
+  it("does not require a private dependent", () => {
+    const packages: WorkspacePackage[] = [
+      ...PACKAGES,
+      {
+        name: "@neon-pixels/private-app",
+        directory: "packages/private-app",
+        isPrivate: true,
+        dependencies: ["@neon-pixels/core"],
+      },
+    ];
+    const result = checkChangesets({
+      changedFiles: [],
+      changesetContents: [changesetFor(["@neon-pixels/core", "major"])],
+      packages,
+    });
+    expect(result.missingDependents.map((it) => it.dependent)).not.toContain(
+      "@neon-pixels/private-app",
+    );
+  });
+
+  it("reports a major named in two changesets once", () => {
+    const major = changesetFor(["@neon-pixels/alpha", "major"]);
+    expect(check([], [major, major]).unapprovedMajors).toEqual([
+      "@neon-pixels/alpha",
+    ]);
+  });
+
   it("does not require dependents for a minor bump", () => {
     const minor = changesetFor(["@neon-pixels/core", "minor"]);
     expect(check([], [minor]).missingDependents).toEqual([]);
@@ -204,5 +247,32 @@ describe("parseLabels", () => {
   it("rejects a value that is not an array of strings", () => {
     expect(() => parseLabels('{"a":1}')).toThrow("PR_LABELS");
     expect(() => parseLabels("[1]")).toThrow("PR_LABELS");
+    expect(() => parseLabels("[bug")).toThrow("PR_LABELS");
+  });
+});
+
+describe("listWorkspacePackages dependencies", () => {
+  it("lists dependencies, peerDependencies, and optionalDependencies only", () => {
+    const root = mkdtempSync(join(tmpdir(), "workspace-deps-"));
+    try {
+      mkdirSync(join(root, "packages", "sample"), { recursive: true });
+      writeFileSync(
+        join(root, "packages", "sample", "package.json"),
+        JSON.stringify({
+          name: "sample",
+          dependencies: { a: "1" },
+          peerDependencies: { b: "1" },
+          optionalDependencies: { c: "1" },
+          devDependencies: { d: "1" },
+        }),
+      );
+      expect(listWorkspacePackages(root)[0]?.dependencies).toEqual([
+        "a",
+        "b",
+        "c",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
