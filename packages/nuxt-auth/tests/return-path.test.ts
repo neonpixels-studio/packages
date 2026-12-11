@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LOGIN_PATH,
   RETURN_TO_QUERY_PARAM,
+  isLoginSubPath,
   buildLoginPath,
   getSafeReturnPath,
 } from "../shared/lib/return-path.ts";
@@ -101,6 +102,23 @@ describe("getSafeReturnPath", () => {
     "returns null for the non-string %j",
     (value) => {
       expect(getSafeReturnPath(value)).toBeNull();
+    },
+  );
+});
+
+describe("isLoginSubPath", () => {
+  it.each([
+    ["/login/factor-one"],
+    ["/login//factor-one"],
+    ["/%2Flogin/factor-one"],
+  ])("is true for %s", (path) => {
+    expect(isLoginSubPath(path)).toBe(true);
+  });
+
+  it.each([["/login"], ["/login/"], ["/account/login/x"], ["/loginx"]])(
+    "is false for %s",
+    (path) => {
+      expect(isLoginSubPath(path)).toBe(false);
     },
   );
 });
