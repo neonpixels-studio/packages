@@ -413,7 +413,7 @@ function groupsMatching(entry: DependabotEntry, name: string): string[] {
 }
 
 describe("dependabot reusable workflow group", () => {
-  it("treats * in a pattern as matching across path segments", () => {
+  it("matchesPattern treats * as spanning path separators", () => {
     expect(
       matchesPattern("neonpixels-studio/packages/*", WORKFLOW_DEPENDENCY),
     ).toBe(true);
@@ -427,6 +427,7 @@ describe("dependabot reusable workflow group", () => {
     (stack) => {
       sync(["--stack", stack]);
       const entry = githubActionsEntry(read(DEPENDABOT_PATH));
+      expect(entry.groups.actions).toBeDefined();
       const groupNames = Object.keys(entry.groups);
       const [firstMatch] = groupsMatching(entry, WORKFLOW_DEPENDENCY);
       expect(firstMatch).toBe("shared-workflows");
@@ -436,7 +437,6 @@ describe("dependabot reusable workflow group", () => {
       expect(groupNames.indexOf("shared-workflows")).toBeLessThan(
         groupNames.indexOf("actions"),
       );
-      expect(entry.groups.actions).toBeDefined();
     },
   );
 
