@@ -207,7 +207,7 @@ export default defineNuxtPlugin(() => {
 
 `@neon-pixels/nuxt-base/build` exports plain functions with no Nuxt import, so they can be used from a config file or unit tested directly: `assertNoRetiredEnv`, `validateSiteUrl`, `isSecureOrigin`, `requireSiteUrlForBuild`, `assertSiteUrlForBuild`, `buildRuntimeConfig`, `buildServerReplacements`, `compileScrubPatterns`, `resolveScrubber`, `dropDeliberateH3Errors`, `buildClientSentryOptions`, `buildServerSentryOptions`, and `buildCspHeaders`. `buildCspHeaders(config, { nonce, development })` returns the layer's Content-Security-Policy response headers as a plain object. Both option builders take `scrubPatterns` (an array of sources) in their input.
 
-Nothing else under `shared/` is public; the entry also exports the types `EnvironmentRecord` and the argument and result types of these functions.
+Nothing else under `shared/` is public; the entry also exports the types `EnvironmentRecord`, `CspHeaderOptions`, `LayerCspConfig`, `LayerRuntimeConfig`, `RetiredEnvironmentName`, `SentryOptionsInput`, and `SiteUrlValidation`.
 
 The entry can also be imported from server code (a Nitro route or plugin). No module under `shared` spells out the `process.env.SENTRY_*` text that `nitro.replace` rewrites, so the Nitro build does not corrupt it.
 
