@@ -210,6 +210,8 @@ Run it from the repository root. `--stack` is required and is `nuxt`, `vitepress
 
 The Dependabot config groups every `@neon-pixels/*` update, of any kind, into its own pull request. The `neon-pixels` group is listed first among the npm groups because Dependabot puts a dependency in the first group that matches it; placed after `minor-and-patch`, it would never receive minor or patch bumps.
 
+The `github-actions` entry has a `shared-workflows` group that collects every `neonpixels-studio/packages/*` reference into one pull request. Dependabot names each reusable workflow by its path (`neonpixels-studio/packages/.github/workflows/<file>.yml`) and opens one pull request per path, so without the group every workflow reference moves separately and fails a check that wants them on one SHA. The group is listed before `actions` because Dependabot puts a dependency in the first group that matches it. It has no `update-types`, so major bumps are included too.
+
 It touches only these files, and refuses any path that is a symlink or resolves outside the current directory:
 
 | File                     | Variants                                                     |
