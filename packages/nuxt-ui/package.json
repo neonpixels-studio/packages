@@ -37,8 +37,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@neon-pixels/consent": "workspace:*",
-    "@neon-pixels/nuxt-base": "workspace:*"
+    "@neon-pixels/consent": "workspace:^",
+    "@neon-pixels/nuxt-base": "workspace:^"
   },
   "peerDependencies": {
     "@sentry/nuxt": "^11.0.0",

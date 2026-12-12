@@ -46,6 +46,27 @@ describe("findTarballProblems", () => {
     expect(problems.some((problem) => problem.startsWith(expected))).toBe(true);
   });
 
+  it("accepts a manifest whose sibling ranges were rewritten to semver", () => {
+    const manifest = {
+      ...MANIFEST,
+      dependencies: { "@neon-pixels/beta": "^0.12.0" },
+    };
+    expect(findTarballProblems(CLEAN_ENTRIES, manifest)).toEqual([]);
+  });
+
+  it.each(["dependencies", "peerDependencies", "optionalDependencies"])(
+    "flags a workspace range left in %s",
+    (field) => {
+      const manifest = {
+        ...MANIFEST,
+        [field]: { "@neon-pixels/beta": "workspace:^" },
+      };
+      expect(findTarballProblems(CLEAN_ENTRIES, manifest)).toEqual([
+        `has an unpublished workspace range in ${field}: @neon-pixels/beta@workspace:^`,
+      ]);
+    },
+  );
+
   it("flags files outside the files list", () => {
     const problems = findTarballProblems(
       [...CLEAN_ENTRIES, "package/src/index.ts"],

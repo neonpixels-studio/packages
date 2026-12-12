@@ -49,6 +49,8 @@ The root `pnpm build` and `pnpm typecheck` run each package's script where one e
 
 The tool a preset configures (Prettier, ESLint, Vitest, Playwright, Nuxt) is a `peerDependency`, never a `dependency`, so the app controls the version and ends up with one copy. Also list it as a `devDependency` so the package's own tests can run. If a peer is only needed by one entry point, mark it optional in `peerDependenciesMeta`. Plugins the preset loads (such as `prettier-plugin-tailwindcss`) follow the same rule.
 
+Sibling `@neon-pixels/*` packages are depended on with `workspace:^`, never `workspace:*`: pnpm publishes `workspace:*` as an exact version, which forces a release of every dependent on each sibling release and can leave an app with two copies of one layer, while `workspace:^` publishes a caret range.
+
 ### The package rule
 
 A package holds only what at least two apps share. Never add an option, export, or branch that exists for one app. If one app differs, it overrides in its own config.

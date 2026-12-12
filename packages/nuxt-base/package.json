@@ -36,8 +36,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@neon-pixels/security": "workspace:*",
-    "@neon-pixels/sentry": "workspace:*"
+    "@neon-pixels/security": "workspace:^",
+    "@neon-pixels/sentry": "workspace:^"
   },
   "peerDependencies": {
     "h3": "^1.15.4",
