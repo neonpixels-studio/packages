@@ -42,6 +42,8 @@ let logs: string[];
 const FAKE_CLERK_KEY = `sk_${"test"}_exampleabcdefghij`;
 const OTHER_FAKE_CLERK_KEY = `sk_${"test"}_zzzzyyyyxxxxwwwwvvvv`;
 
+// Each gitleaks test spawns the binary several times, which is slow on CI runners.
+const GITLEAKS_TEST_TIMEOUT_MS = 60_000;
 const SCOPED_ALLOWLIST = [
   "[[allowlists]]",
   'description = "One fixture for one rule"',
@@ -692,7 +694,7 @@ describe("repo-specific sections", () => {
   });
 });
 
-describe("gitleaks allowlists", () => {
+describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
   // The `ci` job installs gitleaks and sets REQUIRE_GITLEAKS=1, so a missing
   // binary there fails the run instead of skipping these tests. Other jobs that
   // run the tests (such as release) leave it unset and keep the skip.
@@ -748,20 +750,165 @@ describe("gitleaks allowlists", () => {
     },
   );
 
-  function scanFinds(path: string, key: string = FAKE_CLERK_KEY): boolean {
+  function scanContentFinds(path: string, content: string): boolean {
     const target = join(sandbox, "scan-behavior");
     rmSync(target, { recursive: true, force: true });
     mkdirSync(dirname(join(target, path)), { recursive: true });
-    writeFileSync(join(target, path), `const key = "${key}";\n`);
+    writeFileSync(join(target, path), content);
     return runGitleaks(target) === LEAKS_FOUND_EXIT_CODE;
+  }
+
+  function scanFinds(path: string, key: string = FAKE_CLERK_KEY): boolean {
+    return scanContentFinds(path, `const key = "${key}";\n`);
   }
 
   it.runIf(RUN_GITLEAKS_TESTS)(
     "allowlists the default paths and still reports the same secret elsewhere",
     () => {
       sync(["--stack", "node"]);
-      expect(scanFinds("fixtures/session.ts")).toBe(false);
+      expect(scanFinds("tests/fixtures/session.ts")).toBe(false);
       expect(scanFinds("src/session.ts")).toBe(true);
+    },
+  );
+
+  // Built at runtime so no credentialed URL or key-shaped literal is committed.
+  const REALISTIC_CLERK_KEY = `sk_${"test"}_${"Zk3v9QpLw2Xr8TnB5mHc7YdFa4JsE6"}`;
+  const HYPHENATED_KEY = `sk-${"test"}-${"Zk3v9QpLw2Xr8TnB5mHc"}`;
+  const REALISTIC_POSTGRES_URL = `postgres://app_user:${"Zk3v9QpLw2Xr8T"}@db.internal.corp/app`;
+
+  it.runIf(RUN_GITLEAKS_TESTS)(
+    "reports realistic secrets in sample env files",
+    () => {
+      sync(["--stack", "node"]);
+      for (const path of [
+        ".env.sample",
+        ".env.example",
+        "config/app.example",
+      ]) {
+        expect(
+          scanContentFinds(path, `CLERK_SECRET_KEY=${REALISTIC_CLERK_KEY}\n`),
+          path,
+        ).toBe(true);
+        expect(
+          scanContentFinds(path, `DATABASE_URL=${REALISTIC_POSTGRES_URL}\n`),
+          path,
+        ).toBe(true);
+        expect(
+          scanContentFinds(path, `API_KEY=${HYPHENATED_KEY}\n`),
+          path,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.runIf(RUN_GITLEAKS_TESTS)(
+    "keeps scanning sample files with rules the exemption does not name",
+    () => {
+      sync(["--stack", "node"]);
+      const lookalikeToken = `AKIA${"FAKE"}${"ZKQPLWXRTNBC"}`;
+      expect(
+        scanContentFinds(
+          ".env.sample",
+          `AWS_ACCESS_KEY_ID=${lookalikeToken}\n`,
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it.runIf(RUN_GITLEAKS_TESTS)(
+    "reports a real password behind a placeholder-looking user or host",
+    () => {
+      sync(["--stack", "node"]);
+      const password = ["Zk3v9Qp", "Lw2Xr8T"].join("");
+      for (const url of [
+        `postgres://test:${password}@db.internal.corp/app`,
+        `postgres://admin:${password}@test:5432/app`,
+        `postgres://app:${password}@db.yourcompany.com/app`,
+        `postgres://app:${password}@db.example.com/app`,
+        `postgres://app:${password}-test@db.internal.corp/app`,
+        `postgres://app:${password}@\${DB_HOST}:5432/app`,
+        `postgres://<user>:${password}@prod.internal.corp/app`,
+        `postgres://app:${password}\${SUFFIX}@prod.internal.corp/app`,
+        `postgres://app:${password}<x9>@prod.internal.corp/app`,
+        `postgres://app:\${DB_PASSWORD-${password}}@prod.internal.corp/app`,
+        `postgres://user:password@localhost,postgres://app:${password}@prod.internal.corp/app`,
+        `postgres://admin:${password}@prod.internal.corp/test`,
+      ]) {
+        expect(
+          scanContentFinds(".env.sample", `DATABASE_URL=${url}\n`),
+          url,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.runIf(RUN_GITLEAKS_TESTS)(
+    "does not report documented placeholders in sample env files",
+    () => {
+      sync(["--stack", "node"]);
+      const placeholders = [
+        "CLERK_SECRET_KEY=sk_" + "test_xxxxxxxxxxxxxxxxxxxxxxxx",
+        "CLERK_SECRET_KEY=sk_" + "live_your_secret_key_goes_here",
+        "CLERK_SECRET_KEY=sk_" + "test_changemechangemechangeme",
+        "DATABASE_URL=postgres://<user>:<password>@localhost:5432/app",
+        "DATABASE_URL=postgres://user:changeme@localhost:5432/app",
+        "DATABASE_URL=postgres://test:test@localhost:5432/app",
+        "DATABASE_URL=postgres://postgres:postgres@localhost:5432/app",
+        "DATABASE_URL=postgres://user:password@localhost:5432/app",
+        "DATABASE_URL=postgres://user:{{DB_PASSWORD}}@localhost:5432/app",
+        "DATABASE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@localhost/app",
+      ];
+      const cases = [
+        ".env.sample",
+        ".env.example",
+        "config/app.example",
+      ].flatMap((path) => placeholders.map((line) => ({ path, line })));
+      for (const { path, line } of cases) {
+        expect(scanContentFinds(path, `${line}\n`), `${path}: ${line}`).toBe(
+          false,
+        );
+      }
+    },
+  );
+
+  it.runIf(RUN_GITLEAKS_TESTS)(
+    "exempts fixture directories only under a test root",
+    () => {
+      sync(["--stack", "node"]);
+      const key = `export const key = "${REALISTIC_CLERK_KEY}";\n`;
+      expect(scanContentFinds("fixtures/session.ts", key)).toBe(true);
+      expect(scanContentFinds("src/fixtures/session.ts", key)).toBe(true);
+      expect(scanContentFinds("test-fixtures/session.ts", key)).toBe(true);
+      expect(scanContentFinds("__fixtures__/session.ts", key)).toBe(true);
+      expect(scanContentFinds("tests/fixtures/session.ts", key)).toBe(false);
+      expect(scanContentFinds("e2e/fixtures/session.ts", key)).toBe(false);
+      expect(scanContentFinds("spec/fixtures/session.ts", key)).toBe(false);
+      expect(scanContentFinds("packages/a/test/__fixtures__/s.ts", key)).toBe(
+        false,
+      );
+      expect(scanContentFinds(".vitepress/tests/fixtures/s.ts", key)).toBe(
+        false,
+      );
+    },
+  );
+
+  it.runIf(RUN_GITLEAKS_TESTS)(
+    "still exempts what a repo-allowlists entry names",
+    () => {
+      sync(["--stack", "node"]);
+      const entry = [
+        "[[allowlists]]",
+        'description = "One sample value"',
+        'targetRules = ["clerk-secret-key", "stripe-access-token", "generic-api-key"]',
+        'condition = "AND"',
+        "paths = ['''(^|/)\\.env\\.sample$''']",
+        `regexes = ['''${REALISTIC_CLERK_KEY}''']`,
+        "",
+      ].join("\n");
+      put(".gitleaks.toml", withRepoAllowlists(read(".gitleaks.toml"), entry));
+      const line = `CLERK_SECRET_KEY=${REALISTIC_CLERK_KEY}\n`;
+      expect(scanContentFinds(".env.sample", line)).toBe(false);
+      expect(scanContentFinds("src/session.ts", line)).toBe(true);
     },
   );
 
