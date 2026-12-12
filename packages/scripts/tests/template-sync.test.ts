@@ -849,6 +849,9 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
         "DATABASE_URL=postgres://<user>:<password>@localhost:5432/app",
         "DATABASE_URL=postgres://user:changeme@localhost:5432/app",
         "DATABASE_URL=postgres://test:test@localhost:5432/app",
+        "DATABASE_URL=postgres://postgres:postgres@localhost:5432/app",
+        "DATABASE_URL=postgres://user:password@localhost:5432/app",
+        "DATABASE_URL=postgres://user:{{DB_PASSWORD}}@localhost:5432/app",
         "DATABASE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@localhost/app",
       ];
       const cases = [

@@ -54,9 +54,10 @@ regexes = [
   '''(?i)(your|example|changeme|placeholder|dummy|fake|redacted)''',
   # A run of filler characters, such as sk_test_xxxxxxxxxxxx.
   '''(?i)x{4,}''',
-  # A secret that is only the word "test", as in test:test@localhost. Inside a longer
-  # value it proves nothing: sk_test_ is part of every real test key.
-  '''(?i)^test$''',
+  # A secret that is only one of these words, as in test:test@localhost or
+  # postgres:postgres@localhost. Inside a longer value it proves nothing:
+  # sk_test_ is part of every real test key.
+  '''(?i)^(test|password|postgres)$''',
 ]
 
 [[allowlists]]
