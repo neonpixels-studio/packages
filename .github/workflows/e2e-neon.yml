@@ -218,6 +218,17 @@ jobs:
             printf '%s' "$response" | jq '{code, message, request_id, branch_id: .branch.id}' 2>/dev/null || echo "(response was not valid JSON)"
           }
 
+          # A lost response (000), a 5xx, or a 409 after an earlier lost response
+          # can mean Neon created the branch although no id was ever received,
+          # so the delete step has nothing to clean up. Name it for a human.
+          warn_if_branch_may_exist() {
+            case "$http_code" in
+              000 | 5?? | 409)
+                echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if it does, it needs manual cleanup."
+                ;;
+            esac
+          }
+
           NEON_API_KEY=$(read_credential NEON_API_KEY)
           NEON_PROJECT_ID=$(read_credential NEON_PROJECT_ID)
           mask_value "$NEON_API_KEY"
@@ -233,6 +244,7 @@ jobs:
           if ! is_success; then
             echo "Neon API did not create the branch (last HTTP status: ${http_code}). Response:"
             print_redacted_response
+            warn_if_branch_may_exist
             exit 1
           fi
 
@@ -258,6 +270,7 @@ jobs:
               else $uri.connection_uri end) // empty' 2>/dev/null) || db_url_pooled=""
           mask_value "$db_url_direct"
           mask_value "$db_url_pooled"
+          mask_value "$(printf '%s' "$response" | jq -r '.connection_uris[0].connection_parameters.password // empty' 2>/dev/null || true)"
           if [ -z "$branch_id" ] || [ -z "$db_url_direct" ] || [ -z "$db_url_pooled" ]; then
             echo "Neon API did not return a branch id and connection URI (last HTTP status: ${http_code}). Response:"
             print_redacted_response
@@ -275,7 +288,7 @@ jobs:
       # endpoint; pooled PgBouncer connections break them. No decryption key
       # is needed: the branch URL is injected here.
       - name: Apply database migrations to the Neon branch
-        timeout-minutes: 10
+        timeout-minutes: 5
         run: npx drizzle-kit migrate
         env:
           E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url_direct }}

@@ -225,6 +225,9 @@ describe("e2e-neon create step", () => {
     expect(result.sleeps).toEqual(["2", "4", "8"]);
     expect(result.output).toBe("");
     expect(result.stdout).toContain("last HTTP status: 503");
+    expect(result.stdout).toContain(
+      "::warning::Neon branch ci-100-1 may exist without a recorded id",
+    );
   });
 
   it("gives up after 4 transport failures", () => {
@@ -296,9 +299,35 @@ describe("e2e-neon create step", () => {
       ],
     });
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain(BRANCH_ID);
-    expect(result.stdout).not.toContain(FAKE_ROLE_PASSWORD);
-    expect(result.stdout).not.toContain(POOLED_URL);
+    const printed = result.stdout
+      .split("\n")
+      .filter((line) => !line.startsWith("::add-mask::"))
+      .join("\n");
+    expect(printed).toContain(BRANCH_ID);
+    expect(printed).not.toContain(FAKE_ROLE_PASSWORD);
+    expect(printed).not.toContain(POOLED_URL);
+  });
+
+  it("masks the role password so it stays hidden outside the full URL", () => {
+    const result = create({
+      POST: [
+        created({
+          connection_uris: [
+            {
+              connection_uri: DIRECT_URL,
+              connection_uri_with_pooler: POOLED_URL,
+              connection_parameters: { password: FAKE_ROLE_PASSWORD },
+            },
+          ],
+        }),
+      ],
+    });
+    expect(result.stdout).toContain(`::add-mask::${FAKE_ROLE_PASSWORD}`);
+  });
+
+  it("does not warn about an orphan after a rejected request", () => {
+    const result = create({ POST: ['401 {"message":"no"}'] });
+    expect(result.stdout).not.toContain("may exist without a recorded id");
   });
 
   it("derives the pooled string from the pooler host when none is returned", () => {
@@ -325,30 +354,11 @@ describe("e2e-neon create step", () => {
   });
 
   it("decrypts only through the project's installed dotenvx", () => {
-    const result = runScript({
-      script: stepScript("Create Neon branch"),
-      environment: {
-        DOTENV_PRIVATE_KEY_E2E: "fake-dotenvx-key",
-        FAKE_API_KEY,
-        FAKE_PROJECT_ID,
-        BRANCH_NAME: "ci-100-1",
-        PARENT_BRANCH_NAME: "",
-      },
-      responses: { POST: [created()] },
-    });
+    const result = create({ POST: [created()] });
     expect(result.npxCalls.length).toBeGreaterThan(0);
     for (const call of result.npxCalls) {
       expect(call).toMatch(/^--no -- dotenvx get /);
     }
-  });
-
-  it("falls back to the direct string when no pooled one is returned", () => {
-    const result = create({
-      POST: [created({ connection_uris: [{ connection_uri: DIRECT_URL }] })],
-    });
-    expect(result.status).toBe(0);
-    expect(result.output).toContain(`db_url=${DIRECT_URL}\n`);
-    expect(result.output).toContain(`db_url_direct=${DIRECT_URL}\n`);
   });
 
   describe("parent branch", () => {
@@ -441,6 +451,14 @@ describe("e2e-neon delete step", () => {
     expect(result.status).toBe(0);
     expect(result.curlCalls).toEqual([]);
     expect(result.stdout).toContain("nothing to delete");
+  });
+
+  it("decrypts only through the project's installed dotenvx", () => {
+    const result = remove({ DELETE: ["200"] });
+    expect(result.npxCalls.length).toBeGreaterThan(0);
+    for (const call of result.npxCalls) {
+      expect(call).toMatch(/^--no -- dotenvx get /);
+    }
   });
 
   it("deletes the branch", () => {
