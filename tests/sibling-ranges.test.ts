@@ -30,7 +30,7 @@ function readManifests(): Manifest[] {
 }
 
 // Siblings must be `workspace:^`: pnpm publishes `workspace:*` as an exact
-// version, which forces a dependent release on every sibling release.
+// version, which forces a dependent release on every sibling release once versions are independent.
 function siblingRangeProblems(manifest: Manifest): string[] {
   return PUBLISHED_FIELDS.flatMap((field) =>
     Object.entries(manifest[field] ?? {})
