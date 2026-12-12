@@ -39,7 +39,7 @@ This also installs the Husky git hooks.
 
 ## Reusable workflows
 
-Four workflows are callable from other repositories with `workflow_call`. All declare `contents: read` at the workflow level and add other permissions only on the job that needs them. `gitleaks.yml` and `dependency-audit.yml` need no secrets; `production-deploy.yml` and `lighthouse.yml` are described [below](#production-deploy-and-lighthouse).
+Five workflows are callable from other repositories with `workflow_call`. All declare `contents: read` at the workflow level and add other permissions only on the job that needs them. `gitleaks.yml` and `dependency-audit.yml` need no secrets; `production-deploy.yml` and `lighthouse.yml` are described [below](#production-deploy-and-lighthouse), and `e2e-neon.yml` [after that](#end-to-end-tests-on-a-neon-branch).
 
 - `gitleaks.yml`: scans the pull request commit range (or the full history on any other event) with the caller's `.gitleaks.toml` (required in the repository root), using a pinned, checksum-verified gitleaks. No inputs.
 - `dependency-audit.yml`: runs `np-audit-gate` from the published [`@neon-pixels/scripts`](packages/scripts/README.md) against the caller's lockfile. It does not install the caller's dependencies. The lockfile must match `package-manager`. By default it audits production dependencies only; set `include-dev` to audit every dependency (`np-audit-gate --include-dev`). The step summary heading and the printed result name the audited scope. `include-dev` needs a `scripts-version` that has the flag (0.4.0 or later).
@@ -270,6 +270,70 @@ updates:
 Dependabot does not see `scripts-version`, because it is a plain input. Bump it by hand when a new `@neon-pixels/scripts` is published. This repository's own `ci.yml` calls both workflows by path, so every pull request exercises its own changes.
 
 The publish step of the release stays in `release.yml`: npm trusted publishing matches the calling workflow's filename, so it can never move into a reusable workflow.
+
+### End-to-end tests on a Neon branch
+
+`e2e-neon.yml` runs a project's Playwright suite against a Neon database branch created for that run. In one job it checks out the caller (`persist-credentials: false`), sets up Node from the version file with the npm cache, runs `npm ci` (with `HUSKY=0`), installs Chromium, creates a branch named `ci-<run id>-<run attempt>`, applies migrations with `npx drizzle-kit migrate` over the direct (non-pooled) connection string, runs `npm run e2e` against the pooled one, uploads `e2e/report/` when the tests fail, and always deletes the branch.
+
+| Input (`e2e-neon.yml`) | Required | Meaning                                                                                                                                                                                         |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node-version-file`    | no       | File naming the Node version, default `.nvmrc`                                                                                                                                                  |
+| `parent-branch`        | no       | Neon branch to fork from, default empty (the project's default branch). Looked up by exact name; the run fails with an error if it does not exist. Letters, digits, `.`, `_`, `-`, and `/` only |
+
+| Secret (`e2e-neon.yml`)  | Required | Meaning                                                                              |
+| ------------------------ | -------- | ------------------------------------------------------------------------------------ |
+| `DOTENV_PRIVATE_KEY_E2E` | yes      | dotenvx private key for `.env.e2e`, which holds `NEON_API_KEY` and `NEON_PROJECT_ID` |
+
+The package manager, browser, migrate command, test command, and timeouts are fixed, and there is no input for extra environment variables or Playwright flags: a variable the tests need belongs in the project's Playwright `webServer.env`, and flags belong in its `playwright.config.ts`.
+
+The calling project must provide:
+
+- npm (a `package-lock.json`), a Node version file, and `@dotenvx/dotenvx` installed.
+- An encrypted `.env.e2e` holding `NEON_API_KEY` and `NEON_PROJECT_ID`, decrypted with the one secret `DOTENV_PRIVATE_KEY_E2E`.
+- An `e2e` script (`dotenvx run -f .env.e2e -- playwright test`) that reads the database from `E2E_DATABASE_URL`. A value already in the environment wins over the file, so the branch URL the workflow sets overrides it.
+- A `drizzle.config.ts` that prefers `E2E_DATABASE_URL`, so `npx drizzle-kit migrate` targets whatever that variable names.
+- Chromium as the only browser, and an HTML report written to `e2e/report/`.
+
+`DOTENV_PRIVATE_KEY_E2E` is set only on the three steps that decrypt `.env.e2e`: creating the branch, running the tests, and deleting the branch. It is not set on the install, browser install, migrate, or upload steps. The Neon API key, the project id, and both connection strings are masked in the log before they can be written to an output or printed, and a failed Neon response is printed without its connection strings. The run fails, rather than passing with zero specs run, when the key is empty, when `NEON_API_KEY` or `NEON_PROJECT_ID` is missing from `.env.e2e`, or when `dotenvx` hands back raw `encrypted:` ciphertext (a wrong key).
+
+Creating the branch retries up to four times with exponential back-off (2s, 4s, 8s), treats a lost response (no HTTP status) as retryable, and stops immediately on 401, 403, 409, and 422. The name is the same on every attempt, so a lost response can never produce a second untracked branch; the cost is that a 409 on a retry after a lost response fails the run and leaves that one branch for manual cleanup. The branch id is recorded as soon as Neon returns it, so cleanup finds the branch even when the connection string is missing. Deleting retries the same way, treats 404 as already gone, and reports a failure it cannot recover from as a warning naming the branch, never as a failure of the run. The tests have a 20 minute budget on their own step, with a 30 minute job timeout only as a backstop: a job-level timeout kills the job before the delete step can run.
+
+The Playwright report is uploaded as `playwright-report-<run attempt>` (7 days) when the test step fails or is cancelled, and not when an earlier step failed.
+
+Three things stay in the calling workflow:
+
+- The `if:` that decides whether e2e runs (a changed-paths filter, same-repository pull requests only). Which events and paths matter is a property of the project, and a reusable workflow cannot see the caller's other jobs.
+- A job-level `concurrency` group on the calling job when the Neon plan caps branches, with `cancel-in-progress: false`, so a queued run waits for a free branch instead of cancelling a run that is mid-test.
+- The gate job that turns `skipped` into a pass. It keeps its own name, so a required status check does not have to be renamed when the job moves into this workflow.
+
+```yaml
+jobs:
+  e2e:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    uses: neonpixels-studio/packages/.github/workflows/e2e-neon.yml@<full-40-character-commit-sha> # main
+    permissions:
+      contents: read
+    concurrency:
+      group: e2e-neon
+      cancel-in-progress: false
+    with:
+      node-version-file: .nvmrc
+      parent-branch: e2e # optional
+    secrets:
+      DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
+
+  e2e-gate:
+    name: E2E Gate
+    needs: [e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "${E2E_RESULT}" = success ] || [ "${E2E_RESULT}" = skipped ]'
+        env:
+          E2E_RESULT: ${{ needs.e2e.result }}
+```
+
+Pass the secret by name, never with `secrets: inherit`. Runs from forks on `pull_request`, and Dependabot runs without a matching Dependabot secret, receive no secrets, so those runs fail at the create step with an error naming the empty key; skip the job for those actors, or add the key to the Dependabot secret store too. Do not call this workflow from `pull_request_target` or `workflow_run` with the PR head checked out, since those runs receive the key alongside untrusted code. The tests see everything `.env.e2e` decrypts to, so use a key whose values are safe for the code under test.
 
 ## Preview builds
 
