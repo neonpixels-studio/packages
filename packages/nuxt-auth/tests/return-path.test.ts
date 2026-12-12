@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LOGIN_PATH,
   RETURN_TO_QUERY_PARAM,
+  isLoginSubPath,
   buildLoginPath,
   getSafeReturnPath,
 } from "../shared/lib/return-path.ts";
@@ -47,6 +48,8 @@ describe("getSafeReturnPath", () => {
     ["/loginx"],
     ["/a/login"],
     ["/logins"],
+    ["/account/login"],
+    ["/account/login/factor-one"],
   ])("returns %s unchanged", (path) => {
     expect(getSafeReturnPath(path)).toBe(path);
   });
@@ -81,6 +84,12 @@ describe("getSafeReturnPath", () => {
     ["the login path with an encoded letter", "/%6Cogin"],
     ["the login path with a lowercase encoded letter", "/log%69n/"],
     ["the login path behind an encoded slash", "/%2Flogin"],
+    ["a sign-in step below the login path", "/login/factor-one"],
+    ["a mixed-case sign-in step", "/LOGIN/sso-callback"],
+    ["an encoded sign-in step", "/%6Cogin/factor-one"],
+    ["a sign-in step behind an encoded slash", "/%2Flogin/factor-one"],
+    ["a sign-in step with a doubled slash", "/login//factor-one"],
+    ["a sign-in step with a query", "/login/factor-one?x=1"],
   ])("returns null for %s", (_name, value) => {
     expect(getSafeReturnPath(value)).toBeNull();
   });
@@ -93,6 +102,23 @@ describe("getSafeReturnPath", () => {
     "returns null for the non-string %j",
     (value) => {
       expect(getSafeReturnPath(value)).toBeNull();
+    },
+  );
+});
+
+describe("isLoginSubPath", () => {
+  it.each([
+    ["/login/factor-one"],
+    ["/login//factor-one"],
+    ["/%2Flogin/factor-one"],
+  ])("is true for %s", (path) => {
+    expect(isLoginSubPath(path)).toBe(true);
+  });
+
+  it.each([["/login"], ["/login/"], ["/account/login/x"], ["/loginx"]])(
+    "is false for %s",
+    (path) => {
+      expect(isLoginSubPath(path)).toBe(false);
     },
   );
 });

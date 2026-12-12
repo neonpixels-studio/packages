@@ -6,5 +6,4 @@
 // README).
 export { requireAuth } from "../server/utils/requireAuth.ts";
 export { assertRecentReverification } from "../server/utils/assertRecentReverification.ts";
-export { verifySessionToken } from "../server/utils/verifySessionToken.ts";
 export { buildSessionAuthContext } from "./auth-context.ts";
