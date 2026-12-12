@@ -54,7 +54,7 @@ printf '%s\\n%s' "$body" "$code"
 const FAKE_NPX = `#!/bin/bash
 echo "$*" >> "$FAKE_DIR/npx.log"
 if [ -n "\${FAKE_DOTENVX_EXIT:-}" ]; then exit "$FAKE_DOTENVX_EXIT"; fi
-case "$3" in
+case "$5" in
   NEON_API_KEY) printf '%s' "\${FAKE_API_KEY:-}" ;;
   NEON_PROJECT_ID) printf '%s' "\${FAKE_PROJECT_ID:-}" ;;
 esac
@@ -84,6 +84,7 @@ interface RunResult {
   stdout: string;
   output: string;
   curlCalls: string[];
+  npxCalls: string[];
   sleeps: string[];
 }
 
@@ -141,6 +142,7 @@ function runScript({
     stdout: result.stdout.toString() + result.stderr.toString(),
     output: existsSync(output) ? readFileSync(output, "utf-8") : "",
     curlCalls: readLines(join(directory, "curl.log")),
+    npxCalls: readLines(join(directory, "npx.log")),
     sleeps: readLines(join(directory, "sleep.log")),
   };
 }
@@ -277,21 +279,67 @@ describe("e2e-neon create step", () => {
     expect(result.stdout).toContain("did not return a branch id");
   });
 
-  it("never prints connection strings or role credentials from a failed response", () => {
+  it("prints only an allowlist of fields from a response it cannot use", () => {
     const result = create({
       POST: [
         created({
           connection_uris: [
-            { connection_uri: "", connection_uri_with_pooler: "" },
+            {
+              connection_uri: "",
+              connection_uri_with_pooler: "",
+              connection_parameters: { password: FAKE_ROLE_PASSWORD },
+            },
           ],
-          connection_parameters: { password: FAKE_ROLE_PASSWORD },
+          roles: [{ name: "owner", password: FAKE_ROLE_PASSWORD }],
           leaked: POOLED_URL,
         }),
       ],
     });
     expect(result.status).toBe(1);
+    expect(result.stdout).toContain(BRANCH_ID);
     expect(result.stdout).not.toContain(FAKE_ROLE_PASSWORD);
-    expect(result.stdout).not.toContain("connection_parameters");
+    expect(result.stdout).not.toContain(POOLED_URL);
+  });
+
+  it("derives the pooled string from the pooler host when none is returned", () => {
+    const result = create({
+      POST: [
+        created({
+          connection_uris: [
+            {
+              connection_uri: DIRECT_URL,
+              connection_parameters: {
+                host: "direct.e2e.example.test",
+                pooler_host: "pooler.e2e.example.test",
+              },
+            },
+          ],
+        }),
+      ],
+    });
+    expect(result.status).toBe(0);
+    expect(result.output).toContain(
+      "db_url=postgres://pooler.e2e.example.test/db\n",
+    );
+    expect(result.output).toContain(`db_url_direct=${DIRECT_URL}\n`);
+  });
+
+  it("decrypts only through the project's installed dotenvx", () => {
+    const result = runScript({
+      script: stepScript("Create Neon branch"),
+      environment: {
+        DOTENV_PRIVATE_KEY_E2E: "fake-dotenvx-key",
+        FAKE_API_KEY,
+        FAKE_PROJECT_ID,
+        BRANCH_NAME: "ci-100-1",
+        PARENT_BRANCH_NAME: "",
+      },
+      responses: { POST: [created()] },
+    });
+    expect(result.npxCalls.length).toBeGreaterThan(0);
+    for (const call of result.npxCalls) {
+      expect(call).toMatch(/^--no -- dotenvx get /);
+    }
   });
 
   it("falls back to the direct string when no pooled one is returned", () => {

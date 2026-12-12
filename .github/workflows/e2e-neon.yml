@@ -81,10 +81,13 @@ jobs:
 
           # `dotenvx get` can exit non-zero on a missing key, so the exit
           # status is absorbed here (this step runs under `bash -e`) and the
-          # caller checks for an empty value instead.
+          # caller checks for an empty value instead. `npx --no` runs only the
+          # caller's installed @dotenvx/dotenvx: without it a missing install
+          # would fetch whatever package the registry has under that bare name,
+          # in a step that holds the decryption key.
           read_credential() {
             local value
-            value=$(npx dotenvx get "$1" -f .env.e2e 2>/dev/null) || value=""
+            value=$(npx --no -- dotenvx get "$1" -f .env.e2e 2>/dev/null) || value=""
             printf '%s' "$value"
           }
 
@@ -102,7 +105,7 @@ jobs:
               fail "DOTENV_PRIVATE_KEY_E2E is empty, so .env.e2e cannot be decrypted. Pass the secret by name; runs from forks, and Dependabot runs without a matching Dependabot secret, receive none."
             fi
             if [ -z "$NEON_API_KEY" ] || [ -z "$NEON_PROJECT_ID" ]; then
-              fail "NEON_API_KEY and NEON_PROJECT_ID must both be set in .env.e2e (encrypted with the dotenvx key in DOTENV_PRIVATE_KEY_E2E)."
+              fail "NEON_API_KEY and NEON_PROJECT_ID must both be set in .env.e2e (encrypted with the dotenvx key in DOTENV_PRIVATE_KEY_E2E), and @dotenvx/dotenvx must be installed in the project."
             fi
             # A wrong DOTENV_PRIVATE_KEY_E2E does not necessarily make
             # `dotenvx get` return empty: it can pass the raw "encrypted:..."
@@ -137,39 +140,49 @@ jobs:
             return 1
           }
 
-          # Sets http_code and response. Retries with exponential back-off
-          # (2s, 4s, 8s). `curl -f` would discard the body of an error, so the
-          # status comes from `-w` instead. Under `bash -e` a failed curl in a
-          # command substitution would end the step before the loop saw it (a
-          # DNS failure or connection reset has no HTTP response at all), so
-          # the `||` fallback turns it into a synthetic 000 status, which is
-          # retried like a 5xx.
-          neon_request() {
-            local method=$1 path=$2 attempt=0 delay raw
+          # Under `bash -e` a failed curl in a command substitution would end
+          # the step before the retry loop saw it (a DNS failure or connection
+          # reset has no HTTP response at all), so the `||` fallback turns it
+          # into a synthetic 000 status, which is retried like a 5xx. `curl -f`
+          # would discard the body of an error, so the status comes from `-w`.
+          send_request() {
+            local method=$1 path=$2 raw
             shift 2
+            raw=$(curl -s --max-time 60 -w '\n%{http_code}' \
+              --request "$method" \
+              --url "${API_BASE}/projects/${NEON_PROJECT_ID}/${path}" \
+              --header "Authorization: Bearer ${NEON_API_KEY}" \
+              "$@") || raw=$'\n000'
+            http_code=$(printf '%s\n' "$raw" | tail -n1)
+            response=$(printf '%s\n' "$raw" | sed '$d')
+          }
+
+          # True when the response ends the retry loop: success, or a failure
+          # that retrying cannot fix.
+          response_is_final() {
+            is_success && return 0
+            is_permanent_failure || return 1
+            echo "Neon API returned non-retryable status ${http_code}."
+          }
+
+          # Exponential back-off (2s, 4s, 8s); no wait after the last attempt.
+          wait_before_retry() {
+            [ "$1" -lt "$MAX_ATTEMPTS" ] || return 0
+            local delay=$((2 ** $1))
+            echo "Attempt $1 failed (HTTP ${http_code}). Waiting ${delay}s before retry..."
+            sleep "$delay"
+          }
+
+          # Sets http_code and response.
+          neon_request() {
+            local attempt=0
             http_code=""
             response=""
             while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
               attempt=$((attempt + 1))
-              raw=$(curl -s --max-time 60 -w '\n%{http_code}' \
-                --request "$method" \
-                --url "${API_BASE}/projects/${NEON_PROJECT_ID}/${path}" \
-                --header "Authorization: Bearer ${NEON_API_KEY}" \
-                "$@") || raw=$'\n000'
-              http_code=$(printf '%s\n' "$raw" | tail -n1)
-              response=$(printf '%s\n' "$raw" | sed '$d')
-              if is_success; then
-                return 0
-              fi
-              if is_permanent_failure; then
-                echo "Neon API returned non-retryable status ${http_code}."
-                return 0
-              fi
-              if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
-                delay=$((2 ** attempt))
-                echo "Attempt ${attempt} failed (HTTP ${http_code}). Waiting ${delay}s before retry..."
-                sleep "$delay"
-              fi
+              send_request "$@"
+              response_is_final && return 0
+              wait_before_retry "$attempt"
             done
           }
 
@@ -198,10 +211,11 @@ jobs:
               --data "$payload"
           }
 
-          # Never prints the connection strings or the role credentials
-          # in the response.
+          # Prints only an allowlist of fields. A failed or unexpected response
+          # can carry connection strings and role passwords, and a denylist
+          # would miss whichever field it did not know about.
           print_redacted_response() {
-            printf '%s' "$response" | jq 'del(.connection_uris, .connection_parameters)' 2>/dev/null || echo "(response was not valid JSON)"
+            printf '%s' "$response" | jq '{code, message, request_id, branch_id: .branch.id}' 2>/dev/null || echo "(response was not valid JSON)"
           }
 
           NEON_API_KEY=$(read_credential NEON_API_KEY)
@@ -232,7 +246,16 @@ jobs:
             echo "branch_id=${branch_id}" >> "$GITHUB_OUTPUT"
           fi
           db_url_direct=$(printf '%s' "$response" | jq -r '.connection_uris[0].connection_uri // empty' 2>/dev/null) || db_url_direct=""
-          db_url_pooled=$(printf '%s' "$response" | jq -r '.connection_uris[0].connection_uri_with_pooler // .connection_uris[0].connection_uri // empty' 2>/dev/null) || db_url_pooled=""
+          # The pooled string is the one Neon returns as connection_uri_with_pooler,
+          # else the direct one with its host swapped for the pooler host, else
+          # the direct one itself.
+          db_url_pooled=$(printf '%s' "$response" | jq -r '
+            .connection_uris[0] // {} | . as $uri |
+            ($uri.connection_parameters // {}) as $parameters |
+            $uri.connection_uri_with_pooler //
+            (if $parameters.host and $parameters.pooler_host and $uri.connection_uri
+              then ($uri.connection_uri | split($parameters.host) | join($parameters.pooler_host))
+              else $uri.connection_uri end) // empty' 2>/dev/null) || db_url_pooled=""
           mask_value "$db_url_direct"
           mask_value "$db_url_pooled"
           if [ -z "$branch_id" ] || [ -z "$db_url_direct" ] || [ -z "$db_url_pooled" ]; then
@@ -252,6 +275,7 @@ jobs:
       # endpoint; pooled PgBouncer connections break them. No decryption key
       # is needed: the branch URL is injected here.
       - name: Apply database migrations to the Neon branch
+        timeout-minutes: 10
         run: npx drizzle-kit migrate
         env:
           E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url_direct }}
@@ -288,8 +312,8 @@ jobs:
           MAX_ATTEMPTS=4
 
           # BRANCH_ID is only set when "Create Neon branch" got far enough to
-          # record one. Nothing was created if it is empty, and a DELETE on
-          # ".../branches/" would just fail the cleanup on top of whatever
+          # record one. Nothing is known to delete if it is empty, and a DELETE
+          # on ".../branches/" would just fail the cleanup on top of whatever
           # already failed above.
           if [ -z "${BRANCH_ID}" ]; then
             echo "No Neon branch id recorded; nothing to delete."
@@ -302,7 +326,7 @@ jobs:
           # job and contradict that.
           read_credential() {
             local value
-            value=$(npx dotenvx get "$1" -f .env.e2e 2>/dev/null) || value=""
+            value=$(npx --no -- dotenvx get "$1" -f .env.e2e 2>/dev/null) || value=""
             printf '%s' "$value"
           }
 
@@ -321,41 +345,55 @@ jobs:
             exit 0
           fi
 
-          # Neon can answer 423 while the branch's endpoint is still shutting
-          # down right after the test run ends, so this gets the same
-          # retry/back-off as creation. A cleanup failure after all retries is
-          # a warning, not a failure: a leaked branch must not turn an
-          # otherwise green run red. `|| http_code=000` covers a transport
-          # failure (no HTTP response at all) the way the create step's
-          # fallback does.
-          http_code=""
-          attempt=0
-          while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
-            attempt=$((attempt + 1))
+          # `|| http_code=000` covers a transport failure (no HTTP response at
+          # all) the way the create step's fallback does.
+          request_delete() {
             http_code=$(curl -s --max-time 60 -o /dev/null -w '%{http_code}' \
               --request DELETE \
               --url "${API_BASE}/projects/${NEON_PROJECT_ID}/branches/${BRANCH_ID}" \
               --header "Authorization: Bearer ${NEON_API_KEY}") || http_code=000
+          }
+
+          # Ends the step when another attempt cannot help. 404 means the
+          # branch is already gone (a re-run, or someone cleaned it up), and
+          # retrying it would print a false "needs cleanup" warning. 401 and
+          # 403 mean bad credentials, which retrying will not fix.
+          stop_if_settled() {
             if [ "$http_code" -ge 200 ] 2>/dev/null && [ "$http_code" -lt 300 ]; then
               echo "Deleted Neon branch ${BRANCH_ID}."
               exit 0
             fi
-            # 404 means it is already gone (a re-run, or someone cleaned it
-            # up), and retrying it would print a false "needs cleanup" warning.
-            # 401 and 403 mean bad credentials, which retrying will not fix.
-            if [ "$http_code" = "404" ]; then
-              echo "Neon branch ${BRANCH_ID} is already absent; nothing to delete."
-              exit 0
-            fi
-            if [ "$http_code" = "401" ] || [ "$http_code" = "403" ]; then
-              echo "::warning::Neon rejected the delete for branch ${BRANCH_ID} (HTTP ${http_code}); it needs manual cleanup."
-              exit 0
-            fi
-            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
-              delay=$((2 ** attempt))
-              echo "Delete attempt ${attempt} failed (HTTP ${http_code}). Waiting ${delay}s before retry..."
-              sleep "$delay"
-            fi
+            case "$http_code" in
+              404)
+                echo "Neon branch ${BRANCH_ID} is already absent; nothing to delete."
+                exit 0
+                ;;
+              401 | 403)
+                echo "::warning::Neon rejected the delete for branch ${BRANCH_ID} (HTTP ${http_code}); it needs manual cleanup."
+                exit 0
+                ;;
+            esac
+          }
+
+          wait_before_retry() {
+            [ "$1" -lt "$MAX_ATTEMPTS" ] || return 0
+            local delay=$((2 ** $1))
+            echo "Delete attempt $1 failed (HTTP ${http_code}). Waiting ${delay}s before retry..."
+            sleep "$delay"
+          }
+
+          # Neon can answer 423 while the branch's endpoint is still shutting
+          # down right after the test run ends, so this gets the same
+          # retry/back-off as creation. A cleanup failure after all retries is
+          # a warning, not a failure: a leaked branch must not turn an
+          # otherwise green run red.
+          http_code=""
+          attempt=0
+          while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
+            attempt=$((attempt + 1))
+            request_delete
+            stop_if_settled
+            wait_before_retry "$attempt"
           done
           echo "::warning::Failed to delete Neon branch ${BRANCH_ID} after ${MAX_ATTEMPTS} attempts (last HTTP status: ${http_code}); it needs manual cleanup."
         env:

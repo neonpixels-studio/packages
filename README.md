@@ -288,7 +288,7 @@ The package manager, browser, migrate command, test command, and timeouts are fi
 
 The calling project must provide:
 
-- npm (a `package-lock.json`), a Node version file, and `@dotenvx/dotenvx` installed.
+- npm (a `package-lock.json`), a Node version file, and `@dotenvx/dotenvx` installed (the workflow runs it with `npx --no`, so it never fetches a package that is not in the project).
 - An encrypted `.env.e2e` holding `NEON_API_KEY` and `NEON_PROJECT_ID`, decrypted with the one secret `DOTENV_PRIVATE_KEY_E2E`.
 - An `e2e` script (`dotenvx run -f .env.e2e -- playwright test`) that reads the database from `E2E_DATABASE_URL`. A value already in the environment wins over the file, so the branch URL the workflow sets overrides it.
 - A `drizzle.config.ts` that prefers `E2E_DATABASE_URL`, so `npx drizzle-kit migrate` targets whatever that variable names.
@@ -296,14 +296,14 @@ The calling project must provide:
 
 `DOTENV_PRIVATE_KEY_E2E` is set only on the three steps that decrypt `.env.e2e`: creating the branch, running the tests, and deleting the branch. It is not set on the install, browser install, migrate, or upload steps. The Neon API key, the project id, and both connection strings are masked in the log before they can be written to an output or printed, and a failed Neon response is printed without its connection strings. The run fails, rather than passing with zero specs run, when the key is empty, when `NEON_API_KEY` or `NEON_PROJECT_ID` is missing from `.env.e2e`, or when `dotenvx` hands back raw `encrypted:` ciphertext (a wrong key).
 
-Creating the branch retries up to four times with exponential back-off (2s, 4s, 8s), treats a lost response (no HTTP status) as retryable, and stops immediately on 401, 403, 409, and 422. The name is the same on every attempt, so a lost response can never produce a second untracked branch; the cost is that a 409 on a retry after a lost response fails the run and leaves that one branch for manual cleanup. The branch id is recorded as soon as Neon returns it, so cleanup finds the branch even when the connection string is missing. Deleting retries the same way, treats 404 as already gone, and reports a failure it cannot recover from as a warning naming the branch, never as a failure of the run. The tests have a 20 minute budget on their own step, with a 30 minute job timeout only as a backstop: a job-level timeout kills the job before the delete step can run.
+Creating the branch retries up to four times with exponential back-off (2s, 4s, 8s), treats a lost response (no HTTP status) as retryable, and stops immediately on 401, 403, 409, and 422. The name is the same on every attempt, so a lost response can never produce a second untracked branch; the cost is that when every response is lost, or a retry after a lost response gets a 409, no branch id was ever recorded, so the run fails and that one branch is left for manual cleanup (look for `ci-<run id>-<run attempt>`). The branch id is recorded as soon as Neon returns it, so cleanup finds the branch even when the connection string is missing. Deleting retries the same way, treats 404 as already gone, and reports a failure it cannot recover from as a warning naming the branch, never as a failure of the run. The tests have a 20 minute budget on their own step, with a 30 minute job timeout only as a backstop: a job-level timeout kills the job before the delete step can run.
 
 The Playwright report is uploaded as `playwright-report-<run attempt>` (7 days) when the test step fails or is cancelled, and not when an earlier step failed.
 
 Three things stay in the calling workflow:
 
 - The `if:` that decides whether e2e runs (a changed-paths filter, same-repository pull requests only). Which events and paths matter is a property of the project, and a reusable workflow cannot see the caller's other jobs.
-- A job-level `concurrency` group on the calling job when the Neon plan caps branches, with `cancel-in-progress: false`, so a queued run waits for a free branch instead of cancelling a run that is mid-test.
+- A job-level `concurrency` group on the calling job when the Neon plan caps branches, with `cancel-in-progress: false`, so a queued run waits for a free branch instead of cancelling a run that is mid-test. GitHub keeps only one waiting run per group, so a third arrival replaces the one already waiting, which then reports as cancelled and has to be re-run.
 - The gate job that turns `skipped` into a pass. It keeps its own name, so a required status check does not have to be renamed when the job moves into this workflow.
 
 ```yaml
