@@ -773,6 +773,7 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
 
   // Built at runtime so no credentialed URL or key-shaped literal is committed.
   const REALISTIC_CLERK_KEY = `sk_${"test"}_${"Zk3v9QpLw2Xr8TnB5mHc7YdFa4JsE6"}`;
+  const HYPHENATED_KEY = `sk-${"test"}-${"Zk3v9QpLw2Xr8TnB5mHc"}`;
   const REALISTIC_POSTGRES_URL = `postgres://app_user:${"Zk3v9QpLw2Xr8T"}@db.internal.corp/app`;
 
   it.runIf(RUN_GITLEAKS_TESTS)(
@@ -792,6 +793,10 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
           scanContentFinds(path, `DATABASE_URL=${REALISTIC_POSTGRES_URL}\n`),
           path,
         ).toBe(true);
+        expect(
+          scanContentFinds(path, `API_KEY=${HYPHENATED_KEY}\n`),
+          path,
+        ).toBe(true);
       }
     },
   );
@@ -800,10 +805,6 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
     "keeps scanning sample files with rules the exemption does not name",
     () => {
       sync(["--stack", "node"]);
-      const hyphenatedKey = `sk-${"test"}-${"Zk3v9QpLw2Xr8TnB5mHc"}`;
-      expect(
-        scanContentFinds(".env.sample", `API_KEY=${hyphenatedKey}\n`),
-      ).toBe(true);
       const lookalikeToken = `AKIA${"FAKE"}${"ZKQPLWXRTNBC"}`;
       expect(
         scanContentFinds(
@@ -827,6 +828,8 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
         `postgres://app:${password}-test@db.internal.corp/app`,
         `postgres://app:${password}@\${DB_HOST}:5432/app`,
         `postgres://<user>:${password}@prod.internal.corp/app`,
+        `postgres://app:${password}\${SUFFIX}@prod.internal.corp/app`,
+        `postgres://app:${password}<x9>@prod.internal.corp/app`,
         `postgres://admin:${password}@prod.internal.corp/test`,
       ]) {
         expect(scanContentFinds(".env.sample", `DATABASE_URL=${url}\n`)).toBe(
@@ -843,8 +846,6 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
       const placeholders = [
         "CLERK_SECRET_KEY=sk_" + "test_xxxxxxxxxxxxxxxxxxxxxxxx",
         "CLERK_SECRET_KEY=sk_" + "live_your_secret_key_goes_here",
-        "CLERK_SECRET_KEY=sk_" + "test_<your-clerk-secret-key>",
-        "CLERK_SECRET_KEY=sk_" + "test_{{CLERK_SECRET_KEY}}",
         "CLERK_SECRET_KEY=sk_" + "test_changemechangemechangeme",
         "DATABASE_URL=postgres://<user>:<password>@localhost:5432/app",
         "DATABASE_URL=postgres://user:changeme@localhost:5432/app",

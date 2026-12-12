@@ -47,9 +47,10 @@ paths = [
 ]
 regexes = [
   # Angle-bracket, brace, and shell-variable placeholders: <your-key>, {{KEY}}, ${KEY}.
-  '''<[^<>\s]*>''',
-  '''\{\{[^{}]*\}\}''',
-  '''\$\{[^{}]*\}''',
+  # Anchored, so a real value that merely contains one is still reported.
+  '''^<[^<>\s]*>$''',
+  '''^\{\{[^{}]*\}\}$''',
+  '''^\$\{[^{}]*\}$''',
   # Words that mark a value as made up. They may sit anywhere in the secret.
   '''(?i)(your|example|changeme|placeholder|dummy|fake|redacted)''',
   # A run of filler characters, such as sk_test_xxxxxxxxxxxx.

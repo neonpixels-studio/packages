@@ -58,9 +58,10 @@ describe("gitleaks template allowlists", () => {
     .split(/^\[\[allowlists\]\]$/m)
     .slice(1)
     .map((block) => block.split("# np-sync:begin repo-allowlists")[0] ?? "");
-  const sampleEntries = entries.filter((entry) =>
-    /\.(example|sample)/.test(entry),
-  );
+  const sampleEntries = entries.filter((entry) => {
+    const paths = entry.match(/^paths = \[([\s\S]*?)^\]/m)?.[1] ?? "";
+    return /example|sample/.test(paths);
+  });
 
   it("has an entry for sample and example files", () => {
     expect(sampleEntries.length).toBeGreaterThan(0);
