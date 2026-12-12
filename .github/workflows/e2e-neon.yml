@@ -1,0 +1,427 @@
+# Reusable end-to-end test run on a Neon database branch. Call it from a job
+# with `uses:` (see README.md).
+#
+# Installs the caller's project, forks a fresh Neon branch for the run,
+# migrates it, runs the caller's `npm run e2e` against it, and always deletes
+# the branch. The Neon API key and project id are read from the caller's
+# encrypted .env.e2e, so the one secret this workflow takes is the dotenvx
+# private key. Which specs run, extra environment variables, and Playwright
+# flags all live in the caller's own `e2e` script and Playwright config.
+name: E2E on a Neon branch
+
+on:
+  workflow_call:
+    inputs:
+      node-version-file:
+        description: "File that names the Node version (for example .nvmrc), relative to the repository root."
+        type: string
+        default: .nvmrc
+      parent-branch:
+        description: "Name of the Neon branch to fork from. Empty forks from the project's default branch. The branch must exist."
+        type: string
+        default: ""
+    secrets:
+      DOTENV_PRIVATE_KEY_E2E:
+        description: "dotenvx private key for .env.e2e, which holds NEON_API_KEY and NEON_PROJECT_ID. Exposed only to the steps that decrypt it."
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    # The time budget lives on the "Run e2e tests" step, not here: a job-level
+    # timeout kills the whole job outright, skipping every remaining step,
+    # including the `if: always()` step that deletes the Neon branch, so a hung
+    # Playwright run would leak its branch instead of hitting the cleanup it
+    # exists for. This ceiling is only a backstop for something hanging before
+    # or after that step (the installs, the delete step's own retries).
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          if [ -n "${PARENT_BRANCH_NAME}" ] && ! [[ "${PARENT_BRANCH_NAME}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::parent-branch must be a plain branch name (letters, digits, '.', '_', '-', '/')"
+            exit 1
+          fi
+        env:
+          PARENT_BRANCH_NAME: ${{ inputs.parent-branch }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ inputs.node-version-file }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+        env:
+          HUSKY: 0
+      - name: Install Playwright browsers
+        run: npx playwright install chromium --with-deps
+      # The Neon API key and project id live encrypted in .env.e2e and are
+      # decrypted with `dotenvx get` using the single DOTENV_PRIVATE_KEY_E2E
+      # secret, so no standalone Neon secrets are needed.
+      - name: Create Neon branch
+        id: neon
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_BASE="https://console.neon.tech/api/v2"
+          MAX_ATTEMPTS=4
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # `dotenvx get` can exit non-zero on a missing key, so the exit
+          # status is absorbed here (this step runs under `bash -e`) and the
+          # caller checks for an empty value instead. `npx --no` runs only the
+          # caller's installed @dotenvx/dotenvx: without it a missing install
+          # would fetch whatever package the registry has under that bare name,
+          # in a step that holds the decryption key.
+          read_credential() {
+            local value
+            value=$(npx --no -- dotenvx get "$1" -f .env.e2e 2>/dev/null) || value=""
+            printf '%s' "$value"
+          }
+
+          mask_value() {
+            if [ -n "$1" ]; then
+              echo "::add-mask::$1"
+            fi
+          }
+
+          # Fail loudly and immediately rather than silently skipping e2e: a
+          # soft-skip would report the job green forever with zero specs run,
+          # which is worse than a clearly explained red check.
+          check_credentials() {
+            if [ -z "${DOTENV_PRIVATE_KEY_E2E:-}" ]; then
+              fail "DOTENV_PRIVATE_KEY_E2E is empty, so .env.e2e cannot be decrypted. Pass the secret by name; runs from forks, and Dependabot runs without a matching Dependabot secret, receive none."
+            fi
+            if [ -z "$NEON_API_KEY" ] || [ -z "$NEON_PROJECT_ID" ]; then
+              fail "NEON_API_KEY and NEON_PROJECT_ID must both be set in .env.e2e (encrypted with the dotenvx key in DOTENV_PRIVATE_KEY_E2E), and @dotenvx/dotenvx must be installed in the project."
+            fi
+            # A wrong DOTENV_PRIVATE_KEY_E2E does not necessarily make
+            # `dotenvx get` return empty: it can pass the raw "encrypted:..."
+            # ciphertext straight through, which would otherwise sail past the
+            # emptiness check and reach Neon as a bogus credential, surfacing
+            # as a confusing 401 instead of the real cause.
+            case "$NEON_API_KEY$NEON_PROJECT_ID" in
+              *encrypted:*)
+                fail ".env.e2e could not be decrypted (got raw ciphertext back). Is DOTENV_PRIVATE_KEY_E2E the key for this file?"
+                ;;
+            esac
+          }
+
+          is_success() {
+            [ "$http_code" -ge 200 ] 2>/dev/null && [ "$http_code" -lt 300 ]
+          }
+
+          # 401 and 403 mean bad credentials and 422 a malformed request, so
+          # retrying only delays an unavoidable failure.
+          #
+          # 409 (branch already exists) means this exact name was already
+          # created, almost always by an earlier attempt in this loop whose
+          # success response was lost to a transport failure. Posting a
+          # different name on retry would create a second, untracked branch
+          # that never gets deleted, a silent leak that is worse than this loud
+          # failure. The name is therefore fixed across attempts and a 409
+          # stops the loop.
+          is_permanent_failure() {
+            case "$http_code" in
+              401 | 403 | 409 | 422) return 0 ;;
+            esac
+            return 1
+          }
+
+          # Under `bash -e` a failed curl in a command substitution would end
+          # the step before the retry loop saw it (a DNS failure or connection
+          # reset has no HTTP response at all), so the `||` fallback turns it
+          # into a synthetic 000 status, which is retried like a 5xx. `curl -f`
+          # would discard the body of an error, so the status comes from `-w`.
+          send_request() {
+            local method=$1 path=$2 raw
+            shift 2
+            raw=$(curl -s --max-time 60 -w '\n%{http_code}' \
+              --request "$method" \
+              --url "${API_BASE}/projects/${NEON_PROJECT_ID}/${path}" \
+              --header "Authorization: Bearer ${NEON_API_KEY}" \
+              "$@") || raw=$'\n000'
+            http_code=$(printf '%s\n' "$raw" | tail -n1)
+            response=$(printf '%s\n' "$raw" | sed '$d')
+            if [ "$method" = POST ]; then
+              note_possible_orphan
+            fi
+          }
+
+          # True when the response ends the retry loop: success, or a failure
+          # that retrying cannot fix.
+          response_is_final() {
+            is_success && return 0
+            is_permanent_failure || return 1
+            echo "Neon API returned non-retryable status ${http_code}."
+          }
+
+          # Exponential back-off (2s, 4s, 8s); no wait after the last attempt.
+          wait_before_retry() {
+            [ "$1" -lt "$MAX_ATTEMPTS" ] || return 0
+            local delay=$((2 ** $1))
+            echo "Attempt $1 failed (HTTP ${http_code}). Waiting ${delay}s before retry..."
+            sleep "$delay"
+          }
+
+          # Sets http_code and response.
+          neon_request() {
+            local attempt=0
+            http_code=""
+            response=""
+            while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
+              attempt=$((attempt + 1))
+              send_request "$@"
+              response_is_final && return 0
+              wait_before_retry "$attempt"
+            done
+          }
+
+          # Forks from a named branch instead of the project default. The
+          # API's `search` is a substring match, so the exact name is picked
+          # out of the results.
+          find_parent_branch_id() {
+            neon_request GET branches --get --data-urlencode "search=${PARENT_BRANCH_NAME}"
+            if ! is_success; then
+              fail "Could not list Neon branches to find parent branch \"${PARENT_BRANCH_NAME}\" (HTTP ${http_code})."
+            fi
+            parent_id=$(printf '%s' "$response" | jq -r --arg name "$PARENT_BRANCH_NAME" 'first(.branches[]? | select(.name == $name) | .id) // empty' 2>/dev/null) || parent_id=""
+            if [ -z "$parent_id" ]; then
+              fail "Neon parent branch \"${PARENT_BRANCH_NAME}\" not found; the e2e branch forks from it. Check the parent-branch input."
+            fi
+          }
+
+          # The payload goes through `jq -nc` rather than string interpolation
+          # so a branch name can never break the JSON.
+          create_branch() {
+            local payload
+            payload=$(jq -nc --arg name "$BRANCH_NAME" --arg parent "$parent_id" \
+              '{branch: ({name: $name} + (if $parent == "" then {} else {parent_id: $parent} end)), endpoints: [{type: "read_write"}]}')
+            neon_request POST branches \
+              --header "Content-Type: application/json" \
+              --data "$payload"
+          }
+
+          # Prints only an allowlist of fields. A failed or unexpected response
+          # can carry connection strings and role passwords, and a denylist
+          # would miss whichever field it did not know about.
+          print_redacted_response() {
+            printf '%s' "$response" | jq '{code, message, request_id, branch_id: .branch.id}' 2>/dev/null || echo "(response was not valid JSON)"
+          }
+
+          # A lost response (000) or a 5xx on any create attempt can mean Neon
+          # created the branch although no id was ever received, and so can the
+          # 409 that follows one. The delete step then has nothing to clean up,
+          # so the step names the branch for a human. Remembered across
+          # attempts, because a later 422 or 429 would otherwise hide it.
+          note_possible_orphan() {
+            case "$http_code" in
+              000 | 5?? | 409) branch_may_exist=1 ;;
+            esac
+          }
+
+          warn_if_branch_may_exist() {
+            [ -n "$branch_may_exist" ] || return 0
+            echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if it does, it needs manual cleanup."
+          }
+
+          NEON_API_KEY=$(read_credential NEON_API_KEY)
+          NEON_PROJECT_ID=$(read_credential NEON_PROJECT_ID)
+          mask_value "$NEON_API_KEY"
+          mask_value "$NEON_PROJECT_ID"
+          check_credentials
+
+          parent_id=""
+          branch_may_exist=""
+          if [ -n "$PARENT_BRANCH_NAME" ]; then
+            find_parent_branch_id
+          fi
+          create_branch
+
+          if ! is_success; then
+            echo "Neon API did not create the branch (last HTTP status: ${http_code}). Response:"
+            print_redacted_response
+            warn_if_branch_may_exist
+            exit 1
+          fi
+
+          branch_id=$(printf '%s' "$response" | jq -r '.branch.id // empty' 2>/dev/null) || branch_id=""
+          # Written as soon as it is known, before the connection-string check
+          # below can fail. Otherwise a response with a branch id but an
+          # unexpected connection_uris shape orphans the branch: the
+          # always()-run delete step would get an empty id and have nothing to
+          # clean up.
+          if [ -n "$branch_id" ]; then
+            echo "branch_id=${branch_id}" >> "$GITHUB_OUTPUT"
+          fi
+          db_url_direct=$(printf '%s' "$response" | jq -r '.connection_uris[0].connection_uri // empty' 2>/dev/null) || db_url_direct=""
+          # The pooled string is the one Neon returns as connection_uri_with_pooler,
+          # else the direct one with its host swapped for the pooler host, else
+          # the direct one itself.
+          db_url_pooled=$(printf '%s' "$response" | jq -r '
+            .connection_uris[0] // {} | . as $uri |
+            ($uri.connection_parameters // {}) as $parameters |
+            $uri.connection_uri_with_pooler //
+            (if $parameters.host and $parameters.pooler_host and $uri.connection_uri
+              then ($uri.connection_uri | split($parameters.host) | join($parameters.pooler_host))
+              else $uri.connection_uri end) // empty' 2>/dev/null) || db_url_pooled=""
+          mask_value "$db_url_direct"
+          mask_value "$db_url_pooled"
+          mask_value "$(printf '%s' "$response" | jq -r '.connection_uris[0].connection_parameters.password // empty' 2>/dev/null || true)"
+          if [ -z "$branch_id" ] || [ -z "$db_url_direct" ] || [ -z "$db_url_pooled" ]; then
+            echo "Neon API did not return a branch id and connection URI (last HTTP status: ${http_code}). Response:"
+            print_redacted_response
+            if [ -z "$branch_id" ]; then
+              branch_may_exist=1
+            fi
+            warn_if_branch_may_exist
+            exit 1
+          fi
+          echo "db_url=${db_url_pooled}" >> "$GITHUB_OUTPUT"
+          echo "db_url_direct=${db_url_direct}" >> "$GITHUB_OUTPUT"
+        env:
+          DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
+          BRANCH_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          PARENT_BRANCH_NAME: ${{ inputs.parent-branch }}
+      # A fresh branch forks a parent that is not necessarily migrated, so a
+      # change that adds a migration would hit missing tables. Apply pending
+      # migrations (a no-op when none are pending). Migrations need the direct
+      # endpoint; pooled PgBouncer connections break them. No decryption key
+      # is needed: the branch URL is injected here.
+      - name: Apply database migrations to the Neon branch
+        timeout-minutes: 5
+        run: npx drizzle-kit migrate
+        env:
+          E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url_direct }}
+      # `npm run e2e` is `dotenvx run -f .env.e2e -- playwright test`. dotenvx
+      # decrypts the rest of the environment from .env.e2e, while
+      # E2E_DATABASE_URL below (the fresh Neon branch, pooled) overrides the
+      # file's value: a value already in the environment wins. Playwright exits
+      # non-zero when it finds no specs, so a broken test directory cannot pass
+      # green with zero coverage.
+      - name: Run e2e tests
+        id: e2e
+        timeout-minutes: 20
+        run: npm run e2e
+        env:
+          DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
+          E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+      # Tied to the test step's own outcome: a bare `failure()` is also true
+      # when an earlier step failed, before Playwright ever ran, and the report
+      # directory does not exist then, so every credential or API failure would
+      # log a "no files found" warning.
+      - name: Upload the Playwright report
+        if: ${{ always() && (steps.e2e.outcome == 'failure' || steps.e2e.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ github.run_attempt }}
+          path: e2e/report/
+          retention-days: 7
+      - name: Delete Neon branch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_BASE="https://console.neon.tech/api/v2"
+          MAX_ATTEMPTS=4
+
+          # BRANCH_ID is only set when "Create Neon branch" got far enough to
+          # record one. Nothing is known to delete if it is empty, and a DELETE
+          # on ".../branches/" would just fail the cleanup on top of whatever
+          # already failed above.
+          if [ -z "${BRANCH_ID}" ]; then
+            echo "No Neon branch id recorded; nothing to delete."
+            exit 0
+          fi
+
+          # Guarded like the create step (empty-string fallback rather than a
+          # bare `dotenvx get`): this step runs under `bash -e` and only ever
+          # warns on failure, so an unhandled non-zero exit here would fail the
+          # job and contradict that.
+          read_credential() {
+            local value
+            value=$(npx --no -- dotenvx get "$1" -f .env.e2e 2>/dev/null) || value=""
+            printf '%s' "$value"
+          }
+
+          mask_value() {
+            if [ -n "$1" ]; then
+              echo "::add-mask::$1"
+            fi
+          }
+
+          NEON_API_KEY=$(read_credential NEON_API_KEY)
+          NEON_PROJECT_ID=$(read_credential NEON_PROJECT_ID)
+          mask_value "$NEON_API_KEY"
+          mask_value "$NEON_PROJECT_ID"
+          if [ -z "$NEON_API_KEY" ] || [ -z "$NEON_PROJECT_ID" ]; then
+            echo "::warning::Cannot read Neon credentials to delete branch ${BRANCH_ID}; it needs manual cleanup."
+            exit 0
+          fi
+
+          # `|| http_code=000` covers a transport failure (no HTTP response at
+          # all) the way the create step's fallback does.
+          request_delete() {
+            http_code=$(curl -s --max-time 60 -o /dev/null -w '%{http_code}' \
+              --request DELETE \
+              --url "${API_BASE}/projects/${NEON_PROJECT_ID}/branches/${BRANCH_ID}" \
+              --header "Authorization: Bearer ${NEON_API_KEY}") || http_code=000
+          }
+
+          # Ends the step when another attempt cannot help. 404 means the
+          # branch is already gone (a re-run, or someone cleaned it up), and
+          # retrying it would print a false "needs cleanup" warning. 401 and
+          # 403 mean bad credentials, which retrying will not fix.
+          stop_if_settled() {
+            if [ "$http_code" -ge 200 ] 2>/dev/null && [ "$http_code" -lt 300 ]; then
+              echo "Deleted Neon branch ${BRANCH_ID}."
+              exit 0
+            fi
+            case "$http_code" in
+              404)
+                echo "Neon branch ${BRANCH_ID} is already absent; nothing to delete."
+                exit 0
+                ;;
+              401 | 403)
+                echo "::warning::Neon rejected the delete for branch ${BRANCH_ID} (HTTP ${http_code}); it needs manual cleanup."
+                exit 0
+                ;;
+            esac
+          }
+
+          wait_before_retry() {
+            [ "$1" -lt "$MAX_ATTEMPTS" ] || return 0
+            local delay=$((2 ** $1))
+            echo "Delete attempt $1 failed (HTTP ${http_code}). Waiting ${delay}s before retry..."
+            sleep "$delay"
+          }
+
+          # Neon can answer 423 while the branch's endpoint is still shutting
+          # down right after the test run ends, so this gets the same
+          # retry/back-off as creation. A cleanup failure after all retries is
+          # a warning, not a failure: a leaked branch must not turn an
+          # otherwise green run red.
+          http_code=""
+          attempt=0
+          while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
+            attempt=$((attempt + 1))
+            request_delete
+            stop_if_settled
+            wait_before_retry "$attempt"
+          done
+          echo "::warning::Failed to delete Neon branch ${BRANCH_ID} after ${MAX_ATTEMPTS} attempts (last HTTP status: ${http_code}); it needs manual cleanup."
+        env:
+          DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
+          BRANCH_ID: ${{ steps.neon.outputs.branch_id }}

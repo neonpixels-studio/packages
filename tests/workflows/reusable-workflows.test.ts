@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { inputNames, secretsBlock } from "./helpers.ts";
 
 const RUN_BLOCK_INDENT = 10;
 
@@ -207,5 +208,121 @@ describe("reusable gitleaks workflow", () => {
     expect(text).toContain("github.event_name == 'pull_request'");
     expect(text).toContain("github.event_name != 'pull_request'");
     expect(text).toContain("--redact");
+  });
+});
+
+describe("reusable e2e-neon workflow", () => {
+  const text = readWorkflow("e2e-neon");
+  const SECRET_EXPRESSION =
+    "DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}";
+
+  function steps(): string[] {
+    return text
+      .split(/\n(?= {6}- )/)
+      .slice(1)
+      .map((step) => step.split(/\n(?: {0,4}\S| {6}#)/)[0] ?? step);
+  }
+
+  function stepName(step: string): string {
+    return step.match(/^ {6}- (?:name: )?(.*)$/m)?.[1] ?? step;
+  }
+
+  function stepNamed(name: string): string {
+    const found = steps().find((step) => stepName(step) === name);
+    if (!found) {
+      throw new Error(`Step not found: ${name}`);
+    }
+    return found;
+  }
+
+  it("is callable only, with read-only permissions at workflow and job level", () => {
+    expect(text).toMatch(/^on:\n {2}workflow_call:/m);
+    expect(text).not.toMatch(/^ {2}(?:push|pull_request|schedule):/m);
+    expect(text).toMatch(/^permissions:\n {2}contents: read$/m);
+    expect(text).toMatch(/^ {4}permissions:\n {6}contents: read$/m);
+    expect(text).not.toMatch(/^\s+[a-z-]+: write$/m);
+  });
+
+  it("takes exactly node-version-file and parent-branch", () => {
+    expect(inputNames(text)).toEqual(["node-version-file", "parent-branch"]);
+    expect(text).toMatch(
+      /^ {6}node-version-file:\n(?: {8}.*\n)*? {8}default: \.nvmrc$/m,
+    );
+    expect(text).toMatch(
+      /^ {6}parent-branch:\n(?: {8}.*\n)*? {8}default: ""$/m,
+    );
+  });
+
+  it("takes one required, described secret and never inherits", () => {
+    const block = secretsBlock(text);
+    const names = [...block.matchAll(/^ {6}([A-Z0-9_]+):$/gm)].map(
+      (match) => match[1],
+    );
+    expect(names).toEqual(["DOTENV_PRIVATE_KEY_E2E"]);
+    expect(block).toContain("required: true");
+    expect(block).toContain("description:");
+    expect(text).not.toContain("secrets: inherit");
+  });
+
+  it("never interpolates an expression into a run script", () => {
+    const withRun = steps().filter((step) => /^ {8}run:/m.test(step));
+    expect(withRun.length).toBeGreaterThan(0);
+    for (const step of withRun) {
+      const runStart = step.search(/^ {8}run:/m);
+      const runBlock = step.slice(runStart).split(/\n {8}(?:env|shell|id):/)[0];
+      expect(runBlock).not.toContain("${{");
+    }
+  });
+
+  it("sets the dotenvx key on exactly the create, test, and delete steps", () => {
+    const withKey = steps()
+      .filter((step) => step.includes(SECRET_EXPRESSION))
+      .map(stepName);
+    expect(withKey).toEqual([
+      "Create Neon branch",
+      "Run e2e tests",
+      "Delete Neon branch",
+    ]);
+    expect(text.match(/secrets\.DOTENV_PRIVATE_KEY_E2E/g)).toHaveLength(3);
+  });
+
+  it("passes the pooled string to the tests and the direct one to migrations", () => {
+    expect(stepNamed("Run e2e tests")).toContain(
+      "E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url }}",
+    );
+    expect(stepNamed("Apply database migrations to the Neon branch")).toContain(
+      "E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url_direct }}",
+    );
+  });
+
+  it("deletes the branch in an always() step that tolerates a missing id", () => {
+    const step = stepNamed("Delete Neon branch");
+    expect(step).toMatch(/^ {8}if: always\(\)$/m);
+    expect(step).toContain("BRANCH_ID: ${{ steps.neon.outputs.branch_id }}");
+    expect(step).toContain("nothing to delete");
+  });
+
+  it("keeps the test timeout below the job backstop", () => {
+    const job = Number(text.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
+    const test = Number(
+      stepNamed("Run e2e tests").match(/^ {8}timeout-minutes: (\d+)$/m)?.[1],
+    );
+    expect(test).toBe(20);
+    expect(job).toBe(30);
+    expect(test).toBeLessThan(job);
+  });
+
+  it("uploads the report only when the test step failed or was cancelled", () => {
+    const step = stepNamed("Upload the Playwright report");
+    expect(stepNamed("Run e2e tests")).toMatch(/^ {8}id: e2e$/m);
+    expect(step).toContain("steps.e2e.outcome == 'failure'");
+    expect(step).toContain("steps.e2e.outcome == 'cancelled'");
+    expect(step).toContain("name: playwright-report-${{ github.run_attempt }}");
+    expect(step).toContain("path: e2e/report/");
+    expect(step).toContain("retention-days: 7");
+  });
+
+  it("checks out without persisting credentials", () => {
+    expect(text).toContain("persist-credentials: false");
   });
 });
