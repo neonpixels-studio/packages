@@ -1,5 +1,6 @@
 // Fails when a packed tarball is missing built output, or contains tests,
-// source maps, secrets, or files outside the package's `files` list.
+// source maps, secrets, files outside the package's `files` list, or a
+// `workspace:` range that pnpm did not rewrite.
 // Usage: node scripts/release/check-tarballs.ts <directory-with-tarballs> [--require-tarballs]
 import {
   findTarballs,

@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { PackedManifest } from "./tarball-rules.ts";
+import {
+  INSTALLED_DEPENDENCY_FIELDS,
+  type PackedManifest,
+} from "./tarball-rules.ts";
 
 const TARBALL_PATTERN = /\.tgz$/;
 const MAX_TAR_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -24,11 +27,9 @@ export function readTarballManifest(tarball: string): PackedManifest {
 /** Names of the dependencies a consumer's install would need to resolve. */
 export function readInstalledDependencies(tarball: string): string[] {
   const manifest = readTarballManifest(tarball);
-  return [
-    manifest.dependencies,
-    manifest.peerDependencies,
-    manifest.optionalDependencies,
-  ].flatMap((group) => Object.keys(group ?? {}));
+  return INSTALLED_DEPENDENCY_FIELDS.flatMap((field) =>
+    Object.keys(manifest[field] ?? {}),
+  );
 }
 
 /** Every .tgz under a directory, searching subdirectories. */

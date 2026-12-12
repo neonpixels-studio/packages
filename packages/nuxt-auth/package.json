@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@neon-pixels/nuxt-base": "workspace:*"
+    "@neon-pixels/nuxt-base": "workspace:^"
   },
   "peerDependencies": {
     "@clerk/backend": "^3.0.0",

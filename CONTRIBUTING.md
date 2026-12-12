@@ -10,7 +10,7 @@ From 1.0.0 on, use `patch` for fixes, `minor` for new features, and `major` for 
 
 1. **Add a changeset.** If your pull request changes a published package, run `pnpm changeset`, select the packages you changed, and write a one-line summary for the package's users. Commit the file in `.changeset/`. CI fails a pull request that changes a package's source without a changeset naming that package. Changes to tests, docs (`*.md`), CI, or tooling need none.
 2. **Merge to `main`.** The release workflow (`.github/workflows/release.yml`) sees the pending changesets and opens or updates one pull request titled "Version Packages". It holds the version bump and changelog entries for everything pending. CI runs on it automatically (the workflow dispatches `ci.yml` on the `changeset-release/main` branch, because pull requests opened with `GITHUB_TOKEN` do not trigger CI themselves).
-3. **The maintainer merges "Version Packages".** Only the maintainer merges this pull request. Merging it is the release: the workflow lints, type checks, tests, and builds, packs each package, checks every tarball (built output present, no tests, source maps, secrets, or files outside the package's `files` list), then publishes to npm, pushes git tags, and creates GitHub releases.
+3. **The maintainer merges "Version Packages".** Only the maintainer merges this pull request. Merging it is the release: the workflow lints, type checks, tests, and builds, packs each package, checks every tarball (built output present, no tests, source maps, secrets, files outside the package's `files` list, or leftover `workspace:` ranges), then publishes to npm, pushes git tags, and creates GitHub releases.
 
 Publishing uses npm trusted publishing (OIDC). There is no npm token anywhere in this repository, and the publish step must stay in `release.yml` itself, because npm matches the trusted publisher on the calling workflow's filename.
 
@@ -48,6 +48,8 @@ The root `pnpm build` and `pnpm typecheck` run each package's script where one e
 ### Dependency policy
 
 The tool a preset configures (Prettier, ESLint, Vitest, Playwright, Nuxt) is a `peerDependency`, never a `dependency`, so the app controls the version and ends up with one copy. Also list it as a `devDependency` so the package's own tests can run. If a peer is only needed by one entry point, mark it optional in `peerDependenciesMeta`. Plugins the preset loads (such as `prettier-plugin-tailwindcss`) follow the same rule.
+
+Sibling `@neon-pixels/*` packages are depended on with `workspace:^`, never `workspace:*`: pnpm publishes `workspace:*` as an exact version, so once the packages version independently every sibling release leaves the dependent's range and forces a dependent release, and an app can end up with two copies of one layer. `workspace:^` publishes a caret range (before 1.0 that covers one minor version, so keep an app's `@neon-pixels` packages on the same minor).
 
 ### The package rule
 

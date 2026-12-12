@@ -144,6 +144,25 @@ function missingOutputProblems(
   return [...missingEntryPoints, ...emptyFilesEntries];
 }
 
+/** Manifest fields a consumer's install has to resolve. */
+export const INSTALLED_DEPENDENCY_FIELDS = [
+  "dependencies",
+  "peerDependencies",
+  "optionalDependencies",
+] as const;
+
+/** pnpm rewrites `workspace:` ranges on pack, so one left over means the rewrite did not happen. */
+function workspaceRangeProblems(manifest: PackedManifest): string[] {
+  return INSTALLED_DEPENDENCY_FIELDS.flatMap((field) =>
+    Object.entries(manifest[field] ?? {})
+      .filter(([, range]) => range.startsWith("workspace:"))
+      .map(
+        ([name, range]) =>
+          `has an unpublished workspace range in ${field}: ${name}@${range}`,
+      ),
+  );
+}
+
 /** Returns human-readable problems; an empty list means the tarball is clean. */
 export function findTarballProblems(
   entries: string[],
@@ -156,5 +175,6 @@ export function findTarballProblems(
   return [
     ...files.flatMap((file) => problemsForEntry(file, manifest)),
     ...missingOutputProblems(files, manifest),
+    ...workspaceRangeProblems(manifest),
   ];
 }
