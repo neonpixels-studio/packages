@@ -42,6 +42,8 @@ let logs: string[];
 const FAKE_CLERK_KEY = `sk_${"test"}_exampleabcdefghij`;
 const OTHER_FAKE_CLERK_KEY = `sk_${"test"}_zzzzyyyyxxxxwwwwvvvv`;
 
+// Each gitleaks test spawns the binary several times, which is slow on CI runners.
+const GITLEAKS_TEST_TIMEOUT_MS = 60_000;
 const SCOPED_ALLOWLIST = [
   "[[allowlists]]",
   'description = "One fixture for one rule"',
@@ -692,7 +694,7 @@ describe("repo-specific sections", () => {
   });
 });
 
-describe("gitleaks allowlists", () => {
+describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
   // The `ci` job installs gitleaks and sets REQUIRE_GITLEAKS=1, so a missing
   // binary there fails the run instead of skipping these tests. Other jobs that
   // run the tests (such as release) leave it unset and keep the skip.
