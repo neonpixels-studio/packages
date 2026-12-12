@@ -144,7 +144,8 @@ function missingOutputProblems(
   return [...missingEntryPoints, ...emptyFilesEntries];
 }
 
-const DEPENDENCY_FIELDS = [
+/** Manifest fields a consumer's install has to resolve. */
+export const INSTALLED_DEPENDENCY_FIELDS = [
   "dependencies",
   "peerDependencies",
   "optionalDependencies",
@@ -152,7 +153,7 @@ const DEPENDENCY_FIELDS = [
 
 /** pnpm rewrites `workspace:` ranges on pack, so one left over means the rewrite did not happen. */
 function workspaceRangeProblems(manifest: PackedManifest): string[] {
-  return DEPENDENCY_FIELDS.flatMap((field) =>
+  return INSTALLED_DEPENDENCY_FIELDS.flatMap((field) =>
     Object.entries(manifest[field] ?? {})
       .filter(([, range]) => range.startsWith("workspace:"))
       .map(

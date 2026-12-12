@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { INSTALLED_DEPENDENCY_FIELDS } from "../scripts/release/tarball-rules.ts";
 
 type Manifest = {
   name: string;
@@ -15,11 +16,6 @@ const PACKAGES_DIRECTORY = fileURLToPath(
 );
 const SIBLING_PREFIX = "@neon-pixels/";
 const SIBLING_RANGE = "workspace:^";
-const PUBLISHED_FIELDS = [
-  "dependencies",
-  "peerDependencies",
-  "optionalDependencies",
-] as const;
 
 function readManifests(): Manifest[] {
   return readdirSync(PACKAGES_DIRECTORY, { withFileTypes: true })
@@ -32,7 +28,7 @@ function readManifests(): Manifest[] {
 // Siblings must be `workspace:^`: pnpm publishes `workspace:*` as an exact
 // version, which forces a dependent release on every sibling release once versions are independent.
 function siblingRangeProblems(manifest: Manifest): string[] {
-  return PUBLISHED_FIELDS.flatMap((field) =>
+  return INSTALLED_DEPENDENCY_FIELDS.flatMap((field) =>
     Object.entries(manifest[field] ?? {})
       .filter(([name]) => name.startsWith(SIBLING_PREFIX))
       .filter(([, range]) => range !== SIBLING_RANGE)
