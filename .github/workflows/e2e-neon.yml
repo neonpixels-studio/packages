@@ -155,6 +155,9 @@ jobs:
               "$@") || raw=$'\n000'
             http_code=$(printf '%s\n' "$raw" | tail -n1)
             response=$(printf '%s\n' "$raw" | sed '$d')
+            if [ "$method" = POST ]; then
+              note_possible_orphan
+            fi
           }
 
           # True when the response ends the retry loop: success, or a failure
@@ -218,15 +221,20 @@ jobs:
             printf '%s' "$response" | jq '{code, message, request_id, branch_id: .branch.id}' 2>/dev/null || echo "(response was not valid JSON)"
           }
 
-          # A lost response (000), a 5xx, or a 409 after an earlier lost response
-          # can mean Neon created the branch although no id was ever received,
-          # so the delete step has nothing to clean up. Name it for a human.
-          warn_if_branch_may_exist() {
+          # A lost response (000) or a 5xx on any create attempt can mean Neon
+          # created the branch although no id was ever received, and so can the
+          # 409 that follows one. The delete step then has nothing to clean up,
+          # so the step names the branch for a human. Remembered across
+          # attempts, because a later 422 or 429 would otherwise hide it.
+          note_possible_orphan() {
             case "$http_code" in
-              000 | 5?? | 409)
-                echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if it does, it needs manual cleanup."
-                ;;
+              000 | 5?? | 409) branch_may_exist=1 ;;
             esac
+          }
+
+          warn_if_branch_may_exist() {
+            [ -n "$branch_may_exist" ] || return 0
+            echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if it does, it needs manual cleanup."
           }
 
           NEON_API_KEY=$(read_credential NEON_API_KEY)
@@ -236,6 +244,7 @@ jobs:
           check_credentials
 
           parent_id=""
+          branch_may_exist=""
           if [ -n "$PARENT_BRANCH_NAME" ]; then
             find_parent_branch_id
           fi
@@ -274,6 +283,10 @@ jobs:
           if [ -z "$branch_id" ] || [ -z "$db_url_direct" ] || [ -z "$db_url_pooled" ]; then
             echo "Neon API did not return a branch id and connection URI (last HTTP status: ${http_code}). Response:"
             print_redacted_response
+            if [ -z "$branch_id" ]; then
+              branch_may_exist=1
+            fi
+            warn_if_branch_may_exist
             exit 1
           fi
           echo "db_url=${db_url_pooled}" >> "$GITHUB_OUTPUT"

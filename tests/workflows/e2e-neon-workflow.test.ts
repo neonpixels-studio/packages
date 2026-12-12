@@ -250,6 +250,26 @@ describe("e2e-neon create step", () => {
     },
   );
 
+  it("warns about a possible orphan when a retry gets a 409 after a lost response", () => {
+    const result = create({ POST: ["fail", '409 {"message":"exists"}'] });
+    expect(result.status).toBe(1);
+    expect(result.curlCalls).toHaveLength(2);
+    expect(result.stdout).toContain("may exist without a recorded id");
+  });
+
+  it("remembers a lost response when a later attempt fails for another reason", () => {
+    const result = create({ POST: ["fail", '422 {"message":"limit"}'] });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("may exist without a recorded id");
+  });
+
+  it("warns when a 2xx response carries no branch id", () => {
+    const result = create({ POST: ["201 {}"] });
+    expect(result.status).toBe(1);
+    expect(result.output).toBe("");
+    expect(result.stdout).toContain("may exist without a recorded id");
+  });
+
   it.each([
     ["DOTENV_PRIVATE_KEY_E2E is empty", { DOTENV_PRIVATE_KEY_E2E: "" }],
     ["NEON_API_KEY and NEON_PROJECT_ID", { FAKE_API_KEY: "" }],
