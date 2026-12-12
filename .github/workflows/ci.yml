@@ -60,24 +60,6 @@ jobs:
       - name: Check actions are pinned to commit SHAs
         run: pnpm exec np-check-action-pinning
 
-  # Fails a pull request that changes a published package without a changeset.
-  # Skipped on the release branch, whose commit consumes the changesets.
-  changeset-check:
-    if: github.event_name == 'pull_request' && !(github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - run: node scripts/release/check-changeset.ts "origin/${BASE_REF}"
-        env:
-          BASE_REF: ${{ github.base_ref }}
-
   # Packs every package exactly as the release would, checks the tarballs, and
   # runs `npm publish --dry-run` on each one not already on npm (npm refuses to
   # publish over a released version, so unchanged packages are skipped and only

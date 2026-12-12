@@ -4,7 +4,9 @@ Setup, commands, and hooks are in `README.md`. This file covers how changes reac
 
 ## Releasing
 
-Every package is published publicly as `@neon-pixels/*` and they all share one version line (a Changesets "fixed" group), so a release bumps every package to the same version. Versions stay below 1.0: use `patch` for fixes and `minor` for everything else, breaking changes included. Never `major` unless the maintainer says so.
+Every package is published publicly as `@neon-pixels/*` and they all share one version line (a Changesets "fixed" group), so a release bumps every package to the same version. While the version is below 1.0, use `patch` for fixes and `minor` for everything else, breaking changes included. Never `major` unless the maintainer says so.
+
+From 1.0.0 on, use `patch` for fixes, `minor` for new features, and `major` for anything that breaks an app: a removed or renamed export, option, bin flag, env name, workflow input, or template section; a narrower peer range; a changed default or response shape. A major needs the maintainer's `semver-major` label on the pull request, and every workspace package that lists the major-bumped package in `dependencies`, `peerDependencies`, or `optionalDependencies` must be named in a changeset in the same pull request (you choose its bump). Changesets releases a dependent only when the new version falls outside its range, and then always as a `patch`, never a `major`, even for a peer dependency, so a breaking change would otherwise reach apps through a patch update of the dependent.
 
 1. **Add a changeset.** If your pull request changes a published package, run `pnpm changeset`, select the packages you changed, and write a one-line summary for the package's users. Commit the file in `.changeset/`. CI fails a pull request that changes a package's source without a changeset naming that package. Changes to tests, docs (`*.md`), CI, or tooling need none.
 2. **Merge to `main`.** The release workflow (`.github/workflows/release.yml`) sees the pending changesets and opens or updates one pull request titled "Version Packages". It holds the version bump and changelog entries for everything pending. CI runs on it automatically (the workflow dispatches `ci.yml` on the `changeset-release/main` branch, because pull requests opened with `GITHUB_TOKEN` do not trigger CI themselves).
@@ -57,7 +59,7 @@ Presets that differ per stack expose one entry point per stack, named for the st
 
 ### Changesets
 
-Follow "Releasing" above: `patch` for fixes, `minor` for everything else before 1.0, never `major`. Write the summary for the package's users.
+Follow "Releasing" above: `patch` for fixes, `minor` for everything else before 1.0 and never `major`; from 1.0.0, `major` needs the `semver-major` label and named dependents. Write the summary for the package's users.
 
 ## Adding a new package
 
