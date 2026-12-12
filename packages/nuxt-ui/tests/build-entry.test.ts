@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import * as buildEntry from "@neon-pixels/nuxt-ui/build";
+import type {
+  AppearanceConfig,
+  AppearanceConfigInput,
+  AppearanceController,
+  AppearanceField,
+  AppearanceSnapshot,
+  AppearanceState,
+  AppearanceStorage,
+  AppearanceSyncAdapter,
+  AppearanceValues,
+  BrowserWindow,
+  ButtonSize,
+  ButtonVariant,
+  ConsentBrowser,
+  ConsentConfigInput,
+  ConsentController,
+  ConsentControllerDependencies,
+  ConsentEnvironment,
+  ConsentSettings,
+  ConsentState,
+  ControllerDependencies,
+  InputType,
+  LegacyKeys,
+  ModalCloseReason,
+  ResolvedTheme,
+  StorageEventLike,
+  StorageLike,
+  SyncRegistry,
+  Theme,
+} from "@neon-pixels/nuxt-ui/build";
+
+// A dropped type fails `pnpm typecheck`, since Object.keys cannot see types.
+export type PublicTypes = [
+  AppearanceConfig,
+  AppearanceConfigInput,
+  AppearanceController,
+  AppearanceField,
+  AppearanceSnapshot,
+  AppearanceState,
+  AppearanceStorage,
+  AppearanceSyncAdapter,
+  AppearanceValues,
+  BrowserWindow,
+  ButtonSize,
+  ButtonVariant,
+  ConsentBrowser,
+  ConsentConfigInput,
+  ConsentController,
+  ConsentControllerDependencies,
+  ConsentEnvironment,
+  ConsentSettings,
+  ConsentState,
+  ControllerDependencies,
+  InputType,
+  LegacyKeys,
+  ModalCloseReason,
+  ResolvedTheme,
+  StorageEventLike,
+  StorageLike,
+  SyncRegistry,
+  Theme,
+];
+
+const PUBLIC_VALUES = [
+  "DEFAULT_THEME",
+  "OPTIONAL_UI_TOKENS",
+  "UI_TOKENS",
+  "accentStorageKey",
+  "buildAppearanceScript",
+  "buildConsentRuntimeConfig",
+  "createAppearanceController",
+  "createAppearanceStorage",
+  "createConsentController",
+  "createSyncRegistry",
+  "isPrivacySignalPresent",
+  "isPromptDue",
+  "isPromptOpen",
+  "isTheme",
+  "listServices",
+  "resolveAppearanceConfig",
+  "resolveConsentSettings",
+  "resolveTheme",
+  "themeStorageKey",
+];
+
+describe("the ./build entry", () => {
+  it("exports exactly the documented values", () => {
+    expect(Object.keys(buildEntry).sort()).toEqual(PUBLIC_VALUES);
+  });
+});

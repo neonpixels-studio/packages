@@ -13,7 +13,7 @@
   "exports": {
     ".": "./nuxt.config.ts",
     "./nuxt.config": "./nuxt.config.ts",
-    "./build": "./shared/lib/index.ts",
+    "./build": "./shared/build.ts",
     "./dark-variant.css": "./dark-variant.css",
     "./package.json": "./package.json",
     "./testing": "./testing/index.ts",

@@ -7,7 +7,7 @@ The layer is consumed as source, not built. `main` points at `nuxt.config.ts`, a
 ## Install
 
 ```sh
-pnpm add @neon-pixels/nuxt-ui
+pnpm add @neon-pixels/nuxt-ui @sentry/nuxt
 ```
 
 Peer dependencies: `nuxt` 4, `vue` 3, and `@sentry/nuxt` 11 (required by `@neon-pixels/nuxt-base`).
@@ -108,6 +108,29 @@ buildAppearanceScript({
 ```
 
 Prerendered or cached routes share one nonce between visitors, as described in the `@neon-pixels/nuxt-base` README. Keep pages that carry the script server-rendered on every request.
+
+## Build-time helpers and controllers
+
+`@neon-pixels/nuxt-ui/build` exports plain functions with no Nuxt import. The controllers are exported so an app's unit tests can drive the same logic the layer runs. Nothing else under `shared/` is public.
+
+- `buildAppearanceScript`: the inline script that sets the theme and accent before first paint.
+- `UI_TOKENS`, `OPTIONAL_UI_TOKENS`: the CSS variables the components read (see "Token contract").
+- `DEFAULT_THEME`: the theme used when none is stored.
+- `isTheme`: whether a value is a valid theme.
+- `resolveTheme`: turns a theme and the system setting into `"light"` or `"dark"`.
+- `themeStorageKey`, `accentStorageKey`: the storage keys for a resolved appearance config.
+- `resolveAppearanceConfig`: fills in the defaults of the `appearance` option.
+- `createAppearanceStorage`: reads and writes the stored theme and accent.
+- `createAppearanceController`: the state machine behind `useAppearance()`.
+- `createSyncRegistry`: the registry behind `defineAppearanceSync`.
+- `buildConsentRuntimeConfig`: builds the `public.consent` runtime config from the environment.
+- `resolveConsentSettings`: resolves the consent settings from runtime config.
+- `createConsentController`: the state machine behind `useConsent()`.
+- `isPrivacySignalPresent`: whether the browser sends a privacy signal.
+- `isPromptDue`, `isPromptOpen`: whether the consent prompt is due or open.
+- `listServices`: the consent services configured for the app.
+
+The entry also exports the types these functions use: `Theme`, `ResolvedTheme`, `AppearanceField`, `AppearanceValues`, `AppearanceSnapshot`, `AppearanceSyncAdapter`, `AppearanceConfig`, `AppearanceConfigInput`, `AppearanceController`, `AppearanceState`, `AppearanceStorage`, `ControllerDependencies`, `StorageEventLike`, `StorageLike`, `SyncRegistry`, `LegacyKeys`, `BrowserWindow`, `ConsentBrowser`, `ConsentConfigInput`, `ConsentController`, `ConsentControllerDependencies`, `ConsentEnvironment`, `ConsentSettings`, and `ConsentState`. It exports the component prop types `ButtonSize`, `ButtonVariant`, `InputType`, and `ModalCloseReason` too.
 
 ## Save the choice to the visitor's account
 
