@@ -18,7 +18,7 @@ keywords = ["sk_live_", "sk_test_"]
 id = "postgres-connection-string-with-credentials"
 description = "Postgres connection string containing user:password credentials"
 # The password is the secret, so a placeholder user or host cannot hide a real password.
-regex = '''postgres(?:ql)?:\/\/[^\s:@\/]+:([^\s:@\/]+)@[^\s\/]+'''
+regex = '''postgres(?:ql)?:\/\/[^\s:@\/]+:([^\s:@\/]+)@[^\s\/,;"'`]+'''
 secretGroup = 1
 keywords = ["postgres://", "postgresql://"]
 
@@ -49,8 +49,8 @@ regexes = [
   # Angle-bracket, brace, and shell-variable placeholders: <your-key>, {{KEY}}, ${KEY}.
   # Anchored, so a real value that merely contains one is still reported.
   '''^<[^<>\s]*>$''',
-  '''^\{\{[^{}]*\}\}$''',
-  '''^\$\{[^{}]*\}$''',
+  '''^\{\{\s*[A-Za-z_][A-Za-z0-9_.]*\s*\}\}$''',
+  '''^\$\{[A-Za-z_][A-Za-z0-9_]*\}$''',
   # Words that mark a value as made up. They may sit anywhere in the secret.
   '''(?i)(your|example|changeme|placeholder|dummy|fake|redacted)''',
   # A run of filler characters, such as sk_test_xxxxxxxxxxxx.

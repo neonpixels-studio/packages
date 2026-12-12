@@ -830,11 +830,14 @@ describe("gitleaks allowlists", { timeout: GITLEAKS_TEST_TIMEOUT_MS }, () => {
         `postgres://<user>:${password}@prod.internal.corp/app`,
         `postgres://app:${password}\${SUFFIX}@prod.internal.corp/app`,
         `postgres://app:${password}<x9>@prod.internal.corp/app`,
+        `postgres://app:\${DB_PASSWORD-${password}}@prod.internal.corp/app`,
+        `postgres://user:password@localhost,postgres://app:${password}@prod.internal.corp/app`,
         `postgres://admin:${password}@prod.internal.corp/test`,
       ]) {
-        expect(scanContentFinds(".env.sample", `DATABASE_URL=${url}\n`)).toBe(
-          true,
-        );
+        expect(
+          scanContentFinds(".env.sample", `DATABASE_URL=${url}\n`),
+          url,
+        ).toBe(true);
       }
     },
   );
