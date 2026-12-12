@@ -1,5 +1,11 @@
 # @neon-pixels/security
 
+## 0.13.0
+
+### Patch Changes
+
+- 3cc5b08: Allow `https://www.google.com` in `connect-src` when `analytics` is enabled, so Google Analytics 4 measurement requests to its `/g/collect` endpoint are no longer blocked.
+
 ## 0.12.0
 
 ### Minor Changes
