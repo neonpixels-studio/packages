@@ -1,5 +1,17 @@
 # @neon-pixels/nuxt-base
 
+## 0.13.0
+
+### Minor Changes
+
+- a011deb: Breaking: the `./build` entry now exports only the documented helpers (now including `buildCspHeaders`). These internal values `assertNoUnsafeScriptSources`, `RETIRED_ENVIRONMENT_NAMES`, `SCRUB_PATTERNS_ENVIRONMENT_NAME`, `SCRUB_PATTERNS_KEY`, `parseScrubPatterns`, and `serializeScrubPatterns` are no longer exported. No documented export changed.
+
+### Patch Changes
+
+- Updated dependencies [3cc5b08]
+  - @neon-pixels/security@0.13.0
+  - @neon-pixels/sentry@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

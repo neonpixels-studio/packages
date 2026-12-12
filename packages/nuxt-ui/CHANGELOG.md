@@ -1,5 +1,17 @@
 # @neon-pixels/nuxt-ui
 
+## 0.13.0
+
+### Minor Changes
+
+- 4609362: Breaking: the `./build` entry now exports only the documented appearance and consent helpers. These internal values are no longer exported: `ACCENT_ATTRIBUTE`, `DARK_CLASS`, `DARK_QUERY`, `THEMES`, `nextTheme`, `browserStorage`, `failAppearanceOff`, `isAppearanceOff`, `createSaveQueue`, `hasConfiguredService`, `describeConsent`, `findMissingTokens`, `warnAboutMissingTokens`, `findInitialFocus`, `listFocusable`, `wrapTabFocus`, `createModalStack`, and `getModalStack`. No documented export changed.
+
+### Patch Changes
+
+- Updated dependencies [a011deb]
+  - @neon-pixels/nuxt-base@0.13.0
+  - @neon-pixels/consent@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
