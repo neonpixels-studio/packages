@@ -45,7 +45,7 @@ permissions:
 
 jobs:
   decide:
-    uses: neonpixels-studio/packages/.github/workflows/production-deploy-decide.yml@0d7a7f5cd1ae7d5629554c1f13b7a8a3aa8c174d # 2026-11-25 main
+    uses: neonpixels-studio/packages/.github/workflows/production-deploy-decide.yml@0d7a7f5cd1ae7d5629554c1f13b7a8a3aa8c174d # 2026-12-12 main
     permissions:
       contents: read
       actions: read
@@ -63,7 +63,7 @@ jobs:
     # job (a ref other than main) runs it too; the trigger workflow does
     # nothing there. A commit that is already live (skip == 'true') deploys nothing.
     if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false') }}
-    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@207bf8c40464e1445afcc8cff451d24e5c5d26fa # 2026-11-25 main
+    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@0d7a7f5cd1ae7d5629554c1f13b7a8a3aa8c174d # 2026-12-12 main
     permissions:
       contents: read
       issues: write
