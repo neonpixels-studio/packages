@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -21,13 +22,24 @@ exit 0
 `;
 const STUB_NPX = `#!/bin/sh
 echo "npx NODE_ENV=$NODE_ENV $*" >> "$CALL_LOG"
+[ "$FAIL_STEP" = "$2" ] && exit 1
 exit 0
 `;
 
 let workspace: string;
 
+const ISOLATED_GIT_ENVIRONMENT = {
+  PATH: process.env.PATH,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+};
+
 function git(...args: string[]): void {
-  const result = spawnSync("git", args, { cwd: workspace, encoding: "utf8" });
+  const result = spawnSync("git", args, {
+    cwd: workspace,
+    encoding: "utf8",
+    env: ISOLATED_GIT_ENVIRONMENT,
+  });
   if (result.status !== 0) {
     throw new Error(result.stderr);
   }
@@ -54,7 +66,7 @@ function createRepository(scripts: Record<string, string>, branch?: string) {
 
 function installStub(name: string, body: string): void {
   const path = join(workspace, "bin", name);
-  spawnSync("mkdir", ["-p", join(workspace, "bin")]);
+  mkdirSync(join(workspace, "bin"), { recursive: true });
   writeFileSync(path, body);
   chmodSync(path, 0o755);
 }
@@ -138,12 +150,18 @@ describe.each(TEMPLATE_DIRECTORIES)(
       expect(missing.stderr).toContain("origin/main not found");
     });
 
-    it("fails the push and stops when a step fails", () => {
+    it.each([
+      ["lint:ci", ["npm run typecheck", "npm run test:ci"]],
+      ["typecheck", ["npm run test:ci"]],
+      ["test:ci", []],
+    ])("fails the push and stops when %s fails", (failing, later) => {
       createRepository(scripts, "main");
-      const { status, log } = runHook(directory, { FAIL_STEP: "typecheck" });
+      const { status, log } = runHook(directory, { FAIL_STEP: failing });
       expect(status).not.toBe(0);
-      expect(log).toContain("npm run typecheck");
-      expect(log).not.toContain("npm run test:ci");
+      expect(log).toContain(`npm run ${failing}`);
+      for (const step of later) {
+        expect(log).not.toContain(step);
+      }
     });
   },
 );
@@ -156,5 +174,15 @@ describe("nuxt pre-push template", () => {
     );
     const { log } = runHook("nuxt");
     expect(log).toContain("npx NODE_ENV=development nuxt prepare");
+  });
+
+  it("fails the push when nuxt prepare fails", () => {
+    createRepository(
+      { "lint:ci": "x", typecheck: "x", "test:ci": "x" },
+      "main",
+    );
+    const { status, log } = runHook("nuxt", { FAIL_STEP: "prepare" });
+    expect(status).not.toBe(0);
+    expect(log).not.toContain("npm run typecheck");
   });
 });

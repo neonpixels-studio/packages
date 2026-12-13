@@ -1,6 +1,7 @@
 # Runs the same checks as the `ci` job in .github/workflows/ci.yml. Keep the two in sync.
-# Needs the `typecheck` and `test:ci` npm scripts. `lint:ci` is used when the
-# repository has it (against origin/$BASE_BRANCH, default main), else `lint`.
+# Needs the `lint`, `typecheck`, and `test:ci` npm scripts. `lint:ci` is used
+# instead of `lint` when the repository has it and origin/$BASE_BRANCH (default
+# main) exists.
 set -e
 
 # np-sync:begin repo-specific
