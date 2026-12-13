@@ -327,6 +327,7 @@ describe("cancelAt and willSubscriptionEnd", () => {
     ["only cancel_at_period_end", true, null, true],
     ["only cancel_at", false, CANCEL_AT, true],
     ["both fields", true, CANCEL_AT, true],
+    ["cancel_at missing from a stored row", false, undefined, false],
   ])("%s", (_label, atPeriodEnd, cancelAt, expected) => {
     const data = extractSubscriptionData(
       makeSubscription({
@@ -334,9 +335,7 @@ describe("cancelAt and willSubscriptionEnd", () => {
         cancel_at: cancelAt,
       }),
     );
-    expect(data.cancelAt).toEqual(
-      cancelAt === null ? null : new Date(CANCEL_AT * 1000),
-    );
+    expect(data.cancelAt).toEqual(cancelAt ? new Date(CANCEL_AT * 1000) : null);
     expect(data.cancelAtPeriodEnd).toBe(atPeriodEnd);
     expect(willSubscriptionEnd(data)).toBe(expected);
   });
