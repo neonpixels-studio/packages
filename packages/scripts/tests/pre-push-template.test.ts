@@ -140,6 +140,7 @@ describe.each(TEMPLATE_DIRECTORIES)(
     it("honors BASE_BRANCH and falls back to lint when that ref is missing", () => {
       createRepository(scripts, "develop");
       const custom = runHook(directory, { BASE_BRANCH: "develop" });
+      expect(custom.status).toBe(0);
       expect(custom.log).toContain("npm run lint:ci");
       expect(custom.log).toContain("BASE_BRANCH=develop");
 
@@ -147,6 +148,9 @@ describe.each(TEMPLATE_DIRECTORIES)(
       const missing = runHook(directory);
       expect(missing.log).toContain("npm run lint");
       expect(missing.log).not.toContain("npm run lint:ci");
+      expect(missing.status).toBe(0);
+      expect(missing.log).toContain("npm run typecheck");
+      expect(missing.log).toContain("npm run test:ci");
       expect(missing.stderr).toContain("origin/main not found");
     });
 
@@ -183,6 +187,7 @@ describe("nuxt pre-push template", () => {
     );
     const { status, log } = runHook("nuxt", { FAIL_STEP: "prepare" });
     expect(status).not.toBe(0);
+    expect(log).toContain("npx NODE_ENV=development nuxt prepare");
     expect(log).not.toContain("npm run typecheck");
   });
 });
