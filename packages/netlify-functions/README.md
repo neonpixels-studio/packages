@@ -63,14 +63,14 @@ Wire the scrubber to `beforeSend`, `beforeSendTransaction`, and `beforeSendSpan`
 
 Give `scheduledFunction` a `release` (a string, or a function of the deploy context like `environment`; return an empty value for none) so events from functions carry one. Without it, an issue you resolve "in the next release" is not reopened when the error continues after the deploy.
 
-Netlify sets `COMMIT_REF` only during the build, so the function cannot read it at run time. Write it into a module during the build and import that module from the function, so the bundler inlines it. Add `scripts/write-release.mjs`:
+Netlify sets `COMMIT_REF` only during the build, so the function cannot read it at run time. Write it into a module during the build and import that module from the function, so the bundler inlines it. Keep the module outside `netlify/functions/`, where every top-level file is deployed as its own function. Add `scripts/write-release.mjs`:
 
 ```js
 import { writeFileSync } from "node:fs";
 
 const release = process.env.COMMIT_REF ?? "";
 writeFileSync(
-  new URL("../netlify/functions/release.generated.js", import.meta.url),
+  new URL("../netlify/release.generated.ts", import.meta.url),
   `export const RELEASE = ${JSON.stringify(release)};\n`,
 );
 ```
@@ -84,7 +84,7 @@ Run it before the app build, and gitignore the generated file:
 ```
 
 ```ts
-import { RELEASE } from "./release.generated.js";
+import { RELEASE } from "../release.generated.js";
 
 export default scheduledFunction(
   { name: "purge-expired", environment: () => "production", release: RELEASE },
@@ -92,7 +92,7 @@ export default scheduledFunction(
 );
 ```
 
-Run the script once locally (`node scripts/write-release.mjs`) so the import resolves in development. With `COMMIT_REF` unset it writes an empty string, which sends no release. Use the same commit value for the release your app's Sentry build step creates, or the function events will not match the release's deploy.
+The file is gitignored, so run the script once locally (`node scripts/write-release.mjs`) and before any CI type check or test step, or the import does not resolve. With `COMMIT_REF` unset it writes an empty string, which sends no release. Use the same commit value for the release your app's Sentry build step creates, or the function events will not match the release's deploy.
 
 ### API
 
