@@ -5,6 +5,10 @@ export const DEFAULT_FLUSH_TIMEOUT_MS = 2000;
 export type FunctionSentryOptions = {
   dsn: string | undefined;
   environment: string;
+  // Netlify sets COMMIT_REF only during the build, so bake it into the bundle
+  // and pass it here. An empty value is omitted, so the SDK
+  // falls back to its own detection (SENTRY_RELEASE, then known CI variables).
+  release?: string;
   beforeSend?: NonNullable<Sentry.NodeOptions["beforeSend"]>;
   // Transactions skip beforeSend, so scrub them here.
   beforeSendTransaction?: NonNullable<
@@ -60,6 +64,7 @@ export function initFunctionSentry(options: FunctionSentryOptions): void {
     Sentry.init({
       dsn: options.dsn,
       environment: options.environment,
+      ...(options.release ? { release: options.release } : {}),
       beforeSend: options.beforeSend,
       beforeSendTransaction: options.beforeSendTransaction,
       beforeSendSpan: options.beforeSendSpan,

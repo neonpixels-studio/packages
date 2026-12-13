@@ -18,6 +18,8 @@ export type ScheduledFunctionOptions = {
   monitor?: CronMonitorOptions;
   // Maps the deploy context to the Sentry environment name.
   environment: (deployContext: DeployContext) => string;
+  // A string, or a function of the deploy context. Empty passes no release to the SDK.
+  release?: string | ((deployContext: DeployContext) => string | undefined);
   beforeSend?: FunctionSentryOptions["beforeSend"];
   beforeSendTransaction?: FunctionSentryOptions["beforeSendTransaction"];
   beforeSendSpan?: FunctionSentryOptions["beforeSendSpan"];
@@ -35,6 +37,16 @@ export type ScheduledJobArguments = {
 export type ScheduledJob = (
   jobArguments: ScheduledJobArguments,
 ) => Promise<Response>;
+
+function resolveRelease(
+  options: ScheduledFunctionOptions,
+  deployContext: DeployContext,
+): string | undefined {
+  if (typeof options.release === "function") {
+    return options.release(deployContext);
+  }
+  return options.release;
+}
 
 function runJob(
   options: ScheduledFunctionOptions,
@@ -62,6 +74,7 @@ export function scheduledFunction(
       initFunctionSentry({
         dsn: process.env.SENTRY_DSN,
         environment: options.environment(deployContext),
+        release: resolveRelease(options, deployContext),
         beforeSend: options.beforeSend,
         beforeSendTransaction: options.beforeSendTransaction,
         beforeSendSpan: options.beforeSendSpan,
