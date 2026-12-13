@@ -1,5 +1,15 @@
 # @neon-pixels/scripts
 
+## 0.13.0
+
+### Minor Changes
+
+- 18b615e: Narrow the synced `.gitleaks.toml` allowlist. This is breaking for consumers: sample and example files (`.env.sample`, `.env.example`, `*.example`) are now scanned, and only placeholder-looking values are exempt there, and fixture directories are exempt only under a test root (`test/`, `tests/`, `__tests__/`, `e2e/`, `spec/`, `.vitepress/tests/`). After updating, run `np-sync-templates`, run the gitleaks scan, and add a `repo-allowlists` entry (with `targetRules`, an exact path, and a regex for the value) for each synthetic value it now reports. The `postgres-connection-string-with-credentials` rule now reports only the password as the secret, so a `regexes` entry for that rule must match the password, not the URL, unless it sets `regexTarget = "match"`.
+
+### Patch Changes
+
+- 2dccbb0: The synced Dependabot templates now group every `neonpixels-studio/packages` reusable-workflow update into one pull request, so the workflow SHAs stay on a single commit.
+
 ## 0.12.0
 
 ### Patch Changes
