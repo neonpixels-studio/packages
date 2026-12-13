@@ -59,11 +59,46 @@ Wire the scrubber to `beforeSend`, `beforeSendTransaction`, and `beforeSendSpan`
 
 `scheduledFunction` runs, in order: resolve the deploy context, load env, start Sentry, run the job (inside the monitor when `monitor` is given), capture any error, flush, rethrow. The Sentry DSN is read from `SENTRY_DSN` after the env file is decrypted. The job receives `{ request, context, deployContext }`. Sentry starts after the env file is decrypted (the DSN normally lives there), so a failure to resolve the context or load env is rethrown and logged but not sent to Sentry.
 
+### Release
+
+Give `scheduledFunction` a `release` (a string, or a function of the deploy context like `environment`; return an empty value for none) so events from functions carry one. Without it, an issue you resolve "in the next release" is not reopened when the error continues after the deploy.
+
+Netlify sets `COMMIT_REF` only during the build, so the function cannot read it at run time. Write it into a module during the build and import that module from the function, so the bundler inlines it. Add `scripts/write-release.mjs`:
+
+```js
+import { writeFileSync } from "node:fs";
+
+const release = process.env.COMMIT_REF ?? "";
+writeFileSync(
+  new URL("../netlify/functions/release.generated.js", import.meta.url),
+  `export const RELEASE = ${JSON.stringify(release)};\n`,
+);
+```
+
+Run it before the app build, and gitignore the generated file:
+
+```toml
+# netlify.toml
+[build]
+  command = "node scripts/write-release.mjs && pnpm build"
+```
+
+```ts
+import { RELEASE } from "./release.generated.js";
+
+export default scheduledFunction(
+  { name: "purge-expired", environment: () => "production", release: RELEASE },
+  job,
+);
+```
+
+Run the script once locally (`node scripts/write-release.mjs`) so the import resolves in development. With `COMMIT_REF` unset it writes an empty string, which sends no release. Use the same commit value for the release your app's Sentry build step creates, or the function events will not match the release's deploy.
+
 ### API
 
 - `resolveDeployContext(context)` reads `context.deploy.context` and returns `production`, `deploy-preview`, `branch-deploy`, or `dev`. It throws when the value is missing or unknown, because guessing could load the wrong env file.
 - `loadFunctionEnv(deployContext)` decrypts `.env.production` (production) or `.env.dev` (everything else) with dotenvx in strict mode, once per instance. It throws when decryption fails. Bundle both files with the function (`included_files` in `netlify.toml`) and set the matching `DOTENV_PRIVATE_KEY_*` variables in the Functions scope.
-- `initFunctionSentry({ dsn, environment, beforeSend, beforeSendTransaction, beforeSendSpan, traceLifecycle, maxValueLength, tracesSampleRate })` starts the Sentry Node SDK once and never throws. Without a DSN it logs once and does nothing. It logs one error, and still starts, when `tracesSampleRate` is above 0 and `beforeSend` is given without the trace hook for the active lifecycle (`beforeSendSpan` for the default `"stream"`, `beforeSendTransaction` for `"static"`).
+- `initFunctionSentry({ dsn, environment, release, beforeSend, beforeSendTransaction, beforeSendSpan, traceLifecycle, maxValueLength, tracesSampleRate })` starts the Sentry Node SDK once and never throws. `release` is a string; an empty or missing value sends no `release` at all. Without a DSN it logs once and does nothing. It logs one error, and still starts, when `tracesSampleRate` is above 0 and `beforeSend` is given without the trace hook for the active lifecycle (`beforeSendSpan` for the default `"stream"`, `beforeSendTransaction` for `"static"`).
 - `flushFunctionSentry(timeoutMs = 2000)` waits for queued events and never throws. A timeout is logged.
 - `withCronMonitor({ slug, schedule, checkinMargin, maxRuntime }, job)` sends an `in_progress` check-in, runs the job, then sends `ok` or `error`. A throw or a non-2xx response counts as `error`; the original response or error passes through. Without a DSN it runs the job with no check-ins. `schedule` is a crontab expression; the margin and runtime are in minutes.
 - `runInBatches({ loadBatch, handle, batchSize, timeBudgetMs })` loads up to `batchSize` items at a time until `loadBatch` returns none or the budget is spent (checked between batches). It returns `{ processed, failures, hasMore }`. One failed item does not stop its batch; a batch with failures ends the run with `hasMore: true`, so make `loadBatch` skip items that failed or were already handled. Failures are not reported automatically, and an error thrown by `loadBatch` propagates without the partial counts.

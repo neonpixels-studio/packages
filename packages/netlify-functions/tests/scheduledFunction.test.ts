@@ -63,6 +63,49 @@ describe("scheduledFunction", () => {
     );
   });
 
+  it("passes a string release to Sentry", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      { name: "nightly", environment: () => "x", release: "abc123" },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ release: "abc123" }),
+    );
+  });
+
+  it("calls a release function with the deploy context", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        release: (deployContext) => `sha-${deployContext}`,
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ release: "sha-production" }),
+    );
+  });
+
+  it.each([
+    ["no option", undefined],
+    ["an empty string", ""],
+    ["a function returning an empty string", () => ""],
+    ["a function returning undefined", () => undefined],
+  ])("sends no release key for %s", async (_label, release) => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      { name: "nightly", environment: () => "x", release },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(sentry.init.mock.calls[0]?.[0]).not.toHaveProperty("release");
+  });
+
   it("passes beforeSendTransaction and maxValueLength to Sentry", async () => {
     const { scheduledFunction } = await import("../src/index.ts");
     const beforeSendTransaction = vi.fn();

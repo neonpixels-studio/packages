@@ -37,6 +37,28 @@ describe("initFunctionSentry", () => {
     });
   });
 
+  it("passes a release to the SDK", async () => {
+    const { initFunctionSentry } = await import("../src/index.ts");
+    initFunctionSentry({
+      dsn: FAKE_DSN,
+      environment: "production",
+      release: "abc123",
+    });
+    expect(sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({ release: "abc123" }),
+    );
+  });
+
+  it.each([undefined, ""])(
+    "sends no release key when the release is %j",
+    async (release) => {
+      const { initFunctionSentry } = await import("../src/index.ts");
+      initFunctionSentry({ dsn: FAKE_DSN, environment: "production", release });
+      const initOptions = sentry.init.mock.calls[0]?.[0];
+      expect(initOptions).not.toHaveProperty("release");
+    },
+  );
+
   it("passes beforeSendTransaction and maxValueLength to the SDK", async () => {
     const logged = vi
       .spyOn(console, "error")
