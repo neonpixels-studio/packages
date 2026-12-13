@@ -214,7 +214,7 @@ It throws `HeadersFileError` (check `error.code` and `error.files`) when:
 - `headers-file-exists`: a `_headers` file is already there. Pass `append: true` to add to it.
 - `header-already-present`: with `append`, the existing file already sets one of the headers being written (`Content-Security-Policy` for example). Two values would both apply. `Reporting-Endpoints` is the exception: see "Next to an enforced policy" below.
 - `unsafe-inline-directive`: `directives` allows `'unsafe-inline'` for scripts or styles.
-- `report-endpoint-required`: `reportOnly` is set without `reportEndpoint`. A report-only policy that reports nowhere does nothing.
+- `report-endpoint-required`: `reportOnly` or `reportGroup` is set without `reportEndpoint`. A report-only policy that reports nowhere does nothing.
 - `invalid-report-group`: `reportGroup` is not a name made of lowercase letters, digits, `_`, and `-`, starting with a letter.
 - `invalid-report-endpoint`: with `reportOnly`, `reportEndpoint` is not a same-origin path (`/csp-report`) or an absolute `https` URL, or it contains spaces, commas, semicolons, double quotes, backslashes, non-ASCII characters, or credentials.
 

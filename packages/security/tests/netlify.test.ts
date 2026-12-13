@@ -520,6 +520,16 @@ describe("writeHeadersFile in report-only mode", () => {
       expect(error.message).toContain("other than a quoted string");
     });
 
+    it("refuses when another block sets the header without the group", async () => {
+      const error = await failure(
+        appendTo(
+          '/*\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n/b\n  Reporting-Endpoints: other="/x"\n',
+        ),
+      );
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("/b");
+    });
+
     it("refuses a header it cannot parse", async () => {
       for (const value of [
         'csp-endpoint="/csp-report',
@@ -640,6 +650,14 @@ describe("writeHeadersFile in report-only mode", () => {
         expect(error.code).toBe("invalid-report-group");
       }
       await expect(readFile(join(outDir, "_headers"))).rejects.toThrow();
+    });
+
+    it("refuses a group with no endpoint to name", async () => {
+      await writeSite({ "index.html": page("<p>x</p>") });
+      const error = await failure(
+        writeHeadersFile(outDir, { reportGroup: "csp-draft" }),
+      );
+      expect(error.code).toBe("report-endpoint-required");
     });
 
     it("accepts every character a key may hold", async () => {

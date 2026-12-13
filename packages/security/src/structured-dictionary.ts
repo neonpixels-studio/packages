@@ -16,8 +16,11 @@ const BARE_SOURCE = [
 const ITEM_SOURCE = `(?:${BARE_SOURCE}|"${QUOTED_BODY}")`;
 const PARAMETERS_SOURCE = `(?:;[ \\t]*[a-z*][a-z0-9_\\-.*]*(?:=${ITEM_SOURCE})?)*`;
 const BARE_ITEM = new RegExp(BARE_SOURCE, "y");
+const LIST_MEMBER_SOURCE = `${ITEM_SOURCE}${PARAMETERS_SOURCE}`;
+// Members need a space between them; without one a run of letters can be split
+// into tokens in exponentially many ways when the closing ")" is missing.
 const INNER_LIST = new RegExp(
-  `\\((?: *${ITEM_SOURCE}${PARAMETERS_SOURCE})* *\\)`,
+  `\\( *(?:${LIST_MEMBER_SOURCE}(?: +${LIST_MEMBER_SOURCE})*)? *\\)`,
   "y",
 );
 const OPTIONAL_WHITESPACE = /[ \t]*/y;
@@ -50,7 +53,11 @@ function skipWhitespace(input: string, index: number): number {
   return index + (matchAt(OPTIONAL_WHITESPACE, input, index)?.[0].length ?? 0);
 }
 
-function parseValue(input: string, index: number): ParsedValue | undefined {
+function parseValue(
+  input: string,
+  index: number,
+  allowInnerList: boolean,
+): ParsedValue | undefined {
   const quoted = matchAt(QUOTED, input, index);
   if (quoted) {
     return {
@@ -58,8 +65,8 @@ function parseValue(input: string, index: number): ParsedValue | undefined {
       text: (quoted[1] ?? "").replace(ESCAPED_CHARACTER, "$1"),
     };
   }
-  const other =
-    matchAt(INNER_LIST, input, index) ?? matchAt(BARE_ITEM, input, index);
+  const innerList = allowInnerList ? matchAt(INNER_LIST, input, index) : null;
+  const other = innerList ?? matchAt(BARE_ITEM, input, index);
   return other ? { end: index + other[0].length, text: undefined } : undefined;
 }
 
@@ -67,6 +74,7 @@ function parseValue(input: string, index: number): ParsedValue | undefined {
 function parseKeyAndValue(
   input: string,
   index: number,
+  allowInnerList: boolean,
 ): (ParsedValue & { key: string }) | undefined {
   const key = matchAt(KEY, input, index)?.[0];
   if (!key) {
@@ -76,7 +84,7 @@ function parseKeyAndValue(
   if (input[afterKey] !== ASSIGNMENT) {
     return { key, end: afterKey, text: undefined };
   }
-  const value = parseValue(input, afterKey + 1);
+  const value = parseValue(input, afterKey + 1, allowInnerList);
   return value ? { key, ...value } : undefined;
 }
 
@@ -87,6 +95,7 @@ function skipParameters(input: string, index: number): number | undefined {
     const parameter = parseKeyAndValue(
       input,
       skipWhitespace(input, position + 1),
+      false,
     );
     if (!parameter) {
       return undefined;
@@ -100,7 +109,7 @@ function parseMember(
   input: string,
   index: number,
 ): { entry: DictionaryEntry; end: number } | undefined {
-  const member = parseKeyAndValue(input, index);
+  const member = parseKeyAndValue(input, index, true);
   const end = member && skipParameters(input, member.end);
   if (!member || end === undefined) {
     return undefined;

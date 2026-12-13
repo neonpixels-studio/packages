@@ -17,7 +17,10 @@ import {
   REPORTING_ENDPOINTS_HEADER,
   withReporting,
 } from "./reporting.ts";
-import { parseStructuredDictionary } from "./structured-dictionary.ts";
+import {
+  parseStructuredDictionary,
+  type DictionaryEntry,
+} from "./structured-dictionary.ts";
 
 const HEADERS_FILENAME = "_headers";
 const HTML_EXTENSION = ".html";
@@ -68,7 +71,7 @@ export interface WriteHeadersFileOptions extends Omit<
   reportEndpoint?: string;
   /**
    * Names the endpoint in `report-to` and `Reporting-Endpoints`. Defaults to `csp-endpoint`.
-   * Lowercase letters, digits, `_`, and `-`, starting with a letter.
+   * Lowercase letters, digits, `_`, and `-`, starting with a letter. Requires `reportEndpoint`.
    */
   reportGroup?: string;
   /**
@@ -200,6 +203,16 @@ function assertReportGroup(group: string | undefined): void {
   );
 }
 
+function assertReportGroupHasEndpoint(options: WriteHeadersFileOptions): void {
+  if (options.reportGroup === undefined || options.reportEndpoint) {
+    return;
+  }
+  throw new HeadersFileError(
+    "report-endpoint-required",
+    "reportGroup needs a reportEndpoint: the group names where reports are sent",
+  );
+}
+
 function formatHeadersBlock(headers: Record<string, string>): string {
   const lines = Object.entries(headers).map(
     ([name, value]) => `${HEADER_INDENT}${name}: ${value}`,
@@ -277,22 +290,21 @@ function isPathLine(line: string): boolean {
   return /^\S/.test(line) && !line.startsWith("#");
 }
 
+function parseHeaderLine(path: string, line: string): ExistingHeaderLine {
+  const colon = line.indexOf(":");
+  return {
+    path,
+    name: line.slice(0, colon).trim().toLowerCase(),
+    value: line.slice(colon + 1).trim(),
+  };
+}
+
 function existingHeaderLines(content: string): ExistingHeaderLine[] {
   let path = "";
-  const found: ExistingHeaderLine[] = [];
-  for (const line of content.split("\n")) {
-    if (isPathLine(line)) {
-      path = line.trim();
-    }
-    if (isHeaderLine(line)) {
-      found.push({
-        path,
-        name: line.slice(0, line.indexOf(":")).trim().toLowerCase(),
-        value: line.slice(line.indexOf(":") + 1).trim(),
-      });
-    }
-  }
-  return found;
+  return content.split("\n").flatMap((line) => {
+    path = isPathLine(line) ? line.trim() : path;
+    return isHeaderLine(line) ? [parseHeaderLine(path, line)] : [];
+  });
 }
 
 function refuseReportingEndpoints(detail: string): HeadersFileError {
@@ -309,20 +321,37 @@ function describeValue(text: string | undefined): string {
     : JSON.stringify(text);
 }
 
-function groupEntries(line: ExistingHeaderLine, group: string, wanted: string) {
+function groupEntries(
+  line: ExistingHeaderLine,
+  group: string,
+  wanted: string,
+): DictionaryEntry[] {
   const parsed = parseStructuredDictionary(line.value);
   if (!parsed) {
     throw refuseReportingEndpoints(
       `and it could not be read as a list of name="url" pairs; fix it, or add ${wanted} under ${ALL_PATHS}`,
     );
   }
-  return parsed
-    .filter((entry) => entry.key === group)
-    .map((entry) => ({ ...entry, path: line.path }));
+  return parsed.filter((entry) => entry.key === group);
 }
 
-// Throws unless an existing header under every path already names the group
-// with this URL, so a second copy of the header would add nothing.
+function pathsMissingGroup(
+  existingLines: readonly ExistingHeaderLine[],
+  group: string,
+  wanted: string,
+): string[] {
+  const paths = [...new Set(existingLines.map((line) => line.path))];
+  return paths.filter(
+    (path) =>
+      !existingLines
+        .filter((line) => line.path === path)
+        .some((line) => groupEntries(line, group, wanted).length > 0),
+  );
+}
+
+// Throws unless every block that sets the header, and so at least the one for
+// /*, already names the group with this URL: a second copy would add nothing,
+// and a block without the group would leave report-to pointing at nothing.
 function assertReportingEndpointsCover(
   existingLines: readonly ExistingHeaderLine[],
   group: string,
@@ -338,9 +367,11 @@ function assertReportingEndpointsCover(
       `with the "${group}" group set to ${describeValue(different.text)}, not ${JSON.stringify(endpoint)}; change it to ${wanted}, or pick another reportGroup`,
     );
   }
-  if (!entries.some((entry) => entry.path === ALL_PATHS)) {
+  const missing = pathsMissingGroup(existingLines, group, wanted);
+  const paths = existingLines.map((line) => line.path);
+  if (missing.length > 0 || !paths.includes(ALL_PATHS)) {
     throw refuseReportingEndpoints(
-      `without the "${group}" group under ${ALL_PATHS}, where the policy is written; add ${wanted} to it`,
+      `without the "${group}" group under ${[...(paths.includes(ALL_PATHS) ? [] : [ALL_PATHS]), ...missing].join(", ")}; add ${wanted} to ${missing.length > 0 ? "it" : "a new block"}`,
     );
   }
 }
@@ -466,6 +497,7 @@ export async function writeHeadersFile(
 ): Promise<WriteHeadersFileResult> {
   assertNoUnsafeInline(options.directives ?? {});
   assertReportGroup(options.reportGroup);
+  assertReportGroupHasEndpoint(options);
   if (options.reportOnly) {
     assertReportOnlyEndpoint(options.reportEndpoint);
   }
