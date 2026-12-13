@@ -17,6 +17,7 @@ import {
   MissingWebhookSecretError,
   PlanLimitError,
   resolveSubscriptionOwner,
+  type SubscriptionData,
   willSubscriptionEnd,
 } from "../src/index.ts";
 
@@ -327,7 +328,7 @@ describe("cancelAt and willSubscriptionEnd", () => {
     ["only cancel_at_period_end", true, null, true],
     ["only cancel_at", false, CANCEL_AT, true],
     ["both fields", true, CANCEL_AT, true],
-    ["cancel_at missing from a stored row", false, undefined, false],
+    ["cancel_at missing from the payload", false, undefined, false],
   ])("%s", (_label, atPeriodEnd, cancelAt, expected) => {
     const data = extractSubscriptionData(
       makeSubscription({
@@ -338,6 +339,16 @@ describe("cancelAt and willSubscriptionEnd", () => {
     expect(data.cancelAt).toEqual(cancelAt ? new Date(CANCEL_AT * 1000) : null);
     expect(data.cancelAtPeriodEnd).toBe(atPeriodEnd);
     expect(willSubscriptionEnd(data)).toBe(expected);
+  });
+});
+
+describe("willSubscriptionEnd with a legacy stored row", () => {
+  it("treats a row without cancelAt as not ending", () => {
+    const storedRow = { cancelAtPeriodEnd: false } as Pick<
+      SubscriptionData,
+      "cancelAtPeriodEnd" | "cancelAt"
+    >;
+    expect(willSubscriptionEnd(storedRow)).toBe(false);
   });
 });
 
