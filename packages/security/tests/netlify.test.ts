@@ -520,6 +520,24 @@ describe("writeHeadersFile in report-only mode", () => {
       expect(error.message).toContain("other than a quoted string");
     });
 
+    it("refuses a correct header that is not under /*", async () => {
+      const existing =
+        '/b\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n';
+      const error = await failure(appendTo(existing));
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("/*");
+      expect(await readFile(join(outDir, "_headers"), "utf8")).toBe(existing);
+    });
+
+    it("attributes headers to an indented path and reads an unindented header", async () => {
+      const error = await failure(
+        appendTo(
+          '/*\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n  # note\n  /admin/*\n    Reporting-Endpoints: other="/x"\n',
+        ),
+      );
+      expect(error.message).toContain("/admin/*");
+    });
+
     it("refuses when another block sets the header without the group", async () => {
       const error = await failure(
         appendTo(

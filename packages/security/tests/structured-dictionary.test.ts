@@ -48,6 +48,8 @@ describe("parseStructuredDictionary", () => {
       'a="x\ty"',
       'a="x\ny"',
       'a="x"\r',
+      'a="x";\tp=1',
+      "a=@123",
       'a=/x, b="y"',
       "a=?2",
       "a=1=2",

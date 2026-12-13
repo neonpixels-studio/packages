@@ -4,17 +4,16 @@
 const KEY = /[a-z*][a-z0-9_\-.*]*/y;
 const QUOTED_BODY = '(?:[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]|\\\\["\\\\])*';
 const QUOTED = new RegExp(`"(${QUOTED_BODY})"`, "y");
-// The bare items of RFC 8941: token, number, boolean, byte sequence, date.
+// The bare items of RFC 8941: token, number, boolean, byte sequence.
 const BARE_SOURCE = [
   "[A-Za-z*][!#$%&'*+\\-.^_|~/:0-9A-Za-z`]*",
   "-?\\d{1,12}\\.\\d{1,3}",
   "-?\\d{1,15}",
   "\\?[01]",
   ":[A-Za-z0-9+/=]*:",
-  "@-?\\d{1,15}",
 ].join("|");
 const ITEM_SOURCE = `(?:${BARE_SOURCE}|"${QUOTED_BODY}")`;
-const PARAMETERS_SOURCE = `(?:;[ \\t]*[a-z*][a-z0-9_\\-.*]*(?:=${ITEM_SOURCE})?)*`;
+const PARAMETERS_SOURCE = `(?:; *[a-z*][a-z0-9_\\-.*]*(?:=${ITEM_SOURCE})?)*`;
 const BARE_ITEM = new RegExp(BARE_SOURCE, "y");
 const LIST_MEMBER_SOURCE = `${ITEM_SOURCE}${PARAMETERS_SOURCE}`;
 // Members need a space between them; without one a run of letters can be split
@@ -47,6 +46,14 @@ function matchAt(
 ): RegExpExecArray | null {
   pattern.lastIndex = index;
   return pattern.exec(input);
+}
+
+function skipSpaces(input: string, index: number): number {
+  let position = index;
+  while (input[position] === " ") {
+    position += 1;
+  }
+  return position;
 }
 
 function skipWhitespace(input: string, index: number): number {
@@ -94,7 +101,7 @@ function skipParameters(input: string, index: number): number | undefined {
   while (input[position] === PARAMETER_SEPARATOR) {
     const parameter = parseKeyAndValue(
       input,
-      skipWhitespace(input, position + 1),
+      skipSpaces(input, position + 1),
       false,
     );
     if (!parameter) {
@@ -117,29 +124,33 @@ function parseMember(
   return { entry: { key: member.key, text: member.text }, end };
 }
 
+// After a member: the index of the next one, the end of input, or undefined
+// when what follows is not a comma and another member.
+function nextMemberIndex(input: string, end: number): number | undefined {
+  const index = skipWhitespace(input, end);
+  if (index === input.length) {
+    return index;
+  }
+  if (input[index] !== MEMBER_SEPARATOR) {
+    return undefined;
+  }
+  const next = skipWhitespace(input, index + 1);
+  return next === input.length ? undefined : next;
+}
+
 /** Returns the members in order, or `undefined` when the value is not a valid dictionary. */
 export function parseStructuredDictionary(
   input: string,
 ): DictionaryEntry[] | undefined {
   const entries: DictionaryEntry[] = [];
-  let index = skipWhitespace(input, 0);
-  while (index < input.length) {
+  let index: number | undefined = skipWhitespace(input, 0);
+  while (index !== undefined && index < input.length) {
     const member = parseMember(input, index);
     if (!member) {
       return undefined;
     }
     entries.push(member.entry);
-    index = skipWhitespace(input, member.end);
-    if (index === input.length) {
-      return entries;
-    }
-    if (input[index] !== MEMBER_SEPARATOR) {
-      return undefined;
-    }
-    index = skipWhitespace(input, index + 1);
-    if (index === input.length) {
-      return undefined;
-    }
+    index = nextMemberIndex(input, member.end);
   }
-  return entries;
+  return index === undefined ? undefined : entries;
 }

@@ -262,7 +262,7 @@ await writeHeadersFile("dist", {
 // and no second Reporting-Endpoints header.
 ```
 
-If the existing header names the group with a different URL, or does not name the group at all, `header-already-present` is thrown and the message says what to add. To report to a different place, pass another `reportGroup` and add `<group>="<url>"` to the existing `Reporting-Endpoints` header yourself. Any other header that is already set still throws.
+The group must be set under `/*` and in every other block that sets `Reporting-Endpoints`, since a more specific block could otherwise replace it. If the existing header names the group with a different URL, or a block does not name the group at all, `header-already-present` is thrown and the message says what to add. To report to a different place, pass another `reportGroup` and add `<group>="<url>"` to the existing `Reporting-Endpoints` header yourself. Any other header that is already set still throws.
 
 ### CSP reports
 

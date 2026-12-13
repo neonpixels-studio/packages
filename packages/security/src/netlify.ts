@@ -282,12 +282,13 @@ interface ExistingHeaderLine {
   value: string;
 }
 
-function isHeaderLine(line: string): boolean {
-  return /^\s+\S/.test(line) && line.includes(":");
+function isPathLine(line: string): boolean {
+  return line.trim().startsWith("/");
 }
 
-function isPathLine(line: string): boolean {
-  return /^\S/.test(line) && !line.startsWith("#");
+function isHeaderLine(line: string): boolean {
+  const trimmed = line.trim();
+  return !isPathLine(line) && !trimmed.startsWith("#") && trimmed.includes(":");
 }
 
 function parseHeaderLine(path: string, line: string): ExistingHeaderLine {
@@ -367,11 +368,14 @@ function assertReportingEndpointsCover(
       `with the "${group}" group set to ${describeValue(different.text)}, not ${JSON.stringify(endpoint)}; change it to ${wanted}, or pick another reportGroup`,
     );
   }
-  const missing = pathsMissingGroup(existingLines, group, wanted);
   const paths = existingLines.map((line) => line.path);
-  if (missing.length > 0 || !paths.includes(ALL_PATHS)) {
+  const uncovered = new Set(pathsMissingGroup(existingLines, group, wanted));
+  if (!paths.includes(ALL_PATHS)) {
+    uncovered.add(ALL_PATHS);
+  }
+  if (uncovered.size > 0) {
     throw refuseReportingEndpoints(
-      `without the "${group}" group under ${[...(paths.includes(ALL_PATHS) ? [] : [ALL_PATHS]), ...missing].join(", ")}; add ${wanted} to ${missing.length > 0 ? "it" : "a new block"}`,
+      `without the "${group}" group under ${[...uncovered].join(", ")}; set ${wanted} in ${REPORTING_ENDPOINTS_HEADER} under each of those paths`,
     );
   }
 }
