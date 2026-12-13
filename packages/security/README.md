@@ -205,16 +205,17 @@ await writeHeadersFile("dist", {
 
 Run it after the site is built. It reads every `.html` file under the output directory, hashes each inline `<script>` and `<style>` element (SHA-256), and writes Netlify's `_headers` file for `/*` with the security headers and a policy that carries those hashes and no `'unsafe-inline'` in `script-src` or `style-src`. The built-in policy is first-party only (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`); `directives` adds sources to it.
 
-Options: `directives`, `reportEndpoint`, `reportOnly`, `production` (default `true`), `hstsPreload`, `extraDeniedFeatures`, and `append`. It returns `{ path, scriptHashes, styleHashes, unhashable }`; `unhashable` is always empty unless `reportOnly` is set.
+Options: `directives`, `reportEndpoint`, `reportGroup`, `reportOnly`, `production` (default `true`), `hstsPreload`, `extraDeniedFeatures`, and `append`. It returns `{ path, scriptHashes, styleHashes, unhashable }`; `unhashable` is always empty unless `reportOnly` is set.
 
 It throws `HeadersFileError` (check `error.code` and `error.files`) when:
 
 - `unhashable-inline`: a page has an inline `style` attribute, an event handler such as `onclick`, or a `javascript:` URL. A hash cannot cover those. `error.files` lists each file once (relative to the output directory) and the message lists every offending attribute.
 - `no-html`: the directory holds no HTML, which usually means the wrong directory.
 - `headers-file-exists`: a `_headers` file is already there. Pass `append: true` to add to it.
-- `header-already-present`: with `append`, the existing file already sets one of the headers being written (`Content-Security-Policy` for example). Two values would both apply.
+- `header-already-present`: with `append`, the existing file already sets one of the headers being written (`Content-Security-Policy` for example). Two values would both apply. `Reporting-Endpoints` is the exception: see "Next to an enforced policy" below.
 - `unsafe-inline-directive`: `directives` allows `'unsafe-inline'` for scripts or styles.
 - `report-endpoint-required`: `reportOnly` is set without `reportEndpoint`. A report-only policy that reports nowhere does nothing.
+- `invalid-report-group`: `reportGroup` is not a name made of lowercase letters, digits, `_`, and `-`, starting with a letter.
 - `invalid-report-endpoint`: with `reportOnly`, `reportEndpoint` is not a same-origin path (`/csp-report`) or an absolute `https` URL, or it contains spaces, commas, semicolons, double quotes, backslashes, non-ASCII characters, or credentials.
 
 #### Rolling out a hashed policy with `reportOnly`
@@ -239,9 +240,29 @@ if (reportEndpoint) {
 
 1. Publish report-only next to the existing policy.
 2. Fix what the reports show and what `unhashable` lists.
-3. In one change, drop `reportOnly` and remove the old `Content-Security-Policy`, `Reporting-Endpoints`, and security headers from the existing headers, because enforced mode writes them again and `append` refuses duplicates. Enforced mode also throws on unhashable markup again.
+3. In one change, drop `reportOnly` and remove the old `Content-Security-Policy`, `Reporting-Endpoints`, and security headers from the existing headers, because enforced mode writes them again and `append` refuses duplicates (except a `Reporting-Endpoints` header that matches). Enforced mode also throws on unhashable markup again.
 
-A cross-origin `reportEndpoint` (a hosted collector) receives every report unfiltered, including the blocked and document URLs. Reports are only as private as the collector. With `append`, the `Reporting-Endpoints` header this writes must not already be set in the existing file, or `header-already-present` is thrown.
+A cross-origin `reportEndpoint` (a hosted collector) receives every report unfiltered, including the blocked and document URLs. Reports are only as private as the collector.
+
+#### Next to an enforced policy
+
+`reportGroup` names the endpoint in `report-to` and in `Reporting-Endpoints` (default `csp-endpoint`). With `append`, an existing `Reporting-Endpoints` header is read as a structured-fields dictionary (RFC 8941), so several groups and quoted URLs holding commas or equals signs are handled. When it already names the same group with the same URL, `writeHeadersFile` leaves it alone and writes only the report-only policy:
+
+```ts
+// _headers already holds:
+//   /*
+//     Content-Security-Policy: default-src 'self'; report-uri /csp-report; report-to csp-endpoint
+//     Reporting-Endpoints: csp-endpoint="/csp-report"
+await writeHeadersFile("dist", {
+  reportOnly: true,
+  append: true,
+  reportEndpoint: "/csp-report",
+});
+// Appends Content-Security-Policy-Report-Only with `report-to csp-endpoint`,
+// and no second Reporting-Endpoints header.
+```
+
+If the existing header names the group with a different URL, or does not name the group at all, `header-already-present` is thrown and the message says what to add. To report to a different place, pass another `reportGroup` and add `<group>="<url>"` to the existing `Reporting-Endpoints` header yourself. Any other header that is already set still throws.
 
 ### CSP reports
 
