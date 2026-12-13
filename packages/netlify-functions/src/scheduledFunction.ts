@@ -78,7 +78,7 @@ function runJob(
 // (inside the monitor when given), capture any error, flush, rethrow. The
 // error is rethrown because only an uncaught exception marks a scheduled run
 // as failed in Netlify. Env loads before Sentry starts (the DSN normally lives
-// in it), so an env failure is rethrown to the caller but not sent to Sentry.
+// in it), so an env failure is rethrown to the caller and reaches Sentry only if a client is already running.
 export function scheduledFunction(
   options: ScheduledFunctionOptions,
   job: ScheduledJob,

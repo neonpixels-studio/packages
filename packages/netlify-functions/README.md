@@ -57,7 +57,7 @@ export const config = { schedule: "0 3 * * *" };
 
 Wire the scrubber to `beforeSend`, `beforeSendTransaction`, and `beforeSendSpan`, and raise `maxValueLength`: transactions skip `beforeSend`, Sentry 11 streams spans by default (`traceLifecycle: "stream"`) and only `beforeSendSpan` sees them (`beforeSendTransaction` applies when `traceLifecycle` is `"static"`), and Sentry truncates values (250 characters by default) before the scrubber runs, which can cut a secret in half and defeat its patterns.
 
-`scheduledFunction` runs, in order: resolve the deploy context, load env (awaited), start Sentry, run the job (inside the monitor when `monitor` is given), capture any error, flush, rethrow. The Sentry DSN is read from `SENTRY_DSN` after env is loaded. The job receives `{ request, context, deployContext }`. Sentry starts after the env file is decrypted (the DSN normally lives there), so a failure to resolve the context or load env is rethrown and logged but not sent to Sentry.
+`scheduledFunction` runs, in order: resolve the deploy context, load env (awaited), start Sentry, run the job (inside the monitor when `monitor` is given), capture any error, flush, rethrow. The Sentry DSN is read from `SENTRY_DSN` after env is loaded. The job receives `{ request, context, deployContext }`. Sentry starts after env is loaded (the DSN normally lives there), so a failure to resolve the context or load env is rethrown and logged, and reaches Sentry only if a client is already running.
 
 ### Env loading
 

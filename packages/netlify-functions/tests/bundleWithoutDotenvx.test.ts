@@ -54,6 +54,23 @@ function installBuiltPackage(
   );
 }
 
+function createAppDirectory(workspace: string, name: string): string {
+  const directory = join(workspace, name);
+  installBuiltPackage(directory, join(workspace, "dist"));
+  linkSentry(directory);
+  return directory;
+}
+
+function installDotenvxStub(appDirectory: string, source: string): void {
+  const stub = join(appDirectory, "node_modules/@dotenvx/dotenvx");
+  mkdirSync(stub, { recursive: true });
+  writeFileSync(
+    join(stub, "package.json"),
+    JSON.stringify({ name: "@dotenvx/dotenvx", main: "index.js" }),
+  );
+  writeFileSync(join(stub, "index.js"), source);
+}
+
 function appSource(envOption: string): string {
   return `
 import { scheduledFunction } from "${PACKAGE_NAME}";
@@ -101,15 +118,13 @@ describe("built entry without @dotenvx/dotenvx", () => {
 
   beforeAll(() => {
     workspace = mkdtempSync(join(tmpdir(), "netlify-functions-bundle-"));
-    appDirectory = join(workspace, "app");
     const distDirectory = join(workspace, "dist");
     execFileSync(
       resolveBinary("tsdown"),
       ["--out-dir", distDirectory, "--no-dts"],
       { cwd: PACKAGE_DIRECTORY, stdio: "pipe" },
     );
-    installBuiltPackage(appDirectory, distDirectory);
-    linkSentry(appDirectory);
+    appDirectory = createAppDirectory(workspace, "app");
   }, BUILD_TIMEOUT_MS);
 
   afterAll(() => {
@@ -188,17 +203,9 @@ describe("built entry without @dotenvx/dotenvx", () => {
   it(
     "reports a broken dotenvx install as is, not as not installed",
     async () => {
-      const brokenDirectory = join(workspace, "broken");
-      installBuiltPackage(brokenDirectory, join(workspace, "dist"));
-      linkSentry(brokenDirectory);
-      const stub = join(brokenDirectory, "node_modules/@dotenvx/dotenvx");
-      mkdirSync(stub, { recursive: true });
-      writeFileSync(
-        join(stub, "package.json"),
-        JSON.stringify({ name: "@dotenvx/dotenvx", main: "index.js" }),
-      );
-      writeFileSync(
-        join(stub, "index.js"),
+      const brokenDirectory = createAppDirectory(workspace, "broken");
+      installDotenvxStub(
+        brokenDirectory,
         'require("dotenvx-missing-dependency");',
       );
       const { output } = await bundleAndRun("undefined", brokenDirectory, [
@@ -213,17 +220,9 @@ describe("built entry without @dotenvx/dotenvx", () => {
   it(
     "loads a working dotenvx through the dynamic import",
     async () => {
-      const workingDirectory = join(workspace, "working");
-      installBuiltPackage(workingDirectory, join(workspace, "dist"));
-      linkSentry(workingDirectory);
-      const stub = join(workingDirectory, "node_modules/@dotenvx/dotenvx");
-      mkdirSync(stub, { recursive: true });
-      writeFileSync(
-        join(stub, "package.json"),
-        JSON.stringify({ name: "@dotenvx/dotenvx", main: "index.js" }),
-      );
-      writeFileSync(
-        join(stub, "index.js"),
+      const workingDirectory = createAppDirectory(workspace, "working");
+      installDotenvxStub(
+        workingDirectory,
         "module.exports = { config: ({ path, strict }) => { process.env.PROBE_TOKEN = `${path}:${strict}`; } };",
       );
       for (const external of [["@dotenvx/dotenvx"], []]) {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const config = vi.hoisted(() => vi.fn());
 vi.mock("@dotenvx/dotenvx", () => ({ default: { config } }));
@@ -6,11 +6,6 @@ vi.mock("@dotenvx/dotenvx", () => ({ default: { config } }));
 beforeEach(() => {
   config.mockReset();
   vi.resetModules();
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 describe("loadFunctionEnv", () => {
@@ -51,7 +46,7 @@ describe("loadFunctionEnv", () => {
     expect(config).toHaveBeenCalledTimes(2);
   });
 
-  it("decrypts the file mapped to the context and falls back for the rest", async () => {
+  it("decrypts the file mapped to the context", async () => {
     const { loadFunctionEnv } = await import("../src/index.ts");
     await loadFunctionEnv("dev", { file: { dev: ".env.local" } });
     expect(config).toHaveBeenCalledWith({ path: ".env.local", strict: true });
