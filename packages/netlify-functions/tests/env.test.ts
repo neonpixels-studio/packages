@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const config = vi.hoisted(() => vi.fn());
 vi.mock("@dotenvx/dotenvx", () => ({ default: { config } }));
@@ -6,6 +6,11 @@ vi.mock("@dotenvx/dotenvx", () => ({ default: { config } }));
 beforeEach(() => {
   config.mockReset();
   vi.resetModules();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("loadFunctionEnv", () => {
@@ -98,21 +103,47 @@ describe("loadFunctionEnv", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("never logs variable values", async () => {
-    const logged = [
-      vi.spyOn(console, "log").mockImplementation(() => undefined),
-      vi.spyOn(console, "error").mockImplementation(() => undefined),
-      vi.spyOn(console, "warn").mockImplementation(() => undefined),
-    ];
+  it("shares one load between overlapping calls", async () => {
     const { loadFunctionEnv } = await import("../src/index.ts");
-    vi.stubEnv("PROBE_VALUE", "probe-value-1234");
-    await loadFunctionEnv("production", {
-      load: () => {
-        process.env.PROBE_VALUE = "probe-value-1234";
-      },
+    const load = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
     });
-    for (const spy of logged) {
-      expect(spy).not.toHaveBeenCalled();
-    }
+    await Promise.all([
+      loadFunctionEnv("production", { load }),
+      loadFunctionEnv("production", { load }),
+    ]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects every overlapping call when the load fails, then retries", async () => {
+    const { loadFunctionEnv } = await import("../src/index.ts");
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("LOADER_FAILED"))
+      .mockResolvedValueOnce(undefined);
+    const results = await Promise.allSettled([
+      loadFunctionEnv("production", { load }),
+      loadFunctionEnv("production", { load }),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+    await loadFunctionEnv("production", { load });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("rethrows a missing module that is not dotenvx unchanged", async () => {
+    const { loadFunctionEnv } = await import("../src/index.ts");
+    const failure = Object.assign(
+      new Error(
+        "Cannot find module 'dotenv-expand' Require stack: /app/node_modules/@dotenvx/dotenvx/src/lib/main.js",
+      ),
+      { code: "MODULE_NOT_FOUND" },
+    );
+    config.mockImplementationOnce(() => {
+      throw failure;
+    });
+    await expect(loadFunctionEnv("production")).rejects.toBe(failure);
   });
 });

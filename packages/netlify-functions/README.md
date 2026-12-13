@@ -61,7 +61,7 @@ Wire the scrubber to `beforeSend`, `beforeSendTransaction`, and `beforeSendSpan`
 
 ### Env loading
 
-By default `scheduledFunction` decrypts `.env.production` (production) or `.env.dev` (every other context) with dotenvx in strict mode, once per instance. The `env` option changes that. Env loading finishes before Sentry starts, so a failure (a missing key, a missing file, a loader that throws) is rethrown to the caller and logged by the runtime, but never sent to Sentry: the DSN usually lives in the env that failed to load. The package never logs variable values.
+By default `scheduledFunction` decrypts `.env.production` (production) or `.env.dev` (every other context) with dotenvx in strict mode, once per instance. The `env` option changes that. Env loading finishes before Sentry starts, so a failure (a missing key, a missing file, a loader that throws) is rethrown to the caller and logged by the runtime. It is not sent to Sentry unless a client is already running in the process: the DSN usually lives in the env that failed to load. Env loads once per instance and the first call's `env` option wins, so give every `scheduledFunction` in one function the same `env`. The package never logs variable values.
 
 Baked env: the app writes its environment into the bundle at build time, so there is nothing to load and `@dotenvx/dotenvx` need not be installed.
 
@@ -104,19 +104,24 @@ export default scheduledFunction(
 
 ### Async workloads
 
-An async workload's handler receives an event, not a Netlify function context, so `resolveDeployContext` has nothing to read. Send the deploy context in the event data from the function that enqueues the workload (a scheduled or HTTP function, which does have the context), and pass it back in as the `context` argument:
+An async workload's handler receives an event, not a Netlify function context, so `resolveDeployContext` has nothing to read. Send the deploy context in the event data from the function that enqueues the workload (a scheduled or HTTP function, which does have the context), then pass it back in as the `context` argument. Call this from the handler you register with Netlify Async Workloads, with the event data it receives:
 
 ```ts
 const run = scheduledFunction(
   { name: "reindex", environment: () => "production", env: false },
-  async ({ deployContext }) => reindex(deployContext),
+  async ({ deployContext }) => {
+    await reindex(deployContext);
+    return new Response("ok");
+  },
 );
 
-export default async (event: { eventData: { deployContext: string } }) =>
+export const runReindex = (eventData: { deployContext: string }) =>
   run(new Request("https://workload.invalid/"), {
-    deploy: { context: event.eventData.deployContext },
+    deploy: { context: eventData.deployContext },
   });
 ```
+
+A workload retries when its handler throws, not on a non-2xx `Response`, so throw from the job to fail the run.
 
 ### Release
 

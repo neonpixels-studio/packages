@@ -21,7 +21,7 @@ export type FunctionEnvOptions =
   // Replace dotenvx entirely; dotenvx is then never imported.
   | { load: EnvLoader; file?: never };
 
-let loaded = false;
+let loading: Promise<void> | undefined;
 
 export function envFileForDeployContext(deployContext: DeployContext): string {
   if (deployContext === "production") {
@@ -47,7 +47,7 @@ function isMissingDotenvx(error: unknown): boolean {
   const { code } = error as { code?: string };
   const notFound =
     code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND";
-  return notFound && error.message.includes(DOTENVX_PACKAGE);
+  return notFound && error.message.includes(`'${DOTENVX_PACKAGE}'`);
 }
 
 // The import stays literal so a bundler can see it, and lives in a try block
@@ -76,21 +76,30 @@ async function decryptEnvFile(path: string): Promise<void> {
   dotenvx.config({ path, strict: true });
 }
 
+async function runEnvLoad(
+  deployContext: DeployContext,
+  options: Exclude<FunctionEnvOptions, false> | undefined,
+): Promise<void> {
+  if (options?.load) {
+    await options.load(deployContext);
+    return;
+  }
+  await decryptEnvFile(chooseEnvFile(deployContext, options?.file));
+}
+
 // Loads the env for the context once per instance: a custom loader when given,
 // otherwise dotenvx decrypting `.env.production` (production) or `.env.dev`
-// (everything else), or the file chosen with `file`. A failure throws and the
-// next call retries. The package never logs variable values.
-export async function loadFunctionEnv(
+// (everything else), or the file chosen with `file`. Overlapping calls share
+// one load, and the first call's options win: later calls with different
+// options do not load again. A failure rejects every waiting call and the next
+// call retries. The package never logs variable values.
+export function loadFunctionEnv(
   deployContext: DeployContext,
   options?: Exclude<FunctionEnvOptions, false>,
 ): Promise<void> {
-  if (loaded) {
-    return;
-  }
-  if (options?.load) {
-    await options.load(deployContext);
-  } else {
-    await decryptEnvFile(chooseEnvFile(deployContext, options?.file));
-  }
-  loaded = true;
+  loading ??= runEnvLoad(deployContext, options).catch((error: unknown) => {
+    loading = undefined;
+    throw error;
+  });
+  return loading;
 }

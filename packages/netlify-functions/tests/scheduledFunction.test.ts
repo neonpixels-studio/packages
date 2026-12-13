@@ -332,6 +332,8 @@ describe("scheduledFunction", () => {
   });
 
   it("rethrows a loader failure without starting Sentry or running the job", async () => {
+    // A cold start has no Sentry client yet, so the capture reaches nothing.
+    sentry.getClient.mockReturnValue(undefined);
     const { scheduledFunction } = await import("../src/index.ts");
     const job = vi.fn();
     const handler = scheduledFunction(
@@ -349,7 +351,7 @@ describe("scheduledFunction", () => {
     await expect(handler(REQUEST, CONTEXT)).rejects.toThrow("LOADER_FAILED");
     expect(job).not.toHaveBeenCalled();
     expect(sentry.init).not.toHaveBeenCalled();
-    expect(calls).toEqual(["capture", "flush"]);
+    expect(calls).toEqual(["capture"]);
   });
 
   it("lets an async workload pass its deploy context through the context argument", async () => {
@@ -363,9 +365,9 @@ describe("scheduledFunction", () => {
       },
     );
     // The workload event has no Netlify context, so the context travels in the event data.
-    const event = { eventData: { deployContext: "deploy-preview" } };
+    const eventData = { deployContext: "deploy-preview" };
     await run(new Request("https://workload.invalid/"), {
-      deploy: { context: event.eventData.deployContext },
+      deploy: { context: eventData.deployContext },
     });
     expect(seen).toEqual(["deploy-preview"]);
   });
