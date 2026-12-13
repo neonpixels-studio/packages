@@ -1,17 +1,25 @@
 // A parser for the Reporting-Endpoints header, a structured-fields dictionary (RFC 8941).
 // It reads values that came from a file, so anything outside printable ASCII is malformed.
 
-/** Key syntax shared by dictionary members and parameters. */
-export const STRUCTURED_KEY_SOURCE = "[a-z*][a-z0-9_\\-.*]*";
-
-const KEY = new RegExp(STRUCTURED_KEY_SOURCE, "y");
+const KEY = /[a-z*][a-z0-9_\-.*]*/y;
 const QUOTED_BODY = '(?:[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]|\\\\["\\\\])*';
 const QUOTED = new RegExp(`"(${QUOTED_BODY})"`, "y");
+// The bare items of RFC 8941: token, number, boolean, byte sequence, date.
+const BARE_SOURCE = [
+  "[A-Za-z*][!#$%&'*+\\-.^_|~/:0-9A-Za-z`]*",
+  "-?\\d{1,12}\\.\\d{1,3}",
+  "-?\\d{1,15}",
+  "\\?[01]",
+  ":[A-Za-z0-9+/=]*:",
+  "@-?\\d{1,15}",
+].join("|");
+const ITEM_SOURCE = `(?:${BARE_SOURCE}|"${QUOTED_BODY}")`;
+const PARAMETERS_SOURCE = `(?:;[ \\t]*[a-z*][a-z0-9_\\-.*]*(?:=${ITEM_SOURCE})?)*`;
+const BARE_ITEM = new RegExp(BARE_SOURCE, "y");
 const INNER_LIST = new RegExp(
-  `\\((?:[\\x20\\x21\\x23-\\x27\\x2a-\\x7e]|"${QUOTED_BODY}")*\\)`,
+  `\\((?: *${ITEM_SOURCE}${PARAMETERS_SOURCE})* *\\)`,
   "y",
 );
-const BARE_ITEM = /[\x21\x23-\x27\x2a\x2b\x2d-\x3a\x3c-\x7e]+/y;
 const OPTIONAL_WHITESPACE = /[ \t]*/y;
 const ESCAPED_CHARACTER = /\\(["\\])/g;
 const MEMBER_SEPARATOR = ",";

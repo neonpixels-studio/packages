@@ -48,6 +48,11 @@ describe("parseStructuredDictionary", () => {
       'a="x\ty"',
       'a="x\ny"',
       'a="x"\r',
+      'a=/x, b="y"',
+      "a=?2",
+      "a=1=2",
+      "a=(/x)",
+      "a=1234567890123456",
     ]) {
       expect(parseStructuredDictionary(input), input).toBeUndefined();
     }
