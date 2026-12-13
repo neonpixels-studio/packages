@@ -96,7 +96,7 @@ describe("scheduledFunction", () => {
     ["an empty string", ""],
     ["a function returning an empty string", () => ""],
     ["a function returning undefined", () => undefined],
-  ])("sends no release key for %s", async (_label, release) => {
+  ])("passes no release key to Sentry.init for %s", async (_label, release) => {
     const { scheduledFunction } = await import("../src/index.ts");
     const handler = scheduledFunction(
       { name: "nightly", environment: () => "x", release },

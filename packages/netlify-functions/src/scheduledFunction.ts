@@ -18,7 +18,7 @@ export type ScheduledFunctionOptions = {
   monitor?: CronMonitorOptions;
   // Maps the deploy context to the Sentry environment name.
   environment: (deployContext: DeployContext) => string;
-  // A string, or a function of the deploy context. Empty means no release.
+  // A string, or a function of the deploy context. Empty passes no release to the SDK.
   release?: string | ((deployContext: DeployContext) => string | undefined);
   beforeSend?: FunctionSentryOptions["beforeSend"];
   beforeSendTransaction?: FunctionSentryOptions["beforeSendTransaction"];

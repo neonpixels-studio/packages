@@ -50,7 +50,7 @@ describe("initFunctionSentry", () => {
   });
 
   it.each([undefined, ""])(
-    "sends no release key when the release is %j",
+    "passes no release key to Sentry.init when the release is %j",
     async (release) => {
       const { initFunctionSentry } = await import("../src/index.ts");
       initFunctionSentry({ dsn: FAKE_DSN, environment: "production", release });
