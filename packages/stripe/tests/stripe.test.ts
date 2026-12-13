@@ -17,6 +17,8 @@ import {
   MissingWebhookSecretError,
   PlanLimitError,
   resolveSubscriptionOwner,
+  type SubscriptionData,
+  willSubscriptionEnd,
 } from "../src/index.ts";
 
 const WEBHOOK_SECRET = "test-webhook-secret";
@@ -261,6 +263,7 @@ function makeSubscription(
     customer: "cus_1",
     status: "active",
     cancel_at_period_end: true,
+    cancel_at: null,
     trial_end: 1_700_100_000,
     items: {
       data: [{ price: { id: "price_1" }, current_period_end: 1_700_200_000 }],
@@ -278,6 +281,7 @@ describe("extractSubscriptionData", () => {
       priceId: "price_1",
       currentPeriodEnd: new Date(1_700_200_000_000),
       cancelAtPeriodEnd: true,
+      cancelAt: null,
       trialEnd: new Date(1_700_100_000_000),
     });
   });
@@ -314,6 +318,37 @@ describe("extractSubscriptionData", () => {
     );
     expect(data.priceId).toBeNull();
     expect(data.currentPeriodEnd).toBeNull();
+  });
+});
+
+describe("cancelAt and willSubscriptionEnd", () => {
+  const CANCEL_AT = 1_700_400_000;
+  it.each([
+    ["neither field set", false, null, false],
+    ["only cancel_at_period_end", true, null, true],
+    ["only cancel_at", false, CANCEL_AT, true],
+    ["both fields", true, CANCEL_AT, true],
+    ["cancel_at missing from the payload", false, undefined, false],
+  ])("%s", (_label, atPeriodEnd, cancelAt, expected) => {
+    const data = extractSubscriptionData(
+      makeSubscription({
+        cancel_at_period_end: atPeriodEnd,
+        cancel_at: cancelAt,
+      }),
+    );
+    expect(data.cancelAt).toEqual(cancelAt ? new Date(CANCEL_AT * 1000) : null);
+    expect(data.cancelAtPeriodEnd).toBe(atPeriodEnd);
+    expect(willSubscriptionEnd(data)).toBe(expected);
+  });
+});
+
+describe("willSubscriptionEnd with a legacy stored row", () => {
+  it("treats a row without cancelAt as not ending", () => {
+    const storedRow = { cancelAtPeriodEnd: false } as Pick<
+      SubscriptionData,
+      "cancelAtPeriodEnd" | "cancelAt"
+    >;
+    expect(willSubscriptionEnd(storedRow)).toBe(false);
   });
 });
 
