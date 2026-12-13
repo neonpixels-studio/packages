@@ -14,6 +14,7 @@ export type SubscriptionData = {
   priceId: string | null;
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
+  cancelAt: Date | null;
   trialEnd: Date | null;
 };
 
@@ -50,8 +51,21 @@ export function extractSubscriptionData(
     priceId: subscription.items?.data?.[0]?.price?.id ?? null,
     currentPeriodEnd: currentPeriodEndOf(subscription),
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    cancelAt: toDate(subscription.cancel_at),
     trialEnd: toDate(subscription.trial_end),
   };
+}
+
+/**
+ * True when the subscription will end instead of renewing. Stripe records a
+ * scheduled cancellation in `cancel_at_period_end` or, with flexible billing
+ * mode (for example a customer portal cancellation), in `cancel_at`. Use this
+ * rather than reading either field alone.
+ */
+export function willSubscriptionEnd(
+  data: Pick<SubscriptionData, "cancelAtPeriodEnd" | "cancelAt">,
+): boolean {
+  return data.cancelAtPeriodEnd || data.cancelAt !== null;
 }
 
 /** `active`, `trialing`, and `past_due` (the payment retry grace period). */

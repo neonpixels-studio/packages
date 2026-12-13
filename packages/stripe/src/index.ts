@@ -25,6 +25,7 @@ export {
   type StoredSubscription,
   type SubscriptionData,
   type SubscriptionOwnerLookups,
+  willSubscriptionEnd,
 } from "./subscriptions.ts";
 export {
   constructWebhookEvent,
