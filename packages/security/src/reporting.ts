@@ -1,4 +1,4 @@
-const DEFAULT_GROUP = "csp-endpoint";
+export const DEFAULT_REPORTING_GROUP = "csp-endpoint";
 const GROUP_PATTERN = /^[A-Za-z0-9_-]+$/;
 export const FORBIDDEN_ENDPOINT_PATTERN = /["\s;,\\]|[^\x20-\x7e]/;
 export const REPORTING_ENDPOINTS_HEADER = "Reporting-Endpoints";
@@ -30,7 +30,7 @@ export function withReporting(
   policy: string,
   options: ReportingOptions,
 ): PolicyWithReporting {
-  const group = options.group ?? DEFAULT_GROUP;
+  const group = options.group ?? DEFAULT_REPORTING_GROUP;
   if (!GROUP_PATTERN.test(group)) {
     throw new TypeError(`Invalid reporting group: ${JSON.stringify(group)}`);
   }

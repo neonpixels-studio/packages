@@ -433,6 +433,259 @@ describe("writeHeadersFile in report-only mode", () => {
     const result = await writeHeadersFile(outDir);
     expect(result.unhashable).toEqual([]);
   });
+
+  describe("next to an existing Reporting-Endpoints header", () => {
+    const options = {
+      append: true,
+      reportOnly: true,
+      reportEndpoint: "/csp-report",
+    };
+    const enforced = (reporting: string) =>
+      `/*\n  Content-Security-Policy: default-src 'self'\n  Reporting-Endpoints: ${reporting}\n`;
+
+    async function appendTo(existing: string, extra = {}) {
+      await writeSite({ "index.html": page("<p>x</p>"), _headers: existing });
+      return writeHeadersFile(outDir, { ...options, ...extra });
+    }
+
+    it("reuses a header with the same group and URL without writing it again", async () => {
+      const existing = enforced('csp-endpoint="/csp-report"');
+      await appendTo(existing);
+      const file = await readFile(join(outDir, "_headers"), "utf8");
+      expect(file.startsWith(existing)).toBe(true);
+      expect(file.match(/Reporting-Endpoints:/gi)).toHaveLength(1);
+      expect(file).toContain("  Content-Security-Policy-Report-Only: ");
+      expect(file).toContain("report-to csp-endpoint");
+    });
+
+    it("finds the group among several, with commas and equals signs inside quoted URLs", async () => {
+      const endpoint = "https://collector.example.test/r?a=1&b=c=d";
+      await appendTo(
+        enforced(
+          `other="/x?a=1,2=3", csp-endpoint="${endpoint}";p="1,2", last=?1`,
+        ),
+        { reportEndpoint: endpoint },
+      );
+      const file = await readFile(join(outDir, "_headers"), "utf8");
+      expect(file.match(/Reporting-Endpoints:/gi)).toHaveLength(1);
+    });
+
+    it("matches the header name whatever its case, across several lines", async () => {
+      await appendTo(
+        '/b\n  reporting-endpoints: csp-endpoint="/csp-report"\n/*\n  reporting-endpoints: other="/x"\n  REPORTING-ENDPOINTS: csp-endpoint="/csp-report"\n',
+      );
+      const file = await readFile(join(outDir, "_headers"), "utf8");
+      expect(file.match(/Reporting-Endpoints:/gi)).toHaveLength(3);
+    });
+
+    it("refuses a group that is only defined under another path", async () => {
+      const error = await failure(
+        appendTo(
+          '/*\n  Reporting-Endpoints: other="/x"\n/b\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n',
+        ),
+      );
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("/*");
+    });
+
+    it("refuses the same group with a different URL", async () => {
+      const existing = enforced('csp-endpoint="/old"');
+      const error = await failure(appendTo(existing));
+      expect(error).toBeInstanceOf(HeadersFileError);
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain('"/old"');
+      expect(await readFile(join(outDir, "_headers"), "utf8")).toBe(existing);
+    });
+
+    it("refuses when any line gives the group a different URL", async () => {
+      const error = await failure(
+        appendTo(
+          '/*\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n/b\n  Reporting-Endpoints: csp-endpoint="/old"\n',
+        ),
+      );
+      expect(error.code).toBe("header-already-present");
+    });
+
+    it("refuses a header without the group and says what to add", async () => {
+      const existing = enforced('other="/csp-report"');
+      const error = await failure(appendTo(existing));
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain('csp-endpoint="/csp-report"');
+      expect(await readFile(join(outDir, "_headers"), "utf8")).toBe(existing);
+    });
+
+    it("does not accept a group whose value is not a string", async () => {
+      const error = await failure(appendTo(enforced("csp-endpoint=token")));
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("other than a quoted string");
+    });
+
+    it("refuses a correct header that is not under /*", async () => {
+      const existing =
+        '/b\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n';
+      const error = await failure(appendTo(existing));
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("/*");
+      expect(await readFile(join(outDir, "_headers"), "utf8")).toBe(existing);
+    });
+
+    it("attributes headers to an indented path and reads an unindented header", async () => {
+      const error = await failure(
+        appendTo(
+          '/*\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n  # note\n  /admin/*\n    Reporting-Endpoints: other="/x"\n',
+        ),
+      );
+      expect(error.message).toContain("/admin/*");
+    });
+
+    it("refuses when another block sets the header without the group", async () => {
+      const error = await failure(
+        appendTo(
+          '/*\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n/b\n  Reporting-Endpoints: other="/x"\n',
+        ),
+      );
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("/b");
+    });
+
+    it("refuses a header it cannot parse", async () => {
+      for (const value of [
+        'csp-endpoint="/csp-report',
+        'csp-endpoint="/csp-report",',
+        'csp-endpoint="/csp-report" other',
+        'CSP-Endpoint="/csp-report"',
+        'csp-endpoint="/csp-report\\x"',
+      ]) {
+        const error = await failure(appendTo(enforced(value)));
+        expect(error.code).toBe("header-already-present");
+      }
+    });
+
+    it("refuses a header that carries a control character", async () => {
+      const error = await failure(
+        appendTo(enforced('csp-endpoint="/csp-report\r"\u0001')),
+      );
+      expect(error.code).toBe("header-already-present");
+    });
+
+    it("reuses the header for an enforced policy too", async () => {
+      await writeSite({
+        "index.html": page("<p>x</p>"),
+        _headers: '/*\n  Reporting-Endpoints: csp-endpoint="/csp-report"\n',
+      });
+      await writeHeadersFile(outDir, {
+        append: true,
+        reportEndpoint: "/csp-report",
+      });
+      const file = await readFile(join(outDir, "_headers"), "utf8");
+      expect(file).toContain("  Content-Security-Policy: ");
+      expect(file.match(/Reporting-Endpoints:/gi)).toHaveLength(1);
+    });
+
+    it("still refuses any other repeated header", async () => {
+      const error = await failure(
+        appendTo(
+          "/*\n  Content-Security-Policy-Report-Only: default-src 'self'\n  Reporting-Endpoints: csp-endpoint=\"/csp-report\"\n",
+        ),
+      );
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain("Content-Security-Policy-Report-Only");
+    });
+  });
+
+  describe("reportGroup", () => {
+    const options = { reportOnly: true, reportEndpoint: "/csp-report" };
+
+    it("names the group in report-to and Reporting-Endpoints", async () => {
+      await writeSite({ "index.html": page("<p>x</p>") });
+      await writeHeadersFile(outDir, { ...options, reportGroup: "csp-draft" });
+      const file = await readFile(join(outDir, "_headers"), "utf8");
+      expect(file).toContain("report-to csp-draft");
+      expect(file).toContain('Reporting-Endpoints: csp-draft="/csp-report"');
+      expect(file).not.toContain("csp-endpoint");
+    });
+
+    it("defaults to csp-endpoint", async () => {
+      await writeSite({ "index.html": page("<p>x</p>") });
+      await writeHeadersFile(outDir, options);
+      expect(await readFile(join(outDir, "_headers"), "utf8")).toContain(
+        'Reporting-Endpoints: csp-endpoint="/csp-report"',
+      );
+    });
+
+    it("joins an enforced policy that reports to another group once the group is added", async () => {
+      await writeSite({
+        "index.html": page("<p>x</p>"),
+        _headers:
+          '/*\n  Reporting-Endpoints: csp-endpoint="/enforced", csp-draft="/csp-report"\n',
+      });
+      await writeHeadersFile(outDir, {
+        ...options,
+        append: true,
+        reportGroup: "csp-draft",
+      });
+      const file = await readFile(join(outDir, "_headers"), "utf8");
+      expect(file).toContain("report-to csp-draft");
+      expect(file.match(/Reporting-Endpoints:/gi)).toHaveLength(1);
+    });
+
+    it("tells the user to add the custom group when it is missing", async () => {
+      await writeSite({
+        "index.html": page("<p>x</p>"),
+        _headers: '/*\n  Reporting-Endpoints: csp-endpoint="/enforced"\n',
+      });
+      const error = await failure(
+        writeHeadersFile(outDir, {
+          ...options,
+          append: true,
+          reportGroup: "csp-draft",
+        }),
+      );
+      expect(error.code).toBe("header-already-present");
+      expect(error.message).toContain('csp-draft="/csp-report"');
+    });
+
+    it("refuses names that are not structured-field keys, newlines included", async () => {
+      await writeSite({ "index.html": page("<p>x</p>") });
+      for (const reportGroup of [
+        "",
+        "Csp",
+        "1csp",
+        "-csp",
+        "csp group",
+        'csp"',
+        "csp\n  X-Injected: 1",
+        "csp\n",
+        "csp=1",
+        "a.b",
+        "*a",
+        "csp;a",
+        "csp,b",
+      ]) {
+        const error = await failure(
+          writeHeadersFile(outDir, { ...options, reportGroup }),
+        );
+        expect(error.code).toBe("invalid-report-group");
+      }
+      await expect(readFile(join(outDir, "_headers"))).rejects.toThrow();
+    });
+
+    it("refuses a group with no endpoint to name", async () => {
+      await writeSite({ "index.html": page("<p>x</p>") });
+      const error = await failure(
+        writeHeadersFile(outDir, { reportGroup: "csp-draft" }),
+      );
+      expect(error.code).toBe("report-endpoint-required");
+    });
+
+    it("accepts every character a key may hold", async () => {
+      await writeSite({ "index.html": page("<p>x</p>") });
+      await writeHeadersFile(outDir, { ...options, reportGroup: "a_b-c9" });
+      expect(await readFile(join(outDir, "_headers"), "utf8")).toContain(
+        'Reporting-Endpoints: a_b-c9="/csp-report"',
+      );
+    });
+  });
 });
 
 describe("findInlineSources", () => {

@@ -12,19 +12,31 @@ import {
 import { securityHeaders, type SecurityHeadersOptions } from "./headers.ts";
 import { findInlineSources } from "./inline.ts";
 import {
+  DEFAULT_REPORTING_GROUP,
   FORBIDDEN_ENDPOINT_PATTERN,
   REPORTING_ENDPOINTS_HEADER,
   withReporting,
 } from "./reporting.ts";
+import {
+  parseStructuredDictionary,
+  type DictionaryEntry,
+} from "./structured-dictionary.ts";
 
 const HEADERS_FILENAME = "_headers";
 const HTML_EXTENSION = ".html";
+// The path pattern formatHeadersBlock writes under.
+const ALL_PATHS = "/*";
 const HEADER_INDENT = "  ";
 const CSP_HEADER_NAME = "Content-Security-Policy";
 const CSP_REPORT_ONLY_HEADER_NAME = "Content-Security-Policy-Report-Only";
+const REPORTING_ENDPOINTS_NAME = REPORTING_ENDPOINTS_HEADER.toLowerCase();
 const HTTPS_PROTOCOL = "https:";
 // new URL accepts "https:host/path", which a browser reads as a relative path.
 const HTTPS_PREFIX = "https://";
+// A Reporting-Endpoints key must be a structured-fields key: lowercase only.
+// withReporting also writes the name into report-to, where "*" and "." are not
+// safe, so the accepted set is the intersection of the two.
+const REPORT_GROUP_PATTERN = /^[a-z][a-z0-9_-]*$/;
 
 // Directives that govern inline elements and so carry the hashes.
 const SCRIPT_HASH_DIRECTIVES = ["script-src", "script-src-elem"] as const;
@@ -57,6 +69,11 @@ export interface WriteHeadersFileOptions extends Omit<
    * a collector on another origin receives every report unfiltered.
    */
   reportEndpoint?: string;
+  /**
+   * Names the endpoint in `report-to` and `Reporting-Endpoints`. Defaults to `csp-endpoint`.
+   * Lowercase letters, digits, `_`, and `-`, starting with a letter. Requires `reportEndpoint`.
+   */
+  reportGroup?: string;
   /**
    * Write the policy as `Content-Security-Policy-Report-Only` and skip the other security
    * headers, so the file can sit next to an enforced policy with `append`. Requires
@@ -92,7 +109,8 @@ export type HeadersFileErrorCode =
   | "header-already-present"
   | "unsafe-inline-directive"
   | "report-endpoint-required"
-  | "invalid-report-endpoint";
+  | "invalid-report-endpoint"
+  | "invalid-report-group";
 
 /** Thrown for every way writeHeadersFile refuses to write. `files` lists the offending paths. */
 export class HeadersFileError extends Error {
@@ -175,11 +193,31 @@ function assertReportOnlyEndpoint(endpoint: string | undefined): void {
   }
 }
 
+function assertReportGroup(group: string | undefined): void {
+  if (group === undefined || REPORT_GROUP_PATTERN.test(group)) {
+    return;
+  }
+  throw new HeadersFileError(
+    "invalid-report-group",
+    `reportGroup must use lowercase letters, digits, "_", and "-", and start with a letter: ${JSON.stringify(group)}`,
+  );
+}
+
+function assertReportGroupHasEndpoint(options: WriteHeadersFileOptions): void {
+  if (options.reportGroup === undefined || options.reportEndpoint) {
+    return;
+  }
+  throw new HeadersFileError(
+    "report-endpoint-required",
+    "reportGroup needs a reportEndpoint: the group names where reports are sent",
+  );
+}
+
 function formatHeadersBlock(headers: Record<string, string>): string {
   const lines = Object.entries(headers).map(
     ([name, value]) => `${HEADER_INDENT}${name}: ${value}`,
   );
-  return `/*\n${lines.join("\n")}\n`;
+  return `${ALL_PATHS}\n${lines.join("\n")}\n`;
 }
 
 // A script-src-elem or style-src-elem the app supplied overrides script-src
@@ -226,7 +264,10 @@ function buildHeaders(
   if (!options.reportEndpoint) {
     return { ...headers, [policyHeaderName]: policy };
   }
-  const reporting = withReporting(policy, { endpoint: options.reportEndpoint });
+  const reporting = withReporting(policy, {
+    endpoint: options.reportEndpoint,
+    group: options.reportGroup,
+  });
   return {
     ...headers,
     [policyHeaderName]: reporting.policy,
@@ -234,36 +275,173 @@ function buildHeaders(
   };
 }
 
-function existingHeaderNames(content: string): Set<string> {
-  const names = content
-    .split("\n")
-    .filter((line) => /^\s+\S/.test(line))
-    .map((line) => line.slice(0, line.indexOf(":")).trim().toLowerCase());
-  return new Set(names);
+interface ExistingHeaderLine {
+  /** The path pattern of the block the header sits in. */
+  path: string;
+  name: string;
+  value: string;
+}
+
+function isPathLine(line: string): boolean {
+  return line.trim().startsWith("/");
+}
+
+function isHeaderLine(line: string): boolean {
+  const trimmed = line.trim();
+  return !isPathLine(line) && !trimmed.startsWith("#") && trimmed.includes(":");
+}
+
+function parseHeaderLine(path: string, line: string): ExistingHeaderLine {
+  const colon = line.indexOf(":");
+  return {
+    path,
+    name: line.slice(0, colon).trim().toLowerCase(),
+    value: line.slice(colon + 1).trim(),
+  };
+}
+
+function existingHeaderLines(content: string): ExistingHeaderLine[] {
+  let path = "";
+  return content.split("\n").flatMap((line) => {
+    path = isPathLine(line) ? line.trim() : path;
+    return isHeaderLine(line) ? [parseHeaderLine(path, line)] : [];
+  });
+}
+
+function refuseReportingEndpoints(detail: string): HeadersFileError {
+  return new HeadersFileError(
+    "header-already-present",
+    `${HEADERS_FILENAME} already sets ${REPORTING_ENDPOINTS_HEADER}, ${detail}`,
+    [HEADERS_FILENAME],
+  );
+}
+
+function describeValue(text: string | undefined): string {
+  return text === undefined
+    ? "something other than a quoted string"
+    : JSON.stringify(text);
+}
+
+function groupEntries(
+  line: ExistingHeaderLine,
+  group: string,
+  wanted: string,
+): DictionaryEntry[] {
+  const parsed = parseStructuredDictionary(line.value);
+  if (!parsed) {
+    throw refuseReportingEndpoints(
+      `and it could not be read as a list of name="url" pairs; fix it, or add ${wanted} under ${ALL_PATHS}`,
+    );
+  }
+  return parsed.filter((entry) => entry.key === group);
+}
+
+function pathsMissingGroup(
+  existingLines: readonly ExistingHeaderLine[],
+  group: string,
+  wanted: string,
+): string[] {
+  const paths = [...new Set(existingLines.map((line) => line.path))];
+  return paths.filter(
+    (path) =>
+      !existingLines
+        .filter((line) => line.path === path)
+        .some((line) => groupEntries(line, group, wanted).length > 0),
+  );
+}
+
+// Throws unless every block that sets the header, and so at least the one for
+// /*, already names the group with this URL: a second copy would add nothing,
+// and a block without the group would leave report-to pointing at nothing.
+function assertReportingEndpointsCover(
+  existingLines: readonly ExistingHeaderLine[],
+  group: string,
+  endpoint: string,
+): void {
+  const wanted = `${group}=${JSON.stringify(endpoint)}`;
+  const entries = existingLines.flatMap((line) =>
+    groupEntries(line, group, wanted),
+  );
+  const different = entries.find((entry) => entry.text !== endpoint);
+  if (different) {
+    throw refuseReportingEndpoints(
+      `with the "${group}" group set to ${describeValue(different.text)}, not ${JSON.stringify(endpoint)}; change it to ${wanted}, or pick another reportGroup`,
+    );
+  }
+  const paths = existingLines.map((line) => line.path);
+  const uncovered = new Set(pathsMissingGroup(existingLines, group, wanted));
+  if (!paths.includes(ALL_PATHS)) {
+    uncovered.add(ALL_PATHS);
+  }
+  if (uncovered.size > 0) {
+    throw refuseReportingEndpoints(
+      `without the "${group}" group under ${[...uncovered].join(", ")}; set ${wanted} in ${REPORTING_ENDPOINTS_HEADER} under each of those paths`,
+    );
+  }
+}
+
+interface ReportingTarget {
+  group: string;
+  endpoint: string;
+}
+
+function assertNoRepeatedHeaders(
+  existing: readonly ExistingHeaderLine[],
+  headers: Record<string, string>,
+): void {
+  const duplicated = Object.keys(headers).filter(
+    (name) =>
+      name.toLowerCase() !== REPORTING_ENDPOINTS_NAME &&
+      existing.some((line) => line.name === name.toLowerCase()),
+  );
+  if (duplicated.length === 0) {
+    return;
+  }
+  throw new HeadersFileError(
+    "header-already-present",
+    `${HEADERS_FILENAME} already sets ${duplicated.join(", ")}; appending would send both values`,
+    [HEADERS_FILENAME],
+  );
+}
+
+function withoutReportingEndpoints(
+  headers: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name]) => name.toLowerCase() !== REPORTING_ENDPOINTS_NAME,
+    ),
+  );
 }
 
 // Netlify combines repeated header values and browsers enforce every
 // Content-Security-Policy, so a second copy of a header would not replace the first.
+// Reporting-Endpoints is the exception: a copy that adds nothing is left out.
 async function persistBlock(
   headersPath: string,
-  block: string,
-  headerNames: readonly string[],
+  headers: Record<string, string>,
+  reporting: ReportingTarget | undefined,
 ): Promise<void> {
   if (!existsSync(headersPath)) {
-    await writeFile(headersPath, block, { flag: "wx" });
+    await writeFile(headersPath, formatHeadersBlock(headers), { flag: "wx" });
     return;
   }
-  const existing = existingHeaderNames(await readFile(headersPath, "utf8"));
-  const duplicated = headerNames.filter((name) =>
-    existing.has(name.toLowerCase()),
+  const existing = existingHeaderLines(await readFile(headersPath, "utf8"));
+  assertNoRepeatedHeaders(existing, headers);
+  const existingReporting = existing.filter(
+    (line) => line.name === REPORTING_ENDPOINTS_NAME,
   );
-  if (duplicated.length > 0) {
-    throw new HeadersFileError(
-      "header-already-present",
-      `${HEADERS_FILENAME} already sets ${duplicated.join(", ")}; appending would send both values`,
-      [HEADERS_FILENAME],
+  const reuse = reporting !== undefined && existingReporting.length > 0;
+  if (reuse) {
+    assertReportingEndpointsCover(
+      existingReporting,
+      reporting.group,
+      reporting.endpoint,
     );
   }
+  const block = formatHeadersBlock(
+    reuse ? withoutReportingEndpoints(headers) : headers,
+  );
   await appendFile(headersPath, `\n${block}`);
 }
 
@@ -313,13 +491,17 @@ async function scanSite(outDir: string) {
  * attributes or event handlers; fails when there is no HTML; refuses to
  * overwrite an existing `_headers` file unless `append` is set. With
  * `reportOnly` it writes `Content-Security-Policy-Report-Only` instead and
- * lists the unhashable markup in the result rather than failing.
+ * lists the unhashable markup in the result rather than failing. With `append`,
+ * an existing `Reporting-Endpoints` header that already names the same group
+ * and URL is reused instead of written again.
  */
 export async function writeHeadersFile(
   outDir: string,
   options: WriteHeadersFileOptions = {},
 ): Promise<WriteHeadersFileResult> {
   assertNoUnsafeInline(options.directives ?? {});
+  assertReportGroup(options.reportGroup);
+  assertReportGroupHasEndpoint(options);
   if (options.reportOnly) {
     assertReportOnlyEndpoint(options.reportEndpoint);
   }
@@ -338,8 +520,13 @@ export async function writeHeadersFile(
   const headers = buildHeaders(options, site.scriptHashes, site.styleHashes);
   await persistBlock(
     headersPath,
-    formatHeadersBlock(headers),
-    Object.keys(headers),
+    headers,
+    options.reportEndpoint
+      ? {
+          group: options.reportGroup ?? DEFAULT_REPORTING_GROUP,
+          endpoint: options.reportEndpoint,
+        }
+      : undefined,
   );
   return {
     path: headersPath,
