@@ -133,17 +133,15 @@ describe("loadFunctionEnv", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("rethrows a missing module that is not dotenvx unchanged", async () => {
+  it.each([
+    ["a function returning an empty string", () => ""],
+    ["a mapping with an empty string", { production: "" }],
+    ["a function returning undefined", () => undefined as unknown as string],
+  ])("throws instead of calling dotenvx for %s", async (_label, file) => {
     const { loadFunctionEnv } = await import("../src/index.ts");
-    const failure = Object.assign(
-      new Error(
-        "Cannot find module 'dotenv-expand' Require stack: /app/node_modules/@dotenvx/dotenvx/src/lib/main.js",
-      ),
-      { code: "MODULE_NOT_FOUND" },
+    await expect(loadFunctionEnv("production", { file })).rejects.toThrow(
+      /gave no file/,
     );
-    config.mockImplementationOnce(() => {
-      throw failure;
-    });
-    await expect(loadFunctionEnv("production")).rejects.toBe(failure);
+    expect(config).not.toHaveBeenCalled();
   });
 });

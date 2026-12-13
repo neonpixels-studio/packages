@@ -34,10 +34,18 @@ function chooseEnvFile(
   deployContext: DeployContext,
   choice: EnvFileChoice | undefined,
 ): string {
-  if (typeof choice === "function") {
-    return choice(deployContext);
+  const path =
+    typeof choice === "function"
+      ? choice(deployContext)
+      : (choice?.[deployContext] ?? envFileForDeployContext(deployContext));
+  // dotenvx treats an empty path as "pick a file yourself", which could load
+  // another environment's secrets.
+  if (!path?.trim()) {
+    throw new Error(
+      `loadFunctionEnv: env.file gave no file for "${deployContext}".`,
+    );
   }
-  return choice?.[deployContext] ?? envFileForDeployContext(deployContext);
+  return path;
 }
 
 function isMissingDotenvx(error: unknown): boolean {

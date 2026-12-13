@@ -116,15 +116,19 @@ describe("built entry without @dotenvx/dotenvx", () => {
     rmSync(workspace, { recursive: true, force: true });
   });
 
-  it("cannot resolve dotenvx from the app directory", () => {
-    expect(() =>
-      execFileSync(
-        "node",
-        ["--input-type=module", "-e", 'await import("@dotenvx/dotenvx")'],
-        { cwd: appDirectory, stdio: "pipe", timeout: CHILD_TIMEOUT_MS },
-      ),
-    ).toThrow(/Cannot find package '@dotenvx\/dotenvx'/);
-  });
+  it(
+    "cannot resolve dotenvx from the app directory",
+    () => {
+      expect(() =>
+        execFileSync(
+          "node",
+          ["--input-type=module", "-e", 'await import("@dotenvx/dotenvx")'],
+          { cwd: appDirectory, stdio: "pipe", timeout: CHILD_TIMEOUT_MS },
+        ),
+      ).toThrow(/Cannot find package '@dotenvx\/dotenvx'/);
+    },
+    RUN_TIMEOUT_MS,
+  );
 
   it(
     "fails to bundle a static dotenvx import, so the checks below are real",
@@ -155,16 +159,20 @@ describe("built entry without @dotenvx/dotenvx", () => {
     RUN_TIMEOUT_MS,
   );
 
-  it("bundles and runs with a custom loader", async () => {
-    const { result, output } = await bundleAndRun(
-      '{ load: () => { process.env.PROBE_TOKEN = "from-loader"; } }',
-    );
-    expect(result.errors).toEqual([]);
-    expect(output).toEqual({
-      deployContext: "production",
-      token: "from-loader",
-    });
-  });
+  it(
+    "bundles and runs with a custom loader",
+    async () => {
+      const { result, output } = await bundleAndRun(
+        '{ load: () => { process.env.PROBE_TOKEN = "from-loader"; } }',
+      );
+      expect(result.errors).toEqual([]);
+      expect(output).toEqual({
+        deployContext: "production",
+        token: "from-loader",
+      });
+    },
+    RUN_TIMEOUT_MS,
+  );
 
   it(
     "names the package to install when default loading runs without it",
@@ -198,6 +206,34 @@ describe("built entry without @dotenvx/dotenvx", () => {
       ]);
       expect(output.error).toContain("dotenvx-missing-dependency");
       expect(output.error).not.toContain("is not installed");
+    },
+    RUN_TIMEOUT_MS,
+  );
+
+  it(
+    "loads a working dotenvx through the dynamic import",
+    async () => {
+      const workingDirectory = join(workspace, "working");
+      installBuiltPackage(workingDirectory, join(workspace, "dist"));
+      linkSentry(workingDirectory);
+      const stub = join(workingDirectory, "node_modules/@dotenvx/dotenvx");
+      mkdirSync(stub, { recursive: true });
+      writeFileSync(
+        join(stub, "package.json"),
+        JSON.stringify({ name: "@dotenvx/dotenvx", main: "index.js" }),
+      );
+      writeFileSync(
+        join(stub, "index.js"),
+        "module.exports = { config: ({ path, strict }) => { process.env.PROBE_TOKEN = `${path}:${strict}`; } };",
+      );
+      for (const external of [["@dotenvx/dotenvx"], []]) {
+        const { output } = await bundleAndRun(
+          "undefined",
+          workingDirectory,
+          external,
+        );
+        expect(output.token).toBe(".env.production:true");
+      }
     },
     RUN_TIMEOUT_MS,
   );
