@@ -33,6 +33,6 @@
     "stripe": "^23.0.0"
   },
   "devDependencies": {
-    "stripe": "^23.0.0"
+    "stripe": "^23.3.0"
   }
 }
