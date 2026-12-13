@@ -4,7 +4,7 @@ import {
   type DeployContext,
   type NetlifyFunctionContext,
 } from "./deployContext.ts";
-import { loadFunctionEnv } from "./env.ts";
+import { loadFunctionEnv, type FunctionEnvOptions } from "./env.ts";
 import {
   captureFunctionError,
   flushFunctionSentry,
@@ -16,6 +16,11 @@ export type ScheduledFunctionOptions = {
   name: string;
   // Omit to run without a cron monitor.
   monitor?: CronMonitorOptions;
+  // Omit to decrypt `.env.production` or `.env.dev` with dotenvx. `false` skips
+  // loading (env baked in at build time), `{ file }` picks the dotenvx file per
+  // deploy context, `{ load }` supplies your own loader. Only the default and
+  // `{ file }` import `@dotenvx/dotenvx`.
+  env?: FunctionEnvOptions;
   // Maps the deploy context to the Sentry environment name.
   environment: (deployContext: DeployContext) => string;
   // A string, or a function of the deploy context. Empty passes no release to the SDK.
@@ -48,6 +53,16 @@ function resolveRelease(
   return options.release;
 }
 
+async function loadEnv(
+  options: ScheduledFunctionOptions,
+  deployContext: DeployContext,
+): Promise<void> {
+  if (options.env === false) {
+    return;
+  }
+  await loadFunctionEnv(deployContext, options.env);
+}
+
 function runJob(
   options: ScheduledFunctionOptions,
   job: ScheduledJob,
@@ -62,7 +77,8 @@ function runJob(
 // Order: resolve the deploy context, load env, start Sentry, run the job
 // (inside the monitor when given), capture any error, flush, rethrow. The
 // error is rethrown because only an uncaught exception marks a scheduled run
-// as failed in Netlify.
+// as failed in Netlify. Env loads before Sentry starts (the DSN normally lives
+// in it), so an env failure is rethrown to the caller but not sent to Sentry.
 export function scheduledFunction(
   options: ScheduledFunctionOptions,
   job: ScheduledJob,
@@ -70,7 +86,7 @@ export function scheduledFunction(
   return async (request, context) => {
     try {
       const deployContext = resolveDeployContext(context);
-      loadFunctionEnv(deployContext);
+      await loadEnv(options, deployContext);
       initFunctionSentry({
         dsn: process.env.SENTRY_DSN,
         environment: options.environment(deployContext),

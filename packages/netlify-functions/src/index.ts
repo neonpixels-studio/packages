@@ -11,7 +11,12 @@ export {
   type DeployContext,
   type NetlifyFunctionContext,
 } from "./deployContext.ts";
-export { loadFunctionEnv } from "./env.ts";
+export {
+  loadFunctionEnv,
+  type EnvFileChoice,
+  type EnvLoader,
+  type FunctionEnvOptions,
+} from "./env.ts";
 export {
   scheduledFunction,
   type ScheduledFunctionOptions,

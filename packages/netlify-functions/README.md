@@ -8,7 +8,7 @@ Helpers for scheduled and background Netlify functions, which run outside the se
 pnpm add @neon-pixels/netlify-functions @dotenvx/dotenvx @sentry/node
 ```
 
-`@dotenvx/dotenvx` and `@sentry/node` are peer dependencies, so your app controls their versions. Supported majors: `@dotenvx/dotenvx` 2 and `@sentry/node` 11. Install `@sentry/node` at the same version as your project's other Sentry SDKs (`@sentry/nuxt`, `@sentry/vue`, and so on) so one copy is installed and they share a client. The package does not import `@neon-pixels/sentry`; the scrubber and environment name are arguments.
+`@dotenvx/dotenvx` and `@sentry/node` are peer dependencies, so your app controls their versions. Supported majors: `@dotenvx/dotenvx` 2 and `@sentry/node` 11. `@dotenvx/dotenvx` is an optional peer: skip it (and the install) when you pass `env: false` or `env: { load }` to `scheduledFunction` (see "Env loading"). Default loading without it fails with an error that names the package. Install `@sentry/node` at the same version as your project's other Sentry SDKs (`@sentry/nuxt`, `@sentry/vue`, and so on) so one copy is installed and they share a client. The package does not import `@neon-pixels/sentry`; the scrubber and environment name are arguments.
 
 ## Usage
 
@@ -57,7 +57,66 @@ export const config = { schedule: "0 3 * * *" };
 
 Wire the scrubber to `beforeSend`, `beforeSendTransaction`, and `beforeSendSpan`, and raise `maxValueLength`: transactions skip `beforeSend`, Sentry 11 streams spans by default (`traceLifecycle: "stream"`) and only `beforeSendSpan` sees them (`beforeSendTransaction` applies when `traceLifecycle` is `"static"`), and Sentry truncates values (250 characters by default) before the scrubber runs, which can cut a secret in half and defeat its patterns.
 
-`scheduledFunction` runs, in order: resolve the deploy context, load env, start Sentry, run the job (inside the monitor when `monitor` is given), capture any error, flush, rethrow. The Sentry DSN is read from `SENTRY_DSN` after the env file is decrypted. The job receives `{ request, context, deployContext }`. Sentry starts after the env file is decrypted (the DSN normally lives there), so a failure to resolve the context or load env is rethrown and logged but not sent to Sentry.
+`scheduledFunction` runs, in order: resolve the deploy context, load env (awaited), start Sentry, run the job (inside the monitor when `monitor` is given), capture any error, flush, rethrow. The Sentry DSN is read from `SENTRY_DSN` after env is loaded. The job receives `{ request, context, deployContext }`. Sentry starts after the env file is decrypted (the DSN normally lives there), so a failure to resolve the context or load env is rethrown and logged but not sent to Sentry.
+
+### Env loading
+
+By default `scheduledFunction` decrypts `.env.production` (production) or `.env.dev` (every other context) with dotenvx in strict mode, once per instance. The `env` option changes that. Env loading finishes before Sentry starts, so a failure (a missing key, a missing file, a loader that throws) is rethrown to the caller and logged by the runtime, but never sent to Sentry: the DSN usually lives in the env that failed to load. The package never logs variable values.
+
+Baked env: the app writes its environment into the bundle at build time, so there is nothing to load and `@dotenvx/dotenvx` need not be installed.
+
+```ts
+export default scheduledFunction(
+  { name: "purge-expired", environment: () => "production", env: false },
+  job,
+);
+```
+
+Custom file for local development: map contexts to files. A context you leave out keeps its default file.
+
+```ts
+export default scheduledFunction(
+  {
+    name: "purge-expired",
+    environment: () => "production",
+    env: { file: { dev: ".env.local" } },
+  },
+  job,
+);
+```
+
+`file` also takes a function of the deploy context. For full control, `env: { load: (deployContext) => ... }` replaces dotenvx (it may be async, and dotenvx is never imported):
+
+```ts
+export default scheduledFunction(
+  {
+    name: "purge-expired",
+    environment: () => "production",
+    env: {
+      load: async (deployContext) => {
+        process.env.DATABASE_URL = await readSecret(deployContext);
+      },
+    },
+  },
+  job,
+);
+```
+
+### Async workloads
+
+An async workload's handler receives an event, not a Netlify function context, so `resolveDeployContext` has nothing to read. Send the deploy context in the event data from the function that enqueues the workload (a scheduled or HTTP function, which does have the context), and pass it back in as the `context` argument:
+
+```ts
+const run = scheduledFunction(
+  { name: "reindex", environment: () => "production", env: false },
+  async ({ deployContext }) => reindex(deployContext),
+);
+
+export default async (event: { eventData: { deployContext: string } }) =>
+  run(new Request("https://workload.invalid/"), {
+    deploy: { context: event.eventData.deployContext },
+  });
+```
 
 ### Release
 
@@ -97,7 +156,7 @@ The file is gitignored, so run the script once locally (`node scripts/write-rele
 ### API
 
 - `resolveDeployContext(context)` reads `context.deploy.context` and returns `production`, `deploy-preview`, `branch-deploy`, or `dev`. It throws when the value is missing or unknown, because guessing could load the wrong env file.
-- `loadFunctionEnv(deployContext)` decrypts `.env.production` (production) or `.env.dev` (everything else) with dotenvx in strict mode, once per instance. It throws when decryption fails. Bundle both files with the function (`included_files` in `netlify.toml`) and set the matching `DOTENV_PRIVATE_KEY_*` variables in the Functions scope.
+- `loadFunctionEnv(deployContext, options?)` returns a promise. It decrypts `.env.production` (production) or `.env.dev` (everything else) with dotenvx in strict mode, once per instance, or runs `options.load`, or uses the file chosen by `options.file` (see "Env loading"). It rejects when loading fails, and with an error naming `@dotenvx/dotenvx` when it is needed but not installed. `scheduledFunction` calls it for you; you only need it to load env outside a scheduled function, and you must now `await` it. Bundle both files with the function (`included_files` in `netlify.toml`) and set the matching `DOTENV_PRIVATE_KEY_*` variables in the Functions scope.
 - `initFunctionSentry({ dsn, environment, release, beforeSend, beforeSendTransaction, beforeSendSpan, traceLifecycle, maxValueLength, tracesSampleRate })` starts the Sentry Node SDK once and never throws. `release` is a string; an empty or missing value passes no `release` to the SDK, which then falls back to its own detection (`SENTRY_RELEASE`, then known CI variables). Without a DSN it logs once and does nothing. It logs one error, and still starts, when `tracesSampleRate` is above 0 and `beforeSend` is given without the trace hook for the active lifecycle (`beforeSendSpan` for the default `"stream"`, `beforeSendTransaction` for `"static"`).
 - `flushFunctionSentry(timeoutMs = 2000)` waits for queued events and never throws. A timeout is logged.
 - `withCronMonitor({ slug, schedule, checkinMargin, maxRuntime }, job)` sends an `in_progress` check-in, runs the job, then sends `ok` or `error`. A throw or a non-2xx response counts as `error`; the original response or error passes through. Without a DSN it runs the job with no check-ins. `schedule` is a crontab expression; the margin and runtime are in minutes.

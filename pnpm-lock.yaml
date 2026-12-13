@@ -306,6 +306,9 @@ importers:
       '@sentry/node':
         specifier: ^11.25.0
         version: 11.25.0(rollup@4.68.8)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
 
   packages/notifications: {}
 
