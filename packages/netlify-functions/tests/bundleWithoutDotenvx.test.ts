@@ -19,6 +19,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // esbuild (Netlify's function bundler), and runs the bundle.
 
 const BUILD_TIMEOUT_MS = 120_000;
+const RUN_TIMEOUT_MS = 30_000;
+const CHILD_TIMEOUT_MS = 20_000;
 const PACKAGE_NAME = "@neon-pixels/netlify-functions";
 const PACKAGE_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -72,22 +74,27 @@ describe("built entry without @dotenvx/dotenvx", () => {
   let workspace: string;
   let appDirectory: string;
 
-  async function bundleAndRun(envOption: string) {
-    const entry = join(appDirectory, "function.mjs");
+  async function bundleAndRun(
+    envOption: string,
+    directory = appDirectory,
+    external: string[] = [],
+  ) {
+    const entry = join(directory, "function.mjs");
     writeFileSync(entry, appSource(envOption));
-    const outfile = join(appDirectory, `bundle-${Math.random()}.mjs`);
+    const outfile = join(directory, `bundle-${Math.random()}.mjs`);
     const result = await build({
       entryPoints: [entry],
       outfile,
       bundle: true,
       platform: "node",
       format: "esm",
-      external: ["@sentry/node"],
+      external: ["@sentry/node", ...external],
       logLevel: "silent",
     });
     const output = execFileSync("node", [outfile], {
-      cwd: appDirectory,
+      cwd: directory,
       encoding: "utf8",
+      timeout: CHILD_TIMEOUT_MS,
     });
     return { result, output: JSON.parse(output) as Record<string, unknown> };
   }
@@ -114,31 +121,39 @@ describe("built entry without @dotenvx/dotenvx", () => {
       execFileSync(
         "node",
         ["--input-type=module", "-e", 'await import("@dotenvx/dotenvx")'],
-        { cwd: appDirectory, stdio: "pipe" },
+        { cwd: appDirectory, stdio: "pipe", timeout: CHILD_TIMEOUT_MS },
       ),
-    ).toThrow();
+    ).toThrow(/Cannot find package '@dotenvx\/dotenvx'/);
   });
 
-  it("fails to bundle a static dotenvx import, so the checks below are real", async () => {
-    const entry = join(appDirectory, "static.mjs");
-    writeFileSync(entry, 'import dotenvx from "@dotenvx/dotenvx"; dotenvx;');
-    await expect(
-      build({
-        entryPoints: [entry],
-        write: false,
-        bundle: true,
-        platform: "node",
-        format: "esm",
-        logLevel: "silent",
-      }),
-    ).rejects.toThrow(/Could not resolve/);
-  });
+  it(
+    "fails to bundle a static dotenvx import, so the checks below are real",
+    async () => {
+      const entry = join(appDirectory, "static.mjs");
+      writeFileSync(entry, 'import dotenvx from "@dotenvx/dotenvx"; dotenvx;');
+      await expect(
+        build({
+          entryPoints: [entry],
+          write: false,
+          bundle: true,
+          platform: "node",
+          format: "esm",
+          logLevel: "silent",
+        }),
+      ).rejects.toThrow(/Could not resolve/);
+    },
+    RUN_TIMEOUT_MS,
+  );
 
-  it("bundles and runs with env: false", async () => {
-    const { result, output } = await bundleAndRun("false");
-    expect(result.errors).toEqual([]);
-    expect(output).toEqual({ deployContext: "production", token: null });
-  });
+  it(
+    "bundles and runs with env: false",
+    async () => {
+      const { result, output } = await bundleAndRun("false");
+      expect(result.errors).toEqual([]);
+      expect(output).toEqual({ deployContext: "production", token: null });
+    },
+    RUN_TIMEOUT_MS,
+  );
 
   it("bundles and runs with a custom loader", async () => {
     const { result, output } = await bundleAndRun(
@@ -151,10 +166,39 @@ describe("built entry without @dotenvx/dotenvx", () => {
     });
   });
 
-  it("names the package to install when default loading runs without it", async () => {
-    const { result, output } = await bundleAndRun("undefined");
-    expect(result.errors).toEqual([]);
-    expect(output.error).toContain("@dotenvx/dotenvx is not installed");
-    expect(output.error).toContain("pnpm add @dotenvx/dotenvx");
-  });
+  it(
+    "names the package to install when default loading runs without it",
+    async () => {
+      const { result, output } = await bundleAndRun("undefined");
+      expect(result.errors).toEqual([]);
+      expect(output.error).toContain("@dotenvx/dotenvx is not installed");
+      expect(output.error).toContain("pnpm add @dotenvx/dotenvx");
+    },
+    RUN_TIMEOUT_MS,
+  );
+
+  it(
+    "reports a broken dotenvx install as is, not as not installed",
+    async () => {
+      const brokenDirectory = join(workspace, "broken");
+      installBuiltPackage(brokenDirectory, join(workspace, "dist"));
+      linkSentry(brokenDirectory);
+      const stub = join(brokenDirectory, "node_modules/@dotenvx/dotenvx");
+      mkdirSync(stub, { recursive: true });
+      writeFileSync(
+        join(stub, "package.json"),
+        JSON.stringify({ name: "@dotenvx/dotenvx", main: "index.js" }),
+      );
+      writeFileSync(
+        join(stub, "index.js"),
+        'require("dotenvx-missing-dependency");',
+      );
+      const { output } = await bundleAndRun("undefined", brokenDirectory, [
+        "@dotenvx/dotenvx",
+      ]);
+      expect(output.error).toContain("dotenvx-missing-dependency");
+      expect(output.error).not.toContain("is not installed");
+    },
+    RUN_TIMEOUT_MS,
+  );
 });

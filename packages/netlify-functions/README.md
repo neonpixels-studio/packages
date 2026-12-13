@@ -67,7 +67,12 @@ Baked env: the app writes its environment into the bundle at build time, so ther
 
 ```ts
 export default scheduledFunction(
-  { name: "purge-expired", environment: () => "production", env: false },
+  {
+    name: "purge-expired",
+    environment: (deployContext) =>
+      deployContext === "production" ? "production" : "preview",
+    env: false,
+  },
   job,
 );
 ```
@@ -78,7 +83,8 @@ Custom file for local development: map contexts to files. A context you leave ou
 export default scheduledFunction(
   {
     name: "purge-expired",
-    environment: () => "production",
+    environment: (deployContext) =>
+      deployContext === "production" ? "production" : "preview",
     env: { file: { dev: ".env.local" } },
   },
   job,
@@ -91,7 +97,8 @@ export default scheduledFunction(
 export default scheduledFunction(
   {
     name: "purge-expired",
-    environment: () => "production",
+    environment: (deployContext) =>
+      deployContext === "production" ? "production" : "preview",
     env: {
       load: async (deployContext) => {
         process.env.DATABASE_URL = await readSecret(deployContext);
@@ -108,7 +115,12 @@ An async workload's handler receives an event, not a Netlify function context, s
 
 ```ts
 const run = scheduledFunction(
-  { name: "reindex", environment: () => "production", env: false },
+  {
+    name: "reindex",
+    environment: (deployContext) =>
+      deployContext === "production" ? "production" : "preview",
+    env: false,
+  },
   async ({ deployContext }) => {
     await reindex(deployContext);
     return new Response("ok");
@@ -151,7 +163,12 @@ Run it before the app build, and gitignore the generated file:
 import { RELEASE } from "../release.generated.js";
 
 export default scheduledFunction(
-  { name: "purge-expired", environment: () => "production", release: RELEASE },
+  {
+    name: "purge-expired",
+    environment: (deployContext) =>
+      deployContext === "production" ? "production" : "preview",
+    release: RELEASE,
+  },
   job,
 );
 ```
