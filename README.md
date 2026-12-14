@@ -353,10 +353,10 @@ From 1.0.0 on, every package follows [semantic versioning](https://semver.org): 
 - for the Nuxt layers, also the documented auto-imports, components, routes, and `runtimeConfig` keys
 - each package's supported peer dependency and Node.js ranges
 - the names of the bins (`np-*` in `@neon-pixels/scripts`), their flags, and the environment variables they read
-- the inputs, outputs, and secrets of the reusable workflows under `.github/workflows/`
+- the inputs, outputs, secrets, and required caller permissions of the reusable workflows under `.github/workflows/`
 - the synced template paths and the `np-sync` section names in `@neon-pixels/scripts`
 
-Anything not documented in a package's README or here is not public and can change in any release. `CONTRIBUTING.md` lists what counts as a breaking change.
+Anything not documented in a package's README or here is not public and can change in any release.
 
 ## License
 
