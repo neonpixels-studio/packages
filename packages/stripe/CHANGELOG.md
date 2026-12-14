@@ -1,5 +1,15 @@
 # @neon-pixels/stripe
 
+## 0.14.0
+
+### Minor Changes
+
+- 491a71a: Report a cancellation that Stripe stores in `cancel_at`. `SubscriptionData` gains a required `cancelAt: Date | null` field (filled by `extractSubscriptionData`), and the new `willSubscriptionEnd(data)` helper answers "will this subscription end instead of renewing" from both `cancelAt` and `cancelAtPeriodEnd`. Apps that store `SubscriptionData` need a nullable column for `cancelAt` (backfill it by re-fetching stored subscriptions from Stripe, since existing rows stay `null` until their next webhook), and code that builds a `SubscriptionData` by hand (for example in tests) must now include `cancelAt`.
+
+### Patch Changes
+
+- 597995f: Update development dependencies. Nothing changes for users: no runtime dependency or peer range changed.
+
 ## 0.13.0
 
 No changes in this release.

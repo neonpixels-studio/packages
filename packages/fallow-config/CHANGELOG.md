@@ -1,5 +1,11 @@
 # @neon-pixels/fallow-config
 
+## 0.14.0
+
+### Patch Changes
+
+- 597995f: Update development dependencies. Nothing changes for users: no runtime dependency or peer range changed.
+
 ## 0.13.0
 
 No changes in this release.

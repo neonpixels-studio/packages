@@ -1,5 +1,13 @@
 # @neon-pixels/nuxt-auth
 
+## 0.14.0
+
+### Patch Changes
+
+- 597995f: Update development dependencies. Nothing changes for users: no runtime dependency or peer range changed.
+- Updated dependencies [597995f]
+  - @neon-pixels/nuxt-base@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes
