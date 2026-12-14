@@ -345,6 +345,17 @@ Pass the secret by name, never with `secrets: inherit`. Runs from forks on `pull
 
 Changesets versions all packages together and publishes them through npm trusted publishing, with no stored npm token. `.github/workflows/release.yml` opens a "Version Packages" pull request from pending changesets; the maintainer merging it publishes. CI fails a pull request that changes a published package without a changeset, and a `release-dry-run` job packs every package and runs `npm publish --dry-run`. See `CONTRIBUTING.md`.
 
+## Versioning
+
+From 1.0.0 on, every package follows [semantic versioning](https://semver.org): a breaking change ships only in a new major version, new features in a minor, and fixes in a patch. The public surface is:
+
+- each package's `exports` entries, as documented in its README
+- the names of the bins (`np-*` in `@neon-pixels/scripts`), their flags, and the environment variables they read
+- the inputs, outputs, and secrets of the reusable workflows under `.github/workflows/`
+- the synced template paths and the `np-sync` section names in `@neon-pixels/scripts`
+
+Anything not documented in a package's README or here is not public and can change in any release.
+
 ## License
 
 MIT, see `LICENSE`.
