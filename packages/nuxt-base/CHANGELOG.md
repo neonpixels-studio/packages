@@ -1,5 +1,17 @@
 # @neon-pixels/nuxt-base
 
+## 1.0.0
+
+### Major Changes
+
+- 9422ae8: First stable release. From 1.0.0 on, this package follows semantic versioning: a breaking change ships only in a new major version. This entry adds no code change of its own. Move your range to `^1.0.0`, and set every `scripts-version` workflow input to `1.0.0` once it is on npm.
+
+### Patch Changes
+
+- Updated dependencies [9422ae8]
+  - @neon-pixels/security@1.0.0
+  - @neon-pixels/sentry@1.0.0
+
 ## 0.14.0
 
 ### Patch Changes

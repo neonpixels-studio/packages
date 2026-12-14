@@ -1,5 +1,11 @@
 # @neon-pixels/feedback-client
 
+## 1.0.0
+
+### Major Changes
+
+- 9422ae8: First stable release. From 1.0.0 on, this package follows semantic versioning: a breaking change ships only in a new major version. This entry adds no code change of its own. Move your range to `^1.0.0`, and set every `scripts-version` workflow input to `1.0.0` once it is on npm.
+
 ## 0.14.0
 
 No changes in this release.
