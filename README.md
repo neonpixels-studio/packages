@@ -343,7 +343,7 @@ Pass the secret by name, never with `secrets: inherit`. Runs from forks on `pull
 
 ## Releasing
 
-Changesets versions each package on its own (only packages with a pending changeset are released) and publishes them through npm trusted publishing, with no stored npm token. `.github/workflows/release.yml` opens a "Version Packages" pull request from pending changesets; the maintainer merging it publishes. CI fails a pull request that changes a published package without a changeset, and a `release-dry-run` job packs every package and runs `npm publish --dry-run`. See `CONTRIBUTING.md`.
+Changesets versions each package on its own (only packages named in a changeset are released, plus any dependent whose range no longer covers the new version) and publishes them through npm trusted publishing, with no stored npm token. `.github/workflows/release.yml` opens a "Version Packages" pull request from pending changesets; the maintainer merging it publishes. CI fails a pull request that changes a published package without a changeset, and a `release-dry-run` job packs every package and runs `npm publish --dry-run`. See `CONTRIBUTING.md`.
 
 ## Versioning
 
