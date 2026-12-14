@@ -349,12 +349,14 @@ Changesets versions all packages together and publishes them through npm trusted
 
 From 1.0.0 on, every package follows [semantic versioning](https://semver.org): a breaking change ships only in a new major version, new features in a minor, and fixes in a patch. The public surface is:
 
-- each package's `exports` entries, as documented in its README
+- everything a package's README documents: its `exports` entries, options and their defaults, response shapes, and the environment variables it reads
+- for the Nuxt layers, also the documented auto-imports, components, routes, and `runtimeConfig` keys
+- each package's supported peer dependency and Node.js ranges
 - the names of the bins (`np-*` in `@neon-pixels/scripts`), their flags, and the environment variables they read
 - the inputs, outputs, and secrets of the reusable workflows under `.github/workflows/`
 - the synced template paths and the `np-sync` section names in `@neon-pixels/scripts`
 
-Anything not documented in a package's README or here is not public and can change in any release.
+Anything not documented in a package's README or here is not public and can change in any release. `CONTRIBUTING.md` lists what counts as a breaking change.
 
 ## License
 
