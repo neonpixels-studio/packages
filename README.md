@@ -1,6 +1,6 @@
 # packages
 
-Public `@neon-pixels` packages, shared across Neon Pixels apps. A pnpm workspace: every package lives in `packages/*` and all of them are versioned together.
+Public `@neon-pixels` packages, shared across Neon Pixels apps. A pnpm workspace: every package lives in `packages/*` and is versioned on its own.
 
 ## Requirements
 
@@ -121,7 +121,7 @@ jobs:
       contents: read
       issues: write
     with:
-      scripts-version: 0.3.0
+      scripts-version: 1.0.0
     secrets:
       NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
@@ -155,7 +155,7 @@ jobs:
       contents: read
       actions: read # always required: the decide job requests it, even without require-ci-workflow
     with:
-      scripts-version: 0.4.0
+      scripts-version: 1.0.0
       require-ci-workflow: ci.yml
     secrets:
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
@@ -175,7 +175,7 @@ jobs:
       contents: read
       issues: write
     with:
-      scripts-version: 0.4.0
+      scripts-version: 1.0.0
       expected-sha: ${{ needs.decide.outputs.sha }}
       pre-deploy-result: ${{ needs.migrate.result }}
     secrets:
@@ -209,7 +209,7 @@ jobs:
       node-version-file: .nvmrc
       build-script: build
       config-path: ./lighthouserc.cjs
-      scripts-version: 0.3.0
+      scripts-version: 1.0.0
     # Optional: only for a build that decrypts a dotenvx environment file.
     secrets:
       DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
@@ -233,7 +233,7 @@ jobs:
     with:
       package-manager: pnpm
       node-version-file: .nvmrc
-      scripts-version: 0.2.0
+      scripts-version: 1.0.0
 ```
 
 To audit production dependencies and all dependencies, call the workflow twice from one caller. Both runs read the same `audit-allowlist.json`, and the summary headings tell them apart. An allowlist entry for a dev-only advisory shows as stale in the production run, which never sees that advisory; that warning does not fail the run.
@@ -245,7 +245,7 @@ dependency-audit-production:
     contents: read
   with:
     package-manager: pnpm
-    scripts-version: 0.4.0
+    scripts-version: 1.0.0
 
 dependency-audit-all:
   uses: neonpixels-studio/packages/.github/workflows/dependency-audit.yml@<full-40-character-commit-sha> # main
@@ -253,7 +253,7 @@ dependency-audit-all:
     contents: read
   with:
     package-manager: pnpm
-    scripts-version: 0.4.0
+    scripts-version: 1.0.0
     include-dev: true
 ```
 
@@ -343,7 +343,7 @@ Pass the secret by name, never with `secrets: inherit`. Runs from forks on `pull
 
 ## Releasing
 
-Changesets versions all packages together and publishes them through npm trusted publishing, with no stored npm token. `.github/workflows/release.yml` opens a "Version Packages" pull request from pending changesets; the maintainer merging it publishes. CI fails a pull request that changes a published package without a changeset, and a `release-dry-run` job packs every package and runs `npm publish --dry-run`. See `CONTRIBUTING.md`.
+Changesets versions each package on its own (only packages with a pending changeset are released) and publishes them through npm trusted publishing, with no stored npm token. `.github/workflows/release.yml` opens a "Version Packages" pull request from pending changesets; the maintainer merging it publishes. CI fails a pull request that changes a published package without a changeset, and a `release-dry-run` job packs every package and runs `npm publish --dry-run`. See `CONTRIBUTING.md`.
 
 ## Versioning
 

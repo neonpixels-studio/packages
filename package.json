@@ -1,7 +1,7 @@
 {
   "name": "neon-pixels-packages",
   "private": true,
-  "description": "Public @neon-pixels packages, versioned together.",
+  "description": "Public @neon-pixels packages, versioned independently.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
