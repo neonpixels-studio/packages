@@ -138,9 +138,14 @@ describe("changeset config", () => {
     unknown
   >;
 
-  it("publishes publicly from main with one fixed group", () => {
+  it("publishes publicly from main", () => {
     expect(config.access).toBe("public");
     expect(config.baseBranch).toBe("main");
-    expect(config.fixed).toEqual([["@neon-pixels/*"]]);
+  });
+
+  it("versions each package on its own, with no fixed or linked group", () => {
+    expect(config.fixed).toEqual([]);
+    expect(config.linked).toEqual([]);
+    expect(config.updateInternalDependencies).toBe("patch");
   });
 });

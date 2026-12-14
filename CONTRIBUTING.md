@@ -4,9 +4,9 @@ Setup, commands, and hooks are in `README.md`. This file covers how changes reac
 
 ## Releasing
 
-Every package is published publicly as `@neon-pixels/*` and they all share one version line (a Changesets "fixed" group), so a release bumps every package to the same version. While the version is below 1.0, use `patch` for fixes and `minor` for everything else, breaking changes included. Never `major` unless the maintainer says so.
+Every package is published publicly as `@neon-pixels/*` and versioned on its own: a release bumps the packages a changeset names, so version numbers drift apart (`consent` 1.4.0 next to `scripts` 1.1.2 is expected). A dependent is released only when its dependency's new version falls outside the dependent's range.
 
-From 1.0.0 on, use `patch` for fixes, `minor` for new features, and `major` for anything that breaks an app: a removed or renamed export, option, bin flag, env name, workflow input, or template section; a narrower peer range; a changed default or response shape. A major needs the maintainer's `semver-major` label on the pull request, and every workspace package that lists the major-bumped package in `dependencies`, `peerDependencies`, or `optionalDependencies` must be named in a changeset in the same pull request (you choose its bump). Changesets releases a dependent only when the new version falls outside its range, and then always as a `patch`, never a `major`, even for a peer dependency, so a breaking change would otherwise reach apps through a patch update of the dependent.
+While a package is below 1.0, use `patch` for fixes and `minor` for everything else, breaking changes included; the only `major` below 1.0 is the maintainer's graduation to 1.0.0. From 1.0.0 on, use `patch` for fixes, `minor` for new features, and `major` for anything that breaks an app: a removed or renamed export, option, bin flag, env name, workflow input, or template section; a narrower peer range; a changed default or response shape. A major needs the maintainer's `semver-major` label on the pull request, and every workspace package that lists the major-bumped package in `dependencies`, `peerDependencies`, or `optionalDependencies` must be named in a changeset in the same pull request (you choose its bump). Changesets releases a dependent only when the new version falls outside its range, and then always as a `patch`, never a `major`, even for a peer dependency, so a breaking change would otherwise reach apps through a patch update of the dependent.
 
 1. **Add a changeset.** If your pull request changes a published package, run `pnpm changeset`, select the packages you changed, and write a one-line summary for the package's users. Commit the file in `.changeset/`. CI fails a pull request that changes a package's source without a changeset naming that package. Changes to tests, docs (`*.md`), CI, or tooling need none.
 2. **Merge to `main`.** The release workflow (`.github/workflows/release.yml`) sees the pending changesets and opens or updates one pull request titled "Version Packages". It holds the version bump and changelog entries for everything pending. CI runs on it automatically (the workflow dispatches `ci.yml` on the `changeset-release/main` branch, because pull requests opened with `GITHUB_TOKEN` do not trigger CI themselves).
@@ -34,7 +34,7 @@ Every package follows this shape. A reviewer should be able to check a new packa
 - **`repository`:** `url` of `git+https://github.com/neonpixels-studio/packages.git` and `directory` of `packages/<name>`. The URL must match this repository exactly or npm rejects the publish.
 - **`license`:** `MIT`, with a copy of `LICENSE` in the package directory.
 - **`engines`:** the same `node` range as the root `package.json`.
-- **`version`:** the same as the other packages (the Changesets fixed group keeps them together).
+- **`version`:** its own. A new package starts at `0.0.0` (see "Adding a new package"); Changesets bumps it from there.
 - **`README.md`:** what it is, install command, and usage for each entry point.
 - **Tests beside the code:** `packages/<name>/tests/**/*.test.ts` (or `src/**/*.test.ts`), run by the root `pnpm test:ci`. Tests must fail when the behavior they cover breaks.
 
@@ -49,7 +49,7 @@ The root `pnpm build` and `pnpm typecheck` run each package's script where one e
 
 The tool a preset configures (Prettier, ESLint, Vitest, Playwright, Nuxt) is a `peerDependency`, never a `dependency`, so the app controls the version and ends up with one copy. Also list it as a `devDependency` so the package's own tests can run. If a peer is only needed by one entry point, mark it optional in `peerDependenciesMeta`. Plugins the preset loads (such as `prettier-plugin-tailwindcss`) follow the same rule.
 
-Sibling `@neon-pixels/*` packages are depended on with `workspace:^`, never `workspace:*`: pnpm publishes `workspace:*` as an exact version, so once the packages version independently every sibling release leaves the dependent's range and forces a dependent release, and an app can end up with two copies of one layer. `workspace:^` publishes a caret range (before 1.0 that covers one minor version, so keep an app's `@neon-pixels` packages on the same minor).
+Sibling `@neon-pixels/*` packages are depended on with `workspace:^`, never `workspace:*`: pnpm publishes `workspace:*` as an exact version, so because packages version independently every sibling release would leave the dependent's range, force a dependent release, and could leave an app with two copies of one layer. `workspace:^` publishes a caret range, so a dependent accepts any later minor or patch of a 1.x sibling. Below 1.0 a caret range covers only one minor version, so a sibling's minor release also releases its dependents.
 
 ### The package rule
 
@@ -61,12 +61,12 @@ Presets that differ per stack expose one entry point per stack, named for the st
 
 ### Changesets
 
-Follow "Releasing" above: `patch` for fixes, `minor` for everything else before 1.0 and never `major`; from 1.0.0, `major` needs the `semver-major` label and named dependents. Write the summary for the package's users.
+Follow "Releasing" above: `patch` for fixes, `minor` for new features, `major` for breaking changes (it needs the `semver-major` label and named dependents). A package still below 1.0 follows the below-1.0 rule in "Releasing". Write the summary for the package's users.
 
 ## Adding a new package
 
 1. Create `packages/<name>` following "Package anatomy" above.
-2. Add a changeset naming the new package.
+2. Add a changeset naming the new package. A new package starts at `0.0.0`, so its first changeset is `minor` and it starts below 1.0. While it is below 1.0, follow the below-1.0 rule in "Releasing"; the maintainer graduates it to 1.0.0 with a `major` changeset.
 3. Run `pnpm install` to link it into the workspace and update `pnpm-lock.yaml`, then `pnpm lint`, `pnpm typecheck`, `pnpm test:ci`, and `pnpm build`.
 4. Open the pull request. CI packs the package and checks the tarball in the `release-dry-run` job.
 5. **Reserve the name on npm** (maintainer only, one time): publish a placeholder under the `@neon-pixels` scope so the name exists. A trusted publisher can only be attached to a package that exists. This is the one manual step: the maintainer publishes the first version of a new name by hand.
