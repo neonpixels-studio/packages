@@ -272,4 +272,103 @@ describe("scheduledFunction", () => {
     expect(job).not.toHaveBeenCalled();
     expect(calls).toEqual(["capture"]);
   });
+
+  it("loads env from a custom file mapping", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        env: { file: { production: ".env.live" } },
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(dotenvxConfig).toHaveBeenCalledWith({
+      path: ".env.live",
+      strict: true,
+    });
+  });
+
+  it("skips env loading with env: false and still starts Sentry", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const handler = scheduledFunction(
+      { name: "nightly", environment: () => "x", env: false },
+      async () => {
+        calls.push("job");
+        return new Response("ok");
+      },
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(dotenvxConfig).not.toHaveBeenCalled();
+    expect(calls).toEqual(["init", "job", "flush"]);
+  });
+
+  it("waits for an async loader before starting Sentry", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    let dsnAtInit: string | undefined;
+    sentry.init.mockImplementation((options: { dsn?: string }) => {
+      dsnAtInit = options.dsn;
+      calls.push("init");
+    });
+    vi.stubEnv("SENTRY_DSN", "");
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        env: {
+          load: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            process.env.SENTRY_DSN = "https://public@example.invalid/2";
+            calls.push("env");
+          },
+        },
+      },
+      async () => new Response("ok"),
+    );
+    await handler(REQUEST, CONTEXT);
+    expect(calls).toEqual(["env", "init", "flush"]);
+    expect(dsnAtInit).toBe("https://public@example.invalid/2");
+  });
+
+  it("rethrows a loader failure without starting Sentry or running the job", async () => {
+    // A cold start has no Sentry client yet, so the capture reaches nothing.
+    sentry.getClient.mockReturnValue(undefined);
+    const { scheduledFunction } = await import("../src/index.ts");
+    const job = vi.fn();
+    const handler = scheduledFunction(
+      {
+        name: "nightly",
+        environment: () => "x",
+        env: {
+          load: async () => {
+            throw new Error("LOADER_FAILED");
+          },
+        },
+      },
+      job,
+    );
+    await expect(handler(REQUEST, CONTEXT)).rejects.toThrow("LOADER_FAILED");
+    expect(job).not.toHaveBeenCalled();
+    expect(sentry.init).not.toHaveBeenCalled();
+    expect(calls).toEqual(["capture"]);
+  });
+
+  it("lets an async workload pass its deploy context through the context argument", async () => {
+    const { scheduledFunction } = await import("../src/index.ts");
+    const seen: string[] = [];
+    const run = scheduledFunction(
+      { name: "workload", environment: () => "x", env: false },
+      async ({ deployContext }) => {
+        seen.push(deployContext);
+        return new Response("ok");
+      },
+    );
+    // The workload event has no Netlify context, so the context travels in the event data.
+    const eventData = { deployContext: "deploy-preview" };
+    await run(new Request("https://workload.invalid/"), {
+      deploy: { context: eventData.deployContext },
+    });
+    expect(seen).toEqual(["deploy-preview"]);
+  });
 });
