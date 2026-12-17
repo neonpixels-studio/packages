@@ -163,16 +163,13 @@ export function externalPeerDependencies(
   packages: PackedPackage[],
 ): Record<string, string> {
   const siblings = new Set(packages.map((packed) => packed.name));
-  const peers: Record<string, string> = {};
-  for (const packed of packages) {
-    for (const [name, range] of Object.entries(packed.peerDependencies)) {
-      if (siblings.has(name)) {
-        continue;
-      }
-      peers[name] ??= range;
-    }
-  }
-  return peers;
+  return packages
+    .flatMap((packed) => Object.entries(packed.peerDependencies))
+    .filter(([name]) => !siblings.has(name))
+    .reduce<Record<string, string>>(
+      (peers, [name, range]) => ({ [name]: range, ...peers }),
+      {},
+    );
 }
 
 const DIAGNOSTIC_START = /^\S.*\(\d+,\d+\): error /;

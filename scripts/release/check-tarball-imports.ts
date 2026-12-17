@@ -33,6 +33,7 @@ const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 // can hide a dependency a package forgot to declare; CI passes a directory
 // under RUNNER_TEMP so the check there has nothing to fall back on.
 const DEFAULT_SCRATCH_PARENT = join(REPOSITORY_ROOT, ".git");
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const STEP_TIMEOUT_MS = 120_000;
 const INSTALL_TIMEOUT_MS = 600_000;
 const TYPECHECK_FILE = "typecheck.ts";
@@ -74,10 +75,14 @@ function describePackage(tarball: string): PackedFile {
   if (!manifest.name) {
     throw new Error(`${tarball} has no name in its package.json.`);
   }
+  const entries = exportEntries(manifest.exports);
+  if (entries.length === 0) {
+    throw new Error(`${manifest.name} has no exports entries to check.`);
+  }
   return {
     name: manifest.name,
     tarball: resolve(tarball),
-    entries: exportEntries(manifest.exports),
+    entries,
     peerDependencies: manifest.peerDependencies ?? {},
   };
 }
@@ -137,6 +142,7 @@ function runStep(
     cwd: scratch,
     encoding: "utf-8",
     timeout: STEP_TIMEOUT_MS,
+    maxBuffer: MAX_OUTPUT_BYTES,
   });
   if (result.error) {
     return `${command} failed to run: ${result.error.message}`;
@@ -178,7 +184,7 @@ function typecheckEntries(
   const typescript = join(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
   const failure = runStep(
     process.execPath,
-    [typescript, "-p", scratch],
+    [typescript, "--pretty", "false", "-p", scratch],
     scratch,
   );
   return failure === null ? null : ownDiagnostics(failure);

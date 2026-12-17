@@ -31,7 +31,7 @@ describe("exportEntries", () => {
     ]);
   });
 
-  it("treats string targets as files to check, never to import", () => {
+  it("treats non-JavaScript string targets as files to check, never to import", () => {
     expect(
       exportEntries({ "./package.json": "./package.json", ".": "./base.json" }),
     ).toEqual([
