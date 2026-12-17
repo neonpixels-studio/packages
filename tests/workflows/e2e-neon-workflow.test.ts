@@ -220,15 +220,29 @@ describe("e2e-neon create step", () => {
     return Date.parse(branch.expires_at ?? "");
   }
 
-  it("sets expires_at the configured number of hours ahead", () => {
+  it("sets expires_at the configured hours ahead, less the one minute margin", () => {
     const before = Date.now();
     const { curlCalls } = create(
       { POST: [created()] },
       { BRANCH_EXPIRY_HOURS: "5" },
     );
-    const hoursAhead = (sentExpiry(curlCalls[0]) - before) / 3_600_000;
-    expect(hoursAhead).toBeGreaterThan(4.97);
-    expect(hoursAhead).toBeLessThan(5);
+    const after = Date.now();
+    const expectedOffset = 5 * 3_600_000 - 60_000;
+    const expiry = sentExpiry(curlCalls[0]);
+    expect(expiry).toBeGreaterThanOrEqual(before + expectedOffset - 1_000);
+    expect(expiry).toBeLessThanOrEqual(after + expectedOffset);
+  });
+
+  it("fails before any request when the expiry cannot be computed", () => {
+    const result = create(
+      { POST: [created()] },
+      { BRANCH_EXPIRY_HOURS: "abc" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      "Could not compute the branch expiry timestamp",
+    );
+    expect(result.curlCalls).toHaveLength(0);
   });
 
   it("keeps expires_at alongside parent_id when forking", () => {

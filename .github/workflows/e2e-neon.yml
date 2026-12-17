@@ -261,7 +261,7 @@ jobs:
           mask_value "$NEON_PROJECT_ID"
           check_credentials
 
-          expires_at=$(expiry_timestamp)
+          expires_at=$(expiry_timestamp) || expires_at=""
           if [ -z "$expires_at" ]; then
             fail "Could not compute the branch expiry timestamp."
           fi
