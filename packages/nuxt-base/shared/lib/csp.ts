@@ -13,8 +13,8 @@ export const REPORTING_ENDPOINTS_HEADER = "Reporting-Endpoints";
 
 // Each of these governs inline script (elements or event-handler attributes), so any one can open the page to injected script.
 const SCRIPT_DIRECTIVES = ["script-src", "script-src-elem", "script-src-attr"];
-const REPORT_ONLY_ENABLED_VALUES = ["true", "1"];
 const FORBIDDEN_SCRIPT_SOURCES = ["'unsafe-inline'", "'unsafe-eval'"];
+const REPORT_ONLY_ENABLED_VALUES = ["true", "1"];
 
 export type LayerCspConfig = {
   directives: CspDirectives;

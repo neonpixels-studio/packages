@@ -98,6 +98,8 @@ To move from report-only to enforced:
 2. Add a source to `runtimeConfig.csp.directives` for each legitimate violation, and redeploy until the reports are quiet.
 3. Remove `NUXT_CSP_REPORT_ONLY` (or set it to `false`) and redeploy. The next response carries `Content-Security-Policy`.
 
+App code that needs the setting should not read `useRuntimeConfig().csp.reportOnly` as a raw boolean: an environment override can make it the number `1` or a string. The layer accepts `true`, `1`, `"true"`, and `"1"`, and treats anything else as enforced.
+
 A report-only policy blocks nothing, so inline script that lacks the nonce keeps running until you enforce.
 
 ### What an adopting app deletes
