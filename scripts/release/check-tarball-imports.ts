@@ -21,6 +21,7 @@ import {
   externalPeerDependencies,
   filesToExist,
   importSpecifiers,
+  splitDiagnostics,
   typecheckSource,
   typedSpecifiers,
   type PackedPackage,
@@ -33,6 +34,7 @@ const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 // under RUNNER_TEMP so the check there has nothing to fall back on.
 const DEFAULT_SCRATCH_PARENT = join(REPOSITORY_ROOT, ".git");
 const STEP_TIMEOUT_MS = 120_000;
+const INSTALL_TIMEOUT_MS = 600_000;
 const TYPECHECK_FILE = "typecheck.ts";
 const TSCONFIG = {
   compilerOptions: {
@@ -114,7 +116,7 @@ function install(scratch: string): void {
   execFileSync(
     "npm",
     ["install", "--no-audit", "--no-fund", "--ignore-scripts"],
-    { cwd: scratch, stdio: "inherit" },
+    { cwd: scratch, stdio: "inherit", timeout: INSTALL_TIMEOUT_MS },
   );
 }
 
@@ -145,7 +147,8 @@ function runStep(
   if (result.status === 0) {
     return null;
   }
-  return `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  return output.trim() || `${command} exited with ${result.status}`;
 }
 
 function importEntries(scratch: string, specifiers: string[]): string | null {
@@ -156,26 +159,13 @@ function importEntries(scratch: string, specifiers: string[]): string | null {
   );
 }
 
-const DIAGNOSTIC_START = /^\S.*\(\d+,\d+\): error /;
-const OWN_PATH = /^(?!node_modules\/)|^node_modules\/@neon-pixels\//;
-
-/**
- * Third-party declarations are not ours to fix, so only diagnostics in the
- * typecheck file or in an installed @neon-pixels package fail the check.
- * Anything tsc printed that is not a diagnostic (a crash) is kept.
- */
 function ownDiagnostics(output: string): string | null {
-  const blocks: string[] = [];
-  for (const line of output.split("\n")) {
-    if (DIAGNOSTIC_START.test(line) || blocks.length === 0) {
-      blocks.push(line);
-      continue;
-    }
-    blocks[blocks.length - 1] += `\n${line}`;
+  const { own, thirdParty } = splitDiagnostics(output);
+  if (thirdParty.length > 0) {
+    console.warn(
+      `Ignored ${thirdParty.length} third-party declaration error(s):\n${thirdParty.join("\n")}`,
+    );
   }
-  const own = blocks.filter(
-    (block) => !DIAGNOSTIC_START.test(block) || OWN_PATH.test(block),
-  );
   return own.length === 0 ? null : own.join("\n");
 }
 

@@ -10,6 +10,7 @@ import {
   importSpecifiers,
   SOURCE_EXPORT_PACKAGES,
   specifierFor,
+  splitDiagnostics,
   typecheckSource,
   typedSpecifiers,
 } from "../../scripts/release/tarball-imports.ts";
@@ -48,7 +49,7 @@ describe("exportEntries", () => {
   it("skips wildcard subpaths and a non-object exports field", () => {
     expect(exportEntries({ "./*": "./dist/*.js" })).toEqual([]);
     expect(exportEntries(undefined)).toEqual([]);
-    expect(exportEntries("./index.js")).toEqual([]);
+    expect(exportEntries(42)).toEqual([]);
   });
 });
 
@@ -145,12 +146,89 @@ describe("importSpecifiers and typedSpecifiers", () => {
 });
 
 describe("externalPeerDependencies", () => {
+  it("installs the first range when packages declare different ones", () => {
+    expect(
+      externalPeerDependencies([
+        packed("@scope/a", { ".": "./a.json" }, { vue: "^3.4" }),
+        packed("@scope/b", { ".": "./b.json" }, { vue: ">=3.4 <4" }),
+        packed("@scope/c", { ".": "./c.json" }, { vue: "^3.4" }),
+      ]),
+    ).toEqual({ vue: "^3.4" });
+  });
+
   it("keeps outside peers and drops the sibling tarballs under test", () => {
     const peers = externalPeerDependencies([
       packed("@scope/a", { ".": "./a.json" }, { vue: "^3", "@scope/b": "^1" }),
       packed("@scope/b", { ".": "./b.json" }),
     ]);
     expect(peers).toEqual({ vue: "^3" });
+  });
+});
+
+describe("exports resolution", () => {
+  it("resolves import before require, as Node ESM does", () => {
+    const entry = exportEntries({
+      ".": {
+        require: { types: "./index.d.cts", default: "./index.cjs" },
+        import: { types: "./index.d.mts", default: "./index.mjs" },
+      },
+    })[0];
+    expect(entry?.importFile).toBe("./index.mjs");
+    expect(entry?.typesFile).toBe("./index.d.mts");
+  });
+
+  it("imports compiled JavaScript behind a plain string target", () => {
+    expect(exportEntries({ "./utils": "./dist/utils.js" })[0]?.importFile).toBe(
+      "./dist/utils.js",
+    );
+  });
+
+  it("reads the string and condition-only shorthands as the root entry", () => {
+    expect(exportEntries("./dist/index.js")[0]?.subpath).toBe(".");
+    expect(
+      exportEntries({ import: "./a.mjs", default: "./a.cjs" })[0]?.files,
+    ).toEqual(["./a.mjs", "./a.cjs"]);
+  });
+});
+
+describe("splitDiagnostics", () => {
+  const thirdParty =
+    "node_modules/drizzle-orm/a.d.ts(1,1): error TS2307: Cannot find module 'x'.\n  extra detail";
+  const own =
+    "node_modules/@neon-pixels/db/dist/a.d.ts(2,2): error TS2307: no.";
+
+  it("drops third-party diagnostics with their detail lines", () => {
+    expect(splitDiagnostics(thirdParty)).toEqual({
+      own: [],
+      thirdParty: [thirdParty],
+    });
+  });
+
+  it("keeps the typecheck file and installed @neon-pixels packages", () => {
+    const typecheck = "typecheck.ts(1,1): error TS2307: no.";
+    expect(splitDiagnostics(`${thirdParty}\n${own}\n${typecheck}`).own).toEqual(
+      [own, typecheck],
+    );
+  });
+
+  it("drops a dependency nested under one of our packages", () => {
+    const nested =
+      "node_modules/@neon-pixels/db/node_modules/zod/a.d.ts(1,1): error TS1: x";
+    expect(splitDiagnostics(nested).thirdParty).toEqual([nested]);
+  });
+
+  it("drops a dependency resolved through a parent node_modules", () => {
+    const parent = "../../node_modules/zod/a.d.ts(1,1): error TS1: x";
+    expect(splitDiagnostics(parent).thirdParty).toEqual([parent]);
+  });
+
+  it("keeps a global error that follows a third-party diagnostic", () => {
+    const global = "error TS2688: Cannot find type definition file for 'node'.";
+    expect(splitDiagnostics(`${thirdParty}\n${global}`).own).toEqual([global]);
+  });
+
+  it("keeps output that is not a located diagnostic", () => {
+    expect(splitDiagnostics("tsc crashed").own).toEqual(["tsc crashed"]);
   });
 });
 
