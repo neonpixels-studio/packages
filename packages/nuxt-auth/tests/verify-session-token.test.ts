@@ -286,6 +286,26 @@ describe("verifySessionToken rejection logging", () => {
     expect(message).not.toContain("NUXT_CLERK_SECRET_KEY");
   });
 
+  it("names the secret key for a key id mismatch without a JWT key", async () => {
+    stubNitro();
+    reject(TokenVerificationErrorReason.JWKKidMismatch);
+    const verifySessionToken = await load();
+    await verifySessionToken("t");
+    expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain(
+      "NUXT_CLERK_SECRET_KEY",
+    );
+  });
+
+  it("keeps the site URL hint for authorized parties when a JWT key is set", async () => {
+    stubNitro({ jwtKey: "pem" });
+    reject(TokenVerificationErrorReason.TokenInvalidAuthorizedParties);
+    const verifySessionToken = await load();
+    await verifySessionToken("t");
+    const message = String(vi.mocked(console.warn).mock.calls[0]?.[0]);
+    expect(message).toContain("NUXT_PUBLIC_SITE_URL");
+    expect(message).not.toContain("NUXT_CLERK_JWT_KEY");
+  });
+
   it("gives the clock hint for an expired token", async () => {
     stubNitro();
     reject(TokenVerificationErrorReason.TokenExpired);
@@ -294,13 +314,16 @@ describe("verifySessionToken rejection logging", () => {
     expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain("clock skew");
   });
 
-  it("gives the generic hint for an unmapped reason", async () => {
+  it.each([
+    TokenVerificationErrorReason.TokenInvalid,
+    TokenVerificationErrorReason.TokenInvalidAlgorithm,
+  ])("gives the generic hint for the unmapped reason %s", async (reason) => {
     stubNitro();
-    reject(TokenVerificationErrorReason.TokenInvalid);
+    reject(reason);
     const verifySessionToken = await load();
     await verifySessionToken("t");
     expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain(
-      "(token-invalid); the token is malformed",
+      "the token is malformed or failed verification",
     );
   });
 

@@ -57,36 +57,40 @@ const REJECTION_HINTS: Readonly<
 > = {
   [TokenVerificationErrorReason.TokenInvalidAuthorizedParties]:
     AUTHORIZED_PARTIES_HINT,
-  [TokenVerificationErrorReason.TokenInvalidSignature]: SECRET_KEY_HINT,
-  [TokenVerificationErrorReason.TokenInvalidAlgorithm]: SECRET_KEY_HINT,
-  [TokenVerificationErrorReason.JWKKidMismatch]: SECRET_KEY_HINT,
   [TokenVerificationErrorReason.TokenExpired]: CLOCK_HINT,
   [TokenVerificationErrorReason.TokenNotActiveYet]: CLOCK_HINT,
   [TokenVerificationErrorReason.TokenIatInTheFuture]: CLOCK_HINT,
 };
 
-const KEY_REJECTION_REASONS: ReadonlySet<string> = new Set([
-  TokenVerificationErrorReason.TokenInvalidSignature,
-  TokenVerificationErrorReason.TokenInvalidAlgorithm,
-  TokenVerificationErrorReason.JWKKidMismatch,
-]);
+const KEY_REJECTION_REASONS: ReadonlySet<TokenVerificationErrorReason> =
+  new Set([
+    TokenVerificationErrorReason.TokenInvalidSignature,
+    TokenVerificationErrorReason.JWKKidMismatch,
+  ]);
 
 const DEFAULT_REJECTION_HINT = "the token is malformed or failed verification";
 
-const loggedRejectionReasons = new Set<string>();
+const loggedRejectionReasons = new Set<TokenVerificationErrorReason>();
 
-function hintFor(reason: string, usesJwtKey: boolean): string {
-  if (usesJwtKey && KEY_REJECTION_REASONS.has(reason)) {
-    return JWT_KEY_HINT;
+function keyHint(usesJwtKey: boolean): string {
+  return usesJwtKey ? JWT_KEY_HINT : SECRET_KEY_HINT;
+}
+
+function hintFor(
+  reason: TokenVerificationErrorReason,
+  usesJwtKey: boolean,
+): string {
+  if (KEY_REJECTION_REASONS.has(reason)) {
+    return keyHint(usesJwtKey);
   }
-  return (
-    REJECTION_HINTS[reason as TokenVerificationErrorReason] ??
-    DEFAULT_REJECTION_HINT
-  );
+  return REJECTION_HINTS[reason] ?? DEFAULT_REJECTION_HINT;
 }
 
 // Logs the Clerk reason and a config hint, never the token or a key.
-function logRejectionOnce(reason: string, usesJwtKey: boolean): void {
+function logRejectionOnce(
+  reason: TokenVerificationErrorReason,
+  usesJwtKey: boolean,
+): void {
   if (loggedRejectionReasons.has(reason)) {
     return;
   }
