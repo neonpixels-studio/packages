@@ -293,7 +293,7 @@ describe("e2e-neon create step", () => {
     expect(result.curlCalls).toHaveLength(2);
     expect(result.stdout).toContain("may exist without a recorded id");
     expect(result.stdout).toMatch(
-      /Neon will delete it by itself at \d{4}-\d{2}-\d{2}T[\d:]+Z \(3h after creation\)/,
+      /Neon will delete it by itself at \d{4}-\d{2}-\d{2}T[\d:]+Z \(about 3h after creation\)/,
     );
     expect(result.stdout).not.toContain("manual cleanup");
   });

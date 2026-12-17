@@ -252,7 +252,7 @@ jobs:
 
           warn_if_branch_may_exist() {
             [ -n "$branch_may_exist" ] || return 0
-            echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if this run created it, Neon will delete it by itself at ${expires_at} (${BRANCH_EXPIRY_HOURS}h after creation)."
+            echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if this run created it, Neon will delete it by itself at ${expires_at} (about ${BRANCH_EXPIRY_HOURS}h after creation)."
           }
 
           NEON_API_KEY=$(read_credential NEON_API_KEY)
@@ -262,6 +262,9 @@ jobs:
           check_credentials
 
           expires_at=$(expiry_timestamp)
+          if [ -z "$expires_at" ]; then
+            fail "Could not compute the branch expiry timestamp."
+          fi
           parent_id=""
           branch_may_exist=""
           if [ -n "$PARENT_BRANCH_NAME" ]; then
