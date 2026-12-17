@@ -304,7 +304,7 @@ function expectedGroups(stack: string): string[] {
   return EXPECTED_GROUPS[stack] ?? ["neon-pixels", "minor-and-patch"];
 }
 
-function expectNuxtGroups(groups: ReturnType<typeof npmEntry>["groups"]): void {
+function expectNuxtGroups(groups: DependabotEntry["groups"]): void {
   const vitest = ["vitest", "@vitest/*"];
   const pinia = ["pinia", "@pinia/nuxt"];
   expect(groups["vitest"]).toEqual({ patterns: vitest });
@@ -318,6 +318,22 @@ function expectNuxtGroups(groups: ReturnType<typeof npmEntry>["groups"]): void {
     patterns: pinia,
   });
 }
+
+function expectVitepressGroups(groups: DependabotEntry["groups"]): void {
+  expect(groups["vite-vitepress"]).toEqual({ patterns: VITE_GROUP_PATTERNS });
+  expect(groups["vite-vitepress-security"]).toEqual({
+    "applies-to": "security-updates",
+    patterns: VITE_GROUP_PATTERNS,
+  });
+}
+
+const STACK_GROUP_CHECKS: Record<
+  string,
+  (groups: DependabotEntry["groups"]) => void
+> = {
+  nuxt: expectNuxtGroups,
+  vitepress: expectVitepressGroups,
+};
 
 describe("dependabot repository sections", () => {
   it.each(STACKS)(
@@ -359,36 +375,24 @@ describe("dependabot repository sections", () => {
       expect(entry.groups["minor-and-patch"]).toEqual({
         "update-types": ["minor", "patch"],
       });
-      if (stack === "nuxt") {
-        expectNuxtGroups(entry.groups);
-      }
-      if (stack !== "vitepress") {
-        return;
-      }
-      expect(entry.groups["vite-vitepress"]).toEqual({
-        patterns: VITE_GROUP_PATTERNS,
-      });
-      expect(entry.groups["vite-vitepress-security"]).toEqual({
-        "applies-to": "security-updates",
-        patterns: VITE_GROUP_PATTERNS,
-      });
+      STACK_GROUP_CHECKS[stack]?.(entry.groups);
     },
   );
 
   it("keeps everything but the groups identical across stacks", () => {
     const [first, ...others] = STACKS.map((stack) => {
       sync(["--stack", stack]);
-      const config = parse(read(DEPENDABOT_PATH)) as {
-        updates: DependabotEntry[];
-      };
-      const [npm, ...rest] = config.updates;
+      const text = read(DEPENDABOT_PATH);
+      const npm = npmEntry(text);
+      const { updates } = parse(text) as { updates: DependabotEntry[] };
       return {
         npm: { ...npm, groups: undefined },
-        neonPixels: npm?.groups["neon-pixels"],
-        minorAndPatch: npm?.groups["minor-and-patch"],
-        rest,
+        neonPixels: npm.groups["neon-pixels"],
+        minorAndPatch: npm.groups["minor-and-patch"],
+        rest: updates.filter((update) => update["package-ecosystem"] !== "npm"),
       };
     });
+    expect(first?.neonPixels).toBeDefined();
     for (const other of others) {
       expect(other).toEqual(first);
     }
