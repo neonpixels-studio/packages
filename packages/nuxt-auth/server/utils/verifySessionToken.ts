@@ -1,8 +1,5 @@
 import { verifyToken } from "@clerk/backend";
-import {
-  TokenVerificationError,
-  TokenVerificationErrorReason,
-} from "@clerk/backend/errors";
+import { TokenVerificationErrorReason } from "@clerk/backend/errors";
 import {
   AuthHttpError,
   HTTP_INTERNAL_SERVER_ERROR,
@@ -61,7 +58,6 @@ const REJECTION_HINTS: Readonly<
   [TokenVerificationErrorReason.TokenInvalidAuthorizedParties]:
     AUTHORIZED_PARTIES_HINT,
   [TokenVerificationErrorReason.TokenInvalidSignature]: SECRET_KEY_HINT,
-  [TokenVerificationErrorReason.TokenInvalidIssuer]: SECRET_KEY_HINT,
   [TokenVerificationErrorReason.TokenInvalidAlgorithm]: SECRET_KEY_HINT,
   [TokenVerificationErrorReason.JWKKidMismatch]: SECRET_KEY_HINT,
   [TokenVerificationErrorReason.TokenExpired]: CLOCK_HINT,
@@ -69,7 +65,6 @@ const REJECTION_HINTS: Readonly<
   [TokenVerificationErrorReason.TokenIatInTheFuture]: CLOCK_HINT,
 };
 
-const UNKNOWN_REJECTION_REASON = "unknown";
 const KEY_REJECTION_REASONS: ReadonlySet<string> = new Set([
   TokenVerificationErrorReason.TokenInvalidSignature,
   TokenVerificationErrorReason.TokenInvalidAlgorithm,
@@ -80,7 +75,6 @@ const DEFAULT_REJECTION_HINT = "the token is malformed or failed verification";
 
 const loggedRejectionReasons = new Set<string>();
 
-// Logs the Clerk reason and a config hint, never the token or a key.
 function hintFor(reason: string, usesJwtKey: boolean): string {
   if (usesJwtKey && KEY_REJECTION_REASONS.has(reason)) {
     return JWT_KEY_HINT;
@@ -91,11 +85,8 @@ function hintFor(reason: string, usesJwtKey: boolean): string {
   );
 }
 
-function logRejectionOnce(error: unknown, usesJwtKey: boolean): void {
-  const reason =
-    error instanceof TokenVerificationError
-      ? error.reason
-      : UNKNOWN_REJECTION_REASON;
+// Logs the Clerk reason and a config hint, never the token or a key.
+function logRejectionOnce(reason: string, usesJwtKey: boolean): void {
   if (loggedRejectionReasons.has(reason)) {
     return;
   }
@@ -109,7 +100,7 @@ function logRejectionOnce(error: unknown, usesJwtKey: boolean): void {
 // A rejected credential is `null`; anything else is an outage.
 function rejectedOrUnavailable(error: unknown, usesJwtKey: boolean): null {
   if (isRejectedCredential(error)) {
-    logRejectionOnce(error, usesJwtKey);
+    logRejectionOnce(error.reason, usesJwtKey);
     return null;
   }
   throw unavailable(error);
@@ -117,7 +108,7 @@ function rejectedOrUnavailable(error: unknown, usesJwtKey: boolean): null {
 
 async function verifyClaims(token: string): Promise<SessionClaims | null> {
   const options = buildVerifyOptions();
-  const usesJwtKey = Boolean(options?.jwtKey);
+  const usesJwtKey = Boolean(options.jwtKey);
   const claims = await verifyToken(token, options).catch((error: unknown) =>
     rejectedOrUnavailable(error, usesJwtKey),
   );
