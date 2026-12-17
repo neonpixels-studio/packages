@@ -1,5 +1,9 @@
 import { verifyToken } from "@clerk/backend";
 import {
+  TokenVerificationError,
+  TokenVerificationErrorReason,
+} from "@clerk/backend/errors";
+import {
   AuthHttpError,
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
@@ -43,9 +47,46 @@ function unavailable(error: unknown): AuthHttpError {
   );
 }
 
+const SECRET_KEY_HINT =
+  "check that NUXT_CLERK_SECRET_KEY belongs to the same Clerk instance that issued the token";
+const AUTHORIZED_PARTIES_HINT =
+  "check that NUXT_PUBLIC_SITE_URL (the source of the authorized parties) matches the site origin";
+const CLOCK_HINT = "usually routine; persistent failures point at clock skew";
+
+const REJECTION_HINTS: Readonly<Record<string, string>> = {
+  [TokenVerificationErrorReason.TokenInvalidAuthorizedParties]:
+    AUTHORIZED_PARTIES_HINT,
+  [TokenVerificationErrorReason.TokenInvalidSignature]: SECRET_KEY_HINT,
+  [TokenVerificationErrorReason.TokenInvalidIssuer]: SECRET_KEY_HINT,
+  [TokenVerificationErrorReason.TokenInvalidAlgorithm]: SECRET_KEY_HINT,
+  [TokenVerificationErrorReason.JWKKidMismatch]: SECRET_KEY_HINT,
+  [TokenVerificationErrorReason.TokenExpired]: CLOCK_HINT,
+  [TokenVerificationErrorReason.TokenNotActiveYet]: CLOCK_HINT,
+  [TokenVerificationErrorReason.TokenIatInTheFuture]: CLOCK_HINT,
+};
+
+const DEFAULT_REJECTION_HINT = "the token is malformed or failed verification";
+
+const loggedRejectionReasons = new Set<string>();
+
+// Logs the Clerk reason and a config hint, never the token or a key.
+function logRejectionOnce(error: unknown): void {
+  const reason =
+    error instanceof TokenVerificationError ? error.reason : "unknown";
+  if (loggedRejectionReasons.has(reason)) {
+    return;
+  }
+  loggedRejectionReasons.add(reason);
+  const hint = REJECTION_HINTS[reason] ?? DEFAULT_REJECTION_HINT;
+  console.warn(
+    `Clerk session token rejected (${reason}); ${hint}. Logged once per reason per process.`,
+  );
+}
+
 // A rejected credential is `null`; anything else is an outage.
 function rejectedOrUnavailable(error: unknown): null {
   if (isRejectedCredential(error)) {
+    logRejectionOnce(error);
     return null;
   }
   throw unavailable(error);

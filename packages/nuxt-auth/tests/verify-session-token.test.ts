@@ -27,6 +27,8 @@ async function load() {
 beforeEach(() => {
   verifyTokenMock.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.resetModules();
 });
 
 afterEach(() => {
@@ -224,5 +226,63 @@ describe("verifySessionToken with the real verifier and a JWT key", () => {
     stubNitro({ jwtKey: keys.publicKeyPem });
     const verifySessionToken = await load();
     expect(await verifySessionToken("a.b.c")).toBeNull();
+  });
+});
+
+describe("verifySessionToken rejection logging", () => {
+  function reject(reason: TokenVerificationErrorReason) {
+    verifyTokenMock.mockRejectedValue(
+      new TokenVerificationError({ message: "x", reason }),
+    );
+  }
+
+  it("warns once for a reason and names the secret key variable", async () => {
+    stubNitro();
+    reject(TokenVerificationErrorReason.TokenInvalidSignature);
+    const verifySessionToken = await load();
+    expect(await verifySessionToken("t")).toBeNull();
+    expect(await verifySessionToken("t")).toBeNull();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain(
+      "NUXT_CLERK_SECRET_KEY",
+    );
+  });
+
+  it("warns separately for a different reason and names the site URL", async () => {
+    stubNitro();
+    const verifySessionToken = await load();
+    reject(TokenVerificationErrorReason.TokenInvalidSignature);
+    await verifySessionToken("t");
+    reject(TokenVerificationErrorReason.TokenInvalidAuthorizedParties);
+    await verifySessionToken("t");
+    await verifySessionToken("t");
+    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(console.warn).mock.calls[1]?.[0]).toContain(
+      "NUXT_PUBLIC_SITE_URL",
+    );
+  });
+
+  it("never logs the token or a key", async () => {
+    const secretKey = ["sk", "marker", "value"].join("_");
+    const token = ["token", "marker", "value"].join("-");
+    stubNitro({ secretKey, jwtKey: "JWT-KEY-MARKER" });
+    reject(TokenVerificationErrorReason.TokenInvalid);
+    const verifySessionToken = await load();
+    await verifySessionToken(token);
+    const output = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(output).not.toContain(token);
+    expect(output).not.toContain(secretKey);
+    expect(output).not.toContain("JWT-KEY-MARKER");
+  });
+
+  it("does not warn on an outage and keeps the 503", async () => {
+    stubNitro();
+    reject(TokenVerificationErrorReason.RemoteJWKFailedToLoad);
+    const verifySessionToken = await load();
+    await expect(verifySessionToken("t")).rejects.toMatchObject({
+      statusCode: 503,
+    });
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledTimes(1);
   });
 });
