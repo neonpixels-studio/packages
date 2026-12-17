@@ -304,27 +304,25 @@ function expectedGroups(stack: string): string[] {
   return EXPECTED_GROUPS[stack] ?? ["neon-pixels", "minor-and-patch"];
 }
 
-function expectNuxtGroups(groups: DependabotEntry["groups"]): void {
-  const vitest = ["vitest", "@vitest/*"];
-  const pinia = ["pinia", "@pinia/nuxt"];
-  expect(groups["vitest"]).toEqual({ patterns: vitest });
-  expect(groups["vitest-security"]).toEqual({
+function expectGroupWithSecurityTwin(
+  groups: DependabotEntry["groups"],
+  name: string,
+  patterns: string[],
+): void {
+  expect(groups[name]).toEqual({ patterns });
+  expect(groups[`${name}-security`]).toEqual({
     "applies-to": "security-updates",
-    patterns: vitest,
-  });
-  expect(groups["pinia"]).toEqual({ patterns: pinia });
-  expect(groups["pinia-security"]).toEqual({
-    "applies-to": "security-updates",
-    patterns: pinia,
+    patterns,
   });
 }
 
+function expectNuxtGroups(groups: DependabotEntry["groups"]): void {
+  expectGroupWithSecurityTwin(groups, "vitest", ["vitest", "@vitest/*"]);
+  expectGroupWithSecurityTwin(groups, "pinia", ["pinia", "@pinia/nuxt"]);
+}
+
 function expectVitepressGroups(groups: DependabotEntry["groups"]): void {
-  expect(groups["vite-vitepress"]).toEqual({ patterns: VITE_GROUP_PATTERNS });
-  expect(groups["vite-vitepress-security"]).toEqual({
-    "applies-to": "security-updates",
-    patterns: VITE_GROUP_PATTERNS,
-  });
+  expectGroupWithSecurityTwin(groups, "vite-vitepress", VITE_GROUP_PATTERNS);
 }
 
 const STACK_GROUP_CHECKS: Record<
@@ -393,6 +391,7 @@ describe("dependabot repository sections", () => {
       };
     });
     expect(first?.neonPixels).toBeDefined();
+    expect(others.length).toBeGreaterThan(0);
     for (const other of others) {
       expect(other).toEqual(first);
     }
