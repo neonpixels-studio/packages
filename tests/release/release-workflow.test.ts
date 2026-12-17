@@ -127,6 +127,14 @@ describe("ci workflow release checks", () => {
     expect(CHANGESET_CHECK).toContain("fetch-depth: 0");
   });
 
+  it("installs the packed tarballs and imports every entry before the dry run", () => {
+    const job = jobBlock(CI, "release-dry-run");
+    expect(job).toContain("check-tarball-imports.ts");
+    expect(job.indexOf("check-tarball-imports.ts")).toBeLessThan(
+      job.indexOf("dry-run-packed.ts"),
+    );
+  });
+
   it("runs a publish dry run", () => {
     expect(jobBlock(CI, "release-dry-run")).toContain("dry-run-packed.ts");
   });
