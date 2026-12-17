@@ -168,6 +168,7 @@ describe("e2e-neon create step", () => {
     FAKE_PROJECT_ID,
     BRANCH_NAME: "ci-100-1",
     PARENT_BRANCH_NAME: "",
+    BRANCH_EXPIRY_HOURS: "3",
   };
 
   function create(
@@ -207,6 +208,41 @@ describe("e2e-neon create step", () => {
     const { curlCalls } = create({ POST: [created()] });
     expect(curlCalls[0]).toContain('"name":"ci-100-1"');
     expect(curlCalls[0]).not.toContain("parent_id");
+  });
+
+  function sentExpiry(curlCall: string | undefined): number {
+    const payload = /--data (\{.*\})/.exec(curlCall ?? "")?.[1] ?? "{}";
+    const { branch } = JSON.parse(payload) as {
+      branch: { expires_at?: string };
+    };
+    expect(branch.expires_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    return Date.parse(branch.expires_at ?? "");
+  }
+
+  it("sets expires_at the configured number of hours ahead", () => {
+    const before = Date.now();
+    const { curlCalls } = create(
+      { POST: [created()] },
+      { BRANCH_EXPIRY_HOURS: "5" },
+    );
+    const hoursAhead = (sentExpiry(curlCalls[0]) - before) / 3_600_000;
+    expect(hoursAhead).toBeGreaterThan(4.99);
+    expect(hoursAhead).toBeLessThan(5.01);
+  });
+
+  it("keeps expires_at alongside parent_id when forking", () => {
+    const listing = `200 ${JSON.stringify({ branches: [{ id: "br-exact", name: "e2e" }] })}`;
+    const { curlCalls } = create(
+      { GET: [listing], POST: [created()] },
+      { PARENT_BRANCH_NAME: "e2e" },
+    );
+    expect(curlCalls[1]).toContain('"parent_id":"br-exact"');
+    sentExpiry(curlCalls[1]);
+  });
+
+  it("sends one expires_at on every retry attempt", () => {
+    const { curlCalls } = create({ POST: ["fail", created()] });
+    expect(sentExpiry(curlCalls[1])).toBe(sentExpiry(curlCalls[0]));
   });
 
   it("retries a transport failure and then succeeds with the same name", () => {
@@ -255,6 +291,10 @@ describe("e2e-neon create step", () => {
     expect(result.status).toBe(1);
     expect(result.curlCalls).toHaveLength(2);
     expect(result.stdout).toContain("may exist without a recorded id");
+    expect(result.stdout).toMatch(
+      /Neon will delete it by itself at \d{4}-\d{2}-\d{2}T[\d:]+Z \(3h after creation\)/,
+    );
+    expect(result.stdout).not.toContain("manual cleanup");
   });
 
   it("remembers a lost response when a later attempt fails for another reason", () => {
@@ -544,12 +584,33 @@ describe("e2e-neon delete step", () => {
 describe("e2e-neon validate step", () => {
   const script = stepScript("Validate inputs");
 
-  function validate(parentBranch: string): number {
+  function validate(parentBranch: string, expiryHours = "3"): number {
     return runScript({
       script,
-      environment: { PARENT_BRANCH_NAME: parentBranch },
+      environment: {
+        PARENT_BRANCH_NAME: parentBranch,
+        BRANCH_EXPIRY_HOURS: expiryHours,
+      },
     }).status;
   }
+
+  it.each(["1", "3", "720"])("accepts branch-expiry-hours %j", (hours) => {
+    expect(validate("", hours)).toBe(0);
+  });
+
+  it.each([
+    "",
+    "0",
+    "721",
+    "-1",
+    "1.5",
+    "3h",
+    "0720",
+    "100000000000000000000",
+    "$(id)",
+  ])("rejects branch-expiry-hours %j", (hours) => {
+    expect(validate("", hours)).toBe(1);
+  });
 
   it.each(["", "e2e", "release/1.0", "feature_x-2"])(
     "accepts %j",
