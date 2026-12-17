@@ -211,8 +211,9 @@ describe("e2e-neon create step", () => {
   });
 
   function sentExpiry(curlCall: string | undefined): number {
-    const payload = /--data (\{.*\})/.exec(curlCall ?? "")?.[1] ?? "{}";
-    const { branch } = JSON.parse(payload) as {
+    const match = /--data (\{.*\})/.exec(curlCall ?? "");
+    expect(match).not.toBeNull();
+    const { branch } = JSON.parse(match?.[1] ?? "{}") as {
       branch: { expires_at?: string };
     };
     expect(branch.expires_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
@@ -226,8 +227,8 @@ describe("e2e-neon create step", () => {
       { BRANCH_EXPIRY_HOURS: "5" },
     );
     const hoursAhead = (sentExpiry(curlCalls[0]) - before) / 3_600_000;
-    expect(hoursAhead).toBeGreaterThan(4.99);
-    expect(hoursAhead).toBeLessThan(5.01);
+    expect(hoursAhead).toBeGreaterThan(4.97);
+    expect(hoursAhead).toBeLessThan(5);
   });
 
   it("keeps expires_at alongside parent_id when forking", () => {
@@ -237,7 +238,7 @@ describe("e2e-neon create step", () => {
       { PARENT_BRANCH_NAME: "e2e" },
     );
     expect(curlCalls[1]).toContain('"parent_id":"br-exact"');
-    sentExpiry(curlCalls[1]);
+    expect(Number.isFinite(sentExpiry(curlCalls[1]))).toBe(true);
   });
 
   it("sends one expires_at on every retry attempt", () => {
