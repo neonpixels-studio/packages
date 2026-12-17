@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertNoUnsafeScriptSources,
   buildCspHeaders,
+  isReportOnlyEnabled,
 } from "../shared/lib/csp.ts";
 
 const CLERK_KEY = `pk_test_${Buffer.from("clerk.example.invalid$").toString("base64")}`;
@@ -10,12 +11,14 @@ const NONCE = "YWJjZGVmZ2hpamtsbW5vcA==";
 function config(overrides: {
   directives?: Record<string, string[]>;
   reportEndpoint?: string;
+  reportOnly?: boolean;
   public?: Record<string, unknown>;
 }) {
   return {
     csp: {
       directives: overrides.directives ?? {},
       reportEndpoint: overrides.reportEndpoint ?? "",
+      reportOnly: overrides.reportOnly ?? false,
     },
     public: overrides.public ?? {},
   };
@@ -144,6 +147,71 @@ describe("buildCspHeaders", () => {
     const without = buildCspHeaders(config({}), { development: false });
     expect(Object.keys(without)).toEqual(["Content-Security-Policy"]);
   });
+});
+
+describe("buildCspHeaders report-only mode", () => {
+  const ENFORCED = "Content-Security-Policy";
+  const REPORT_ONLY = "Content-Security-Policy-Report-Only";
+
+  it("sends the enforced header only, by default", () => {
+    const headers = buildCspHeaders(config({}), { development: false });
+    expect(Object.keys(headers)).toEqual([ENFORCED]);
+  });
+
+  it("sends the report-only header and never the enforced one", () => {
+    const headers = buildCspHeaders(config({ reportOnly: true }), {
+      development: false,
+    });
+    expect(Object.keys(headers)).toEqual([REPORT_ONLY]);
+  });
+
+  it("sends the same policy in both modes, nonce included", () => {
+    const options = { development: false, nonce: NONCE };
+    const enforced = buildCspHeaders(config({}), options);
+    const reportOnly = buildCspHeaders(config({ reportOnly: true }), options);
+    expect(reportOnly[REPORT_ONLY]).toBe(enforced[ENFORCED]);
+    expect(reportOnly[REPORT_ONLY]).toContain(`'nonce-${NONCE}'`);
+  });
+
+  it("keeps reporting identical in both modes", () => {
+    const settings = { reportEndpoint: "/csp-report" };
+    const enforced = buildCspHeaders(config(settings), { development: false });
+    const reportOnly = buildCspHeaders(
+      config({ ...settings, reportOnly: true }),
+      {
+        development: false,
+      },
+    );
+    expect(Object.keys(reportOnly).sort()).toEqual(
+      [REPORT_ONLY, "Reporting-Endpoints"].sort(),
+    );
+    expect(reportOnly[REPORT_ONLY]).toContain("report-uri /csp-report");
+    expect(reportOnly[REPORT_ONLY]).toBe(enforced[ENFORCED]);
+    expect(reportOnly["Reporting-Endpoints"]).toBe(
+      enforced["Reporting-Endpoints"],
+    );
+  });
+
+  it("enforces when the flag is missing from the runtime config", () => {
+    const headers = buildCspHeaders(
+      { csp: { directives: {}, reportEndpoint: "" }, public: {} } as never,
+      { development: false },
+    );
+    expect(Object.keys(headers)).toEqual([ENFORCED]);
+  });
+});
+
+describe("isReportOnlyEnabled", () => {
+  it.each([["true"], ["TRUE"], [" 1 "]])("enables for %j", (value) => {
+    expect(isReportOnlyEnabled(value)).toBe(true);
+  });
+
+  it.each([[undefined], [""], ["false"], ["0"], ["yes"]])(
+    "stays enforced for %j",
+    (value) => {
+      expect(isReportOnlyEnabled(value)).toBe(false);
+    },
+  );
 });
 
 describe("assertNoUnsafeScriptSources", () => {

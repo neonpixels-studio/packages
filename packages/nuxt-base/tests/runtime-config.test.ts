@@ -12,12 +12,21 @@ describe("buildRuntimeConfig", () => {
   it("returns empty strings when nothing is set", () => {
     expect(buildRuntimeConfig({})).toEqual({
       databaseUrl: "",
-      csp: { directives: {}, reportEndpoint: "" },
+      csp: { directives: {}, reportEndpoint: "", reportOnly: false },
       public: {
         siteUrl: "",
         sentry: { dsn: "", environment: "development", scrubPatterns: [] },
       },
     });
+  });
+
+  it("reads csp.reportOnly from NUXT_CSP_REPORT_ONLY", () => {
+    expect(
+      buildRuntimeConfig({ NUXT_CSP_REPORT_ONLY: "true" }).csp.reportOnly,
+    ).toBe(true);
+    expect(
+      buildRuntimeConfig({ NUXT_CSP_REPORT_ONLY: "false" }).csp.reportOnly,
+    ).toBe(false);
   });
 
   it("prefers E2E_DATABASE_URL over DATABASE_URL", () => {

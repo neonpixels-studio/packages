@@ -46,6 +46,7 @@ Every value the layer sets can still be overridden in your own `nuxt.config.ts`.
 | `sentry.sourcemaps.filesToDeleteAfterUpload`                                      | `["dist/**/*.map"]`, so a failed upload never leaves source maps in Netlify's publish directory (`dist`) |
 | `runtimeConfig.databaseUrl`                                                       | `E2E_DATABASE_URL`, else `DATABASE_URL`, else `""`                                                       |
 | `runtimeConfig.csp.directives`, `runtimeConfig.csp.reportEndpoint`                | `{}`, `""` (see Content-Security-Policy)                                                                 |
+| `runtimeConfig.csp.reportOnly`                                                    | `NUXT_CSP_REPORT_ONLY` (`true` or `1`), else `false` (see Content-Security-Policy)                       |
 | `runtimeConfig.public.siteUrl`                                                    | `NUXT_PUBLIC_SITE_URL`, else `""`                                                                        |
 | `runtimeConfig.public.sentry.dsn`                                                 | `SENTRY_DSN`, else `""`                                                                                  |
 | `runtimeConfig.public.sentry.environment`                                         | `resolveSentryEnvironment()` from `@neon-pixels/sentry`, using Netlify's `CONTEXT`                       |
@@ -86,6 +87,18 @@ export default defineNuxtConfig({
 An app directive that allows `'unsafe-inline'` or `'unsafe-eval'` in `script-src` (or `script-src-elem` or `script-src-attr`) fails the build with a message naming the directive. `style-src` is not checked.
 
 Set `runtimeConfig.csp.reportEndpoint` to a path or https URL to turn reporting on. It adds `report-uri`, `report-to`, and the `Reporting-Endpoints` header. The layer ships no report route: the app keeps its own.
+
+### Report-only mode
+
+Set `NUXT_CSP_REPORT_ONLY=true` (or `runtimeConfig.csp.reportOnly: true`) to send the same nonce policy as `Content-Security-Policy-Report-Only` instead of `Content-Security-Policy`. The two headers are never sent together. The policy, the nonce, and the reporting settings (`reportEndpoint`, `Reporting-Endpoints`) are identical in both modes. It defaults to `false`, so an app that does not set it stays enforced. Like the other values in the table above, the environment variable is read when the config loads, so it is fixed at build time on Netlify.
+
+To move from report-only to enforced:
+
+1. Set `runtimeConfig.csp.reportEndpoint` and keep report-only on while you read the reports from real traffic.
+2. Add a source to `runtimeConfig.csp.directives` for each legitimate violation, and redeploy until the reports are quiet.
+3. Remove `NUXT_CSP_REPORT_ONLY` (or set it to `false`) and redeploy. The next response carries `Content-Security-Policy`.
+
+A report-only policy blocks nothing, so inline script that lacks the nonce keeps running until you enforce.
 
 ### What an adopting app deletes
 

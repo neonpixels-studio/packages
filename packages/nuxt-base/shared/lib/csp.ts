@@ -7,6 +7,8 @@ import {
 } from "@neon-pixels/security";
 
 export const CSP_HEADER = "Content-Security-Policy";
+// @neon-pixels/security keeps its report-only header name private, so the layer names it here.
+export const REPORT_ONLY_HEADER = "Content-Security-Policy-Report-Only";
 export const REPORTING_ENDPOINTS_HEADER = "Reporting-Endpoints";
 
 // Each of these governs inline script (elements or event-handler attributes), so any one can open the page to injected script.
@@ -16,6 +18,7 @@ const FORBIDDEN_SCRIPT_SOURCES = ["'unsafe-inline'", "'unsafe-eval'"];
 export type LayerCspConfig = {
   directives: CspDirectives;
   reportEndpoint: string;
+  reportOnly: boolean;
 };
 
 type RuntimeConfigShape = {
@@ -127,17 +130,28 @@ export function buildCspHeaders(
     appDirectives,
   );
   const policy = buildContentSecurityPolicy(directives);
+  const policyHeader =
+    config.csp?.reportOnly === true ? REPORT_ONLY_HEADER : CSP_HEADER;
   const reportEndpoint = config.csp?.reportEndpoint;
   if (!reportEndpoint) {
-    return { [CSP_HEADER]: policy };
+    return { [policyHeader]: policy };
   }
   const reporting = withReporting(policy, { endpoint: reportEndpoint });
   return {
-    [CSP_HEADER]: reporting.policy,
+    [policyHeader]: reporting.policy,
     [REPORTING_ENDPOINTS_HEADER]: reporting.reportingEndpoints,
   };
 }
 
+const REPORT_ONLY_ENABLED_VALUES = ["true", "1"];
+
+/** Build-time read of `NUXT_CSP_REPORT_ONLY`; anything but "true" or "1" keeps the policy enforced. */
+export function isReportOnlyEnabled(value: string | undefined): boolean {
+  return REPORT_ONLY_ENABLED_VALUES.includes(
+    (value ?? "").trim().toLowerCase(),
+  );
+}
+
 export function buildDefaultCspConfig(): LayerCspConfig {
-  return { directives: {}, reportEndpoint: "" };
+  return { directives: {}, reportEndpoint: "", reportOnly: false };
 }
