@@ -25,6 +25,9 @@ describe("buildRuntimeConfig", () => {
       buildRuntimeConfig({ NUXT_CSP_REPORT_ONLY: "true" }).csp.reportOnly,
     ).toBe(true);
     expect(
+      buildRuntimeConfig({ NUXT_CSP_REPORT_ONLY: "1" }).csp.reportOnly,
+    ).toBe(true);
+    expect(
       buildRuntimeConfig({ NUXT_CSP_REPORT_ONLY: "false" }).csp.reportOnly,
     ).toBe(false);
   });

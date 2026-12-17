@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   assertNoUnsafeScriptSources,
+  CSP_HEADER,
+  REPORTING_ENDPOINTS_HEADER,
+  REPORT_ONLY_HEADER,
   buildCspHeaders,
   isReportOnlyEnabled,
 } from "../shared/lib/csp.ts";
@@ -141,7 +144,7 @@ describe("buildCspHeaders", () => {
     expect(withEndpoint["Content-Security-Policy"]).toContain(
       "report-uri /csp-report",
     );
-    expect(withEndpoint["Reporting-Endpoints"]).toBe(
+    expect(withEndpoint[REPORTING_ENDPOINTS]).toBe(
       'csp-endpoint="/csp-report"',
     );
     const without = buildCspHeaders(config({}), { development: false });
@@ -150,8 +153,9 @@ describe("buildCspHeaders", () => {
 });
 
 describe("buildCspHeaders report-only mode", () => {
-  const ENFORCED = "Content-Security-Policy";
-  const REPORT_ONLY = "Content-Security-Policy-Report-Only";
+  const ENFORCED = CSP_HEADER;
+  const REPORT_ONLY = REPORT_ONLY_HEADER;
+  const REPORTING_ENDPOINTS = REPORTING_ENDPOINTS_HEADER;
 
   it("sends the enforced header only, by default", () => {
     const headers = buildCspHeaders(config({}), { development: false });
@@ -183,13 +187,11 @@ describe("buildCspHeaders report-only mode", () => {
       },
     );
     expect(Object.keys(reportOnly).sort()).toEqual(
-      [REPORT_ONLY, "Reporting-Endpoints"].sort(),
+      [REPORT_ONLY, REPORTING_ENDPOINTS].sort(),
     );
     expect(reportOnly[REPORT_ONLY]).toContain("report-uri /csp-report");
     expect(reportOnly[REPORT_ONLY]).toBe(enforced[ENFORCED]);
-    expect(reportOnly["Reporting-Endpoints"]).toBe(
-      enforced["Reporting-Endpoints"],
-    );
+    expect(reportOnly[REPORTING_ENDPOINTS]).toBe(enforced[REPORTING_ENDPOINTS]);
   });
 
   it("treats a runtime-parsed 1 as report-only", () => {
@@ -209,19 +211,14 @@ describe("buildCspHeaders report-only mode", () => {
 });
 
 describe("isReportOnlyEnabled", () => {
-  it.each([[true], [1]])("enables for the runtime-parsed %j", (value) => {
-    expect(isReportOnlyEnabled(value)).toBe(true);
-  });
+  it.each([[true], [1], ["true"], ["TRUE"], [" 1 "]])(
+    "enables for %j",
+    (value) => {
+      expect(isReportOnlyEnabled(value)).toBe(true);
+    },
+  );
 
-  it.each([[false], [0], [null]])("stays enforced for %j", (value) => {
-    expect(isReportOnlyEnabled(value)).toBe(false);
-  });
-
-  it.each([["true"], ["TRUE"], [" 1 "]])("enables for %j", (value) => {
-    expect(isReportOnlyEnabled(value)).toBe(true);
-  });
-
-  it.each([[undefined], [""], ["false"], ["0"], ["yes"]])(
+  it.each([[false], [0], [null], [undefined], [""], ["false"], ["0"], ["yes"]])(
     "stays enforced for %j",
     (value) => {
       expect(isReportOnlyEnabled(value)).toBe(false);
