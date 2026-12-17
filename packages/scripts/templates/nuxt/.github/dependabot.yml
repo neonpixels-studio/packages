@@ -18,8 +18,8 @@ updates:
       # Dependabot assigns a dependency to the first group that matches it. The
       # `repo-groups` section sits after the shared-packages group and before
       # `minor-and-patch` on purpose: a group of your own that takes every
-      # update type (for example `vitest` with `@vitest/*`, so a major bump
-      # moves them together) claims its packages before `minor-and-patch` can
+      # update type (for example `eslint` with `typescript-eslint`, so a major
+      # bump moves them together) claims its packages before `minor-and-patch` can
       # split them. A version-update group placed after `minor-and-patch` only
       # receives major bumps. Add `applies-to: security-updates` twins here for security PRs.
       # Do not list packages the groups below already own (`vitest`, `@vitest/*`,

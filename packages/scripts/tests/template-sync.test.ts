@@ -283,25 +283,25 @@ function syncWithRepositorySections(stack: string): void {
   editDependabot(withRepositorySections);
 }
 
+const EXPECTED_GROUPS: Record<string, string[]> = {
+  nuxt: [
+    "neon-pixels",
+    "vitest",
+    "vitest-security",
+    "pinia",
+    "pinia-security",
+    "minor-and-patch",
+  ],
+  vitepress: [
+    "neon-pixels",
+    "minor-and-patch",
+    "vite-vitepress",
+    "vite-vitepress-security",
+  ],
+};
+
 function expectedGroups(stack: string): string[] {
-  if (stack === "nuxt") {
-    return [
-      "neon-pixels",
-      "vitest",
-      "vitest-security",
-      "pinia",
-      "pinia-security",
-      "minor-and-patch",
-    ];
-  }
-  return stack === "vitepress"
-    ? [
-        "neon-pixels",
-        "minor-and-patch",
-        "vite-vitepress",
-        "vite-vitepress-security",
-      ]
-    : ["neon-pixels", "minor-and-patch"];
+  return EXPECTED_GROUPS[stack] ?? ["neon-pixels", "minor-and-patch"];
 }
 
 function expectNuxtGroups(groups: ReturnType<typeof npmEntry>["groups"]): void {
@@ -374,6 +374,25 @@ describe("dependabot repository sections", () => {
       });
     },
   );
+
+  it("keeps everything but the groups identical across stacks", () => {
+    const [first, ...others] = STACKS.map((stack) => {
+      sync(["--stack", stack]);
+      const config = parse(read(DEPENDABOT_PATH)) as {
+        updates: DependabotEntry[];
+      };
+      const [npm, ...rest] = config.updates;
+      return {
+        npm: { ...npm, groups: undefined },
+        neonPixels: npm?.groups["neon-pixels"],
+        minorAndPatch: npm?.groups["minor-and-patch"],
+        rest,
+      };
+    });
+    for (const other of others) {
+      expect(other).toEqual(first);
+    }
+  });
 
   it("groups vitest with @vitest/* in every template that groups vitest", () => {
     const templates = readdirSync(TEMPLATES_ROOT).map((directory) =>
