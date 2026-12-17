@@ -33,21 +33,48 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function toEntry(subpath: string, target: unknown): ExportEntry {
+function stringLeaves(target: unknown): string[] {
   if (typeof target === "string") {
-    return { subpath, files: [target] };
+    return [target];
   }
   if (!isRecord(target)) {
-    return { subpath, files: [] };
+    return [];
+  }
+  return Object.values(target).flatMap(stringLeaves);
+}
+
+/** The first string under one of the condition names, searching nested conditions. */
+function findCondition(target: unknown, names: string[]): string | undefined {
+  if (!isRecord(target)) {
+    return undefined;
+  }
+  for (const name of names) {
+    const direct = stringValue(target[name]);
+    if (direct) {
+      return direct;
+    }
+  }
+  for (const nested of Object.values(target)) {
+    const found = findCondition(nested, names);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+function toEntry(subpath: string, target: unknown): ExportEntry {
+  const files = stringLeaves(target);
+  if (typeof target === "string") {
+    return { subpath, files };
   }
 
-  const typesFile = stringValue(target.types);
-  const runtimeFile = stringValue(target.default) ?? stringValue(target.import);
+  const typesFile = findCondition(target, ["types"]);
+  const runtimeFile = findCondition(target, ["default", "import"]);
   const importFile =
     runtimeFile && COMPILED_JS_PATTERN.test(runtimeFile)
       ? runtimeFile
       : undefined;
-  const files = [typesFile, runtimeFile].filter((file) => file !== undefined);
   return {
     subpath,
     files,
@@ -61,9 +88,14 @@ export function exportEntries(exportsField: unknown): ExportEntry[] {
   if (!isRecord(exportsField)) {
     return [];
   }
-  return Object.entries(exportsField)
+  const entries = Object.entries(exportsField)
     .filter(([subpath]) => subpath.startsWith(".") && !subpath.includes("*"))
     .map(([subpath, target]) => toEntry(subpath, target));
+  const unreadable = entries.find((entry) => entry.files.length === 0);
+  if (unreadable) {
+    throw new Error(`Export "${unreadable.subpath}" points at no file.`);
+  }
+  return entries;
 }
 
 /** The specifier an app writes: "@scope/name" for ".", else "@scope/name/sub". */
@@ -83,4 +115,52 @@ export function typecheckSource(specifiers: string[]): string {
   );
   const usage = specifiers.map((_, index) => `entry${index}`);
   return `${imports.join("\n")}\n\nexport const entries = [${usage.join(", ")}];\n`;
+}
+
+export interface PackedPackage {
+  name: string;
+  entries: ExportEntry[];
+  peerDependencies: Record<string, string>;
+}
+
+function checkedPackages(packages: PackedPackage[]): PackedPackage[] {
+  return packages.filter(
+    (packed) => !SOURCE_EXPORT_PACKAGES.includes(packed.name),
+  );
+}
+
+function specifiersWhere(
+  packages: PackedPackage[],
+  hasFile: (entry: ExportEntry) => boolean,
+): string[] {
+  return checkedPackages(packages).flatMap((packed) =>
+    packed.entries
+      .filter(hasFile)
+      .map((entry) => specifierFor(packed.name, entry.subpath)),
+  );
+}
+
+/** Entries Node can import: compiled JavaScript, in packages not on the source list. */
+export function importSpecifiers(packages: PackedPackage[]): string[] {
+  return specifiersWhere(packages, (entry) => entry.importFile !== undefined);
+}
+
+/** Entries with a declaration file, in packages not on the source list. */
+export function typedSpecifiers(packages: PackedPackage[]): string[] {
+  return specifiersWhere(packages, (entry) => entry.typesFile !== undefined);
+}
+
+/**
+ * Peers of every package except the tarballs under test. Optional peers are
+ * not installed automatically, but an entry that needs one (a plugin, a test
+ * helper) cannot be imported without it; an app using that entry installs it.
+ */
+export function externalPeerDependencies(
+  packages: PackedPackage[],
+): Record<string, string> {
+  const siblings = new Set(packages.map((packed) => packed.name));
+  const peers = packages.flatMap((packed) =>
+    Object.entries(packed.peerDependencies),
+  );
+  return Object.fromEntries(peers.filter(([name]) => !siblings.has(name)));
 }

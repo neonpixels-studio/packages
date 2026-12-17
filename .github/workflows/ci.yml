@@ -87,7 +87,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dry-run"
           node scripts/release/check-tarballs.ts "$RUNNER_TEMP/dry-run" --require-tarballs
       - name: Install the tarballs and import every entry
-        run: node scripts/release/check-tarball-imports.ts "$RUNNER_TEMP/dry-run"
+        run: node scripts/release/check-tarball-imports.ts "$RUNNER_TEMP/dry-run" "$RUNNER_TEMP/tarball-imports"
       - name: Publish dry run
         run: node scripts/release/dry-run-packed.ts "$RUNNER_TEMP/dry-run"
 
