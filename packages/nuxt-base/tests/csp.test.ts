@@ -141,9 +141,7 @@ describe("buildCspHeaders", () => {
       config({ reportEndpoint: "/csp-report" }),
       { development: false },
     );
-    expect(withEndpoint["Content-Security-Policy"]).toContain(
-      "report-uri /csp-report",
-    );
+    expect(withEndpoint[CSP_HEADER]).toContain("report-uri /csp-report");
     expect(withEndpoint[REPORTING_ENDPOINTS_HEADER]).toBe(
       'csp-endpoint="/csp-report"',
     );

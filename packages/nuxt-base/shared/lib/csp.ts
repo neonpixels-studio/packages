@@ -147,8 +147,9 @@ export function buildCspHeaders(
 
 /**
  * Parses `csp.reportOnly`: the build-time `NUXT_CSP_REPORT_ONLY` string, or the
- * value Nitro writes over it at runtime, which parses "1" to a number. Only
- * `true` and "true"/"1" enable report-only; anything else stays enforced.
+ * value Nitro writes over it at runtime, which parses "1" to a number. `true`,
+ * `1`, and the strings "true"/"1" (any case, surrounding whitespace ignored)
+ * enable report-only; anything else stays enforced.
  */
 export function isReportOnlyEnabled(value: unknown): boolean {
   return REPORT_ONLY_ENABLED_VALUES.includes(
