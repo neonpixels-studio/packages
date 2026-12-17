@@ -269,10 +269,39 @@ describe("verifySessionToken rejection logging", () => {
     reject(TokenVerificationErrorReason.TokenInvalid);
     const verifySessionToken = await load();
     await verifySessionToken(token);
+    expect(console.warn).toHaveBeenCalledTimes(1);
     const output = JSON.stringify(vi.mocked(console.warn).mock.calls);
     expect(output).not.toContain(token);
     expect(output).not.toContain(secretKey);
     expect(output).not.toContain("JWT-KEY-MARKER");
+  });
+
+  it("names the JWT key variable for a key reason when a JWT key is set", async () => {
+    stubNitro({ jwtKey: "pem" });
+    reject(TokenVerificationErrorReason.TokenInvalidSignature);
+    const verifySessionToken = await load();
+    await verifySessionToken("t");
+    const message = String(vi.mocked(console.warn).mock.calls[0]?.[0]);
+    expect(message).toContain("NUXT_CLERK_JWT_KEY");
+    expect(message).not.toContain("NUXT_CLERK_SECRET_KEY");
+  });
+
+  it("gives the clock hint for an expired token", async () => {
+    stubNitro();
+    reject(TokenVerificationErrorReason.TokenExpired);
+    const verifySessionToken = await load();
+    await verifySessionToken("t");
+    expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain("clock skew");
+  });
+
+  it("gives the generic hint for an unmapped reason", async () => {
+    stubNitro();
+    reject(TokenVerificationErrorReason.TokenInvalid);
+    const verifySessionToken = await load();
+    await verifySessionToken("t");
+    expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain(
+      "(token-invalid); the token is malformed",
+    );
   });
 
   it("does not warn on an outage and keeps the 503", async () => {
