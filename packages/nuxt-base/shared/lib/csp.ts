@@ -130,8 +130,9 @@ export function buildCspHeaders(
     appDirectives,
   );
   const policy = buildContentSecurityPolicy(directives);
-  const policyHeader =
-    config.csp?.reportOnly === true ? REPORT_ONLY_HEADER : CSP_HEADER;
+  const policyHeader = isReportOnlyEnabled(config.csp?.reportOnly)
+    ? REPORT_ONLY_HEADER
+    : CSP_HEADER;
   const reportEndpoint = config.csp?.reportEndpoint;
   if (!reportEndpoint) {
     return { [policyHeader]: policy };
@@ -145,10 +146,16 @@ export function buildCspHeaders(
 
 const REPORT_ONLY_ENABLED_VALUES = ["true", "1"];
 
-/** Build-time read of `NUXT_CSP_REPORT_ONLY`; anything but "true" or "1" keeps the policy enforced. */
-export function isReportOnlyEnabled(value: string | undefined): boolean {
+/**
+ * Parses `csp.reportOnly`: the build-time `NUXT_CSP_REPORT_ONLY` string, or the
+ * value Nitro writes over it at runtime, which parses "1" to a number. Only
+ * `true` and "true"/"1" enable report-only; anything else stays enforced.
+ */
+export function isReportOnlyEnabled(value: unknown): boolean {
   return REPORT_ONLY_ENABLED_VALUES.includes(
-    (value ?? "").trim().toLowerCase(),
+    String(value ?? "")
+      .trim()
+      .toLowerCase(),
   );
 }
 

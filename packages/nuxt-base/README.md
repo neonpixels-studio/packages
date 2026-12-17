@@ -90,7 +90,7 @@ Set `runtimeConfig.csp.reportEndpoint` to a path or https URL to turn reporting 
 
 ### Report-only mode
 
-Set `NUXT_CSP_REPORT_ONLY=true` (or `runtimeConfig.csp.reportOnly: true`) to send the same nonce policy as `Content-Security-Policy-Report-Only` instead of `Content-Security-Policy`. The two headers are never sent together. The policy, the nonce, and the reporting settings (`reportEndpoint`, `Reporting-Endpoints`) are identical in both modes. It defaults to `false`, so an app that does not set it stays enforced. Like the other values in the table above, the environment variable is read when the config loads, so it is fixed at build time on Netlify.
+Set `NUXT_CSP_REPORT_ONLY=true` (or `runtimeConfig.csp.reportOnly: true`) to send the same nonce policy as `Content-Security-Policy-Report-Only` instead of `Content-Security-Policy`. The two headers are never sent together. The policy, the nonce, and the reporting settings (`reportEndpoint`, `Reporting-Endpoints`) are identical in both modes. It defaults to `false`, so an app that does not set it stays enforced. The environment variable is read when the config loads, and Nuxt also applies `NUXT_*` variables to the runtime config where the server's environment has them, so a value set there takes precedence over the build-time one. On Netlify, set it before the build and redeploy to change it.
 
 To move from report-only to enforced:
 

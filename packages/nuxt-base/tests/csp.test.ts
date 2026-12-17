@@ -192,6 +192,13 @@ describe("buildCspHeaders report-only mode", () => {
     );
   });
 
+  it("treats a runtime-parsed 1 as report-only", () => {
+    const headers = buildCspHeaders(config({ reportOnly: 1 as never }), {
+      development: false,
+    });
+    expect(Object.keys(headers)).toEqual([REPORT_ONLY]);
+  });
+
   it("enforces when the flag is missing from the runtime config", () => {
     const headers = buildCspHeaders(
       { csp: { directives: {}, reportEndpoint: "" }, public: {} } as never,
@@ -202,6 +209,14 @@ describe("buildCspHeaders report-only mode", () => {
 });
 
 describe("isReportOnlyEnabled", () => {
+  it.each([[true], [1]])("enables for the runtime-parsed %j", (value) => {
+    expect(isReportOnlyEnabled(value)).toBe(true);
+  });
+
+  it.each([[false], [0], [null]])("stays enforced for %j", (value) => {
+    expect(isReportOnlyEnabled(value)).toBe(false);
+  });
+
   it.each([["true"], ["TRUE"], [" 1 "]])("enables for %j", (value) => {
     expect(isReportOnlyEnabled(value)).toBe(true);
   });
