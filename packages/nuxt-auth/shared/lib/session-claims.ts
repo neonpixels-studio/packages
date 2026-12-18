@@ -31,7 +31,9 @@ export const REJECTED_CREDENTIAL_REASONS: ReadonlySet<string> = new Set([
   TokenVerificationErrorReason.JWKKidMismatch,
 ]);
 
-export function isRejectedCredential(error: unknown): boolean {
+export function isRejectedCredential(
+  error: unknown,
+): error is TokenVerificationError {
   return (
     error instanceof TokenVerificationError &&
     REJECTED_CREDENTIAL_REASONS.has(error.reason)

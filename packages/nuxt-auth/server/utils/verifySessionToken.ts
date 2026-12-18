@@ -1,4 +1,5 @@
 import { verifyToken } from "@clerk/backend";
+import { TokenVerificationErrorReason } from "@clerk/backend/errors";
 import {
   AuthHttpError,
   HTTP_INTERNAL_SERVER_ERROR,
@@ -43,9 +44,67 @@ function unavailable(error: unknown): AuthHttpError {
   );
 }
 
+const SECRET_KEY_HINT =
+  "check that NUXT_CLERK_SECRET_KEY belongs to the same Clerk instance that issued the token";
+const AUTHORIZED_PARTIES_HINT =
+  "check that NUXT_PUBLIC_SITE_URL (the source of the authorized parties) matches the site origin";
+const JWT_KEY_HINT =
+  "check that NUXT_CLERK_JWT_KEY is the public key of the Clerk instance that issued the token";
+const CLOCK_HINT = "usually routine; persistent failures point at clock skew";
+
+const REJECTION_HINTS: Readonly<
+  Partial<Record<TokenVerificationErrorReason, string>>
+> = {
+  [TokenVerificationErrorReason.TokenInvalidAuthorizedParties]:
+    AUTHORIZED_PARTIES_HINT,
+  [TokenVerificationErrorReason.TokenExpired]: CLOCK_HINT,
+  [TokenVerificationErrorReason.TokenNotActiveYet]: CLOCK_HINT,
+  [TokenVerificationErrorReason.TokenIatInTheFuture]: CLOCK_HINT,
+};
+
+const KEY_REJECTION_REASONS: ReadonlySet<TokenVerificationErrorReason> =
+  new Set([
+    TokenVerificationErrorReason.TokenInvalidSignature,
+    TokenVerificationErrorReason.JWKKidMismatch,
+  ]);
+
+const DEFAULT_REJECTION_HINT = "the token is malformed or failed verification";
+
+const loggedRejectionReasons = new Set<TokenVerificationErrorReason>();
+
+function keyHint(usesJwtKey: boolean): string {
+  return usesJwtKey ? JWT_KEY_HINT : SECRET_KEY_HINT;
+}
+
+function hintFor(
+  reason: TokenVerificationErrorReason,
+  usesJwtKey: boolean,
+): string {
+  if (KEY_REJECTION_REASONS.has(reason)) {
+    return keyHint(usesJwtKey);
+  }
+  return REJECTION_HINTS[reason] ?? DEFAULT_REJECTION_HINT;
+}
+
+// Logs the Clerk reason and a config hint, never the token or a key.
+function logRejectionOnce(
+  reason: TokenVerificationErrorReason,
+  usesJwtKey: boolean,
+): void {
+  if (loggedRejectionReasons.has(reason)) {
+    return;
+  }
+  loggedRejectionReasons.add(reason);
+  const hint = hintFor(reason, usesJwtKey);
+  console.warn(
+    `Clerk session token rejected (${reason}); ${hint}. Logged once per reason per process.`,
+  );
+}
+
 // A rejected credential is `null`; anything else is an outage.
-function rejectedOrUnavailable(error: unknown): null {
+function rejectedOrUnavailable(error: unknown, usesJwtKey: boolean): null {
   if (isRejectedCredential(error)) {
+    logRejectionOnce(error.reason, usesJwtKey);
     return null;
   }
   throw unavailable(error);
@@ -53,7 +112,10 @@ function rejectedOrUnavailable(error: unknown): null {
 
 async function verifyClaims(token: string): Promise<SessionClaims | null> {
   const options = buildVerifyOptions();
-  const claims = await verifyToken(token, options).catch(rejectedOrUnavailable);
+  const usesJwtKey = Boolean(options.jwtKey);
+  const claims = await verifyToken(token, options).catch((error: unknown) =>
+    rejectedOrUnavailable(error, usesJwtKey),
+  );
   return claims ? readSessionClaims(claims) : null;
 }
 
