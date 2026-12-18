@@ -126,6 +126,10 @@ describe("copying templates", () => {
     sync(["--stack", "nuxt"]);
     expect(read(".husky/pre-push")).toContain("npx nuxt prepare");
     expect(read(".github/dependabot.yml")).not.toContain("vite-vitepress");
+    expect(read(".github/dependabot.yml")).toContain("@pinia/nuxt");
+
+    sync(["--stack", "node"]);
+    expect(read(".github/dependabot.yml")).not.toContain("@pinia/nuxt");
 
     sync(["--stack", "vitepress"]);
     expect(read(".husky/pre-push")).not.toContain("nuxt prepare");
@@ -279,16 +283,55 @@ function syncWithRepositorySections(stack: string): void {
   editDependabot(withRepositorySections);
 }
 
+const EXPECTED_GROUPS: Record<string, string[]> = {
+  nuxt: [
+    "neon-pixels",
+    "vitest",
+    "vitest-security",
+    "pinia",
+    "pinia-security",
+    "minor-and-patch",
+  ],
+  vitepress: [
+    "neon-pixels",
+    "minor-and-patch",
+    "vite-vitepress",
+    "vite-vitepress-security",
+  ],
+};
+
 function expectedGroups(stack: string): string[] {
-  return stack === "vitepress"
-    ? [
-        "neon-pixels",
-        "minor-and-patch",
-        "vite-vitepress",
-        "vite-vitepress-security",
-      ]
-    : ["neon-pixels", "minor-and-patch"];
+  return EXPECTED_GROUPS[stack] ?? ["neon-pixels", "minor-and-patch"];
 }
+
+function expectGroupWithSecurityTwin(
+  groups: DependabotEntry["groups"],
+  name: string,
+  patterns: string[],
+): void {
+  expect(groups[name]).toEqual({ patterns });
+  expect(groups[`${name}-security`]).toEqual({
+    "applies-to": "security-updates",
+    patterns,
+  });
+}
+
+function expectNuxtGroups(groups: DependabotEntry["groups"]): void {
+  expectGroupWithSecurityTwin(groups, "vitest", ["vitest", "@vitest/*"]);
+  expectGroupWithSecurityTwin(groups, "pinia", ["pinia", "@pinia/nuxt"]);
+}
+
+function expectVitepressGroups(groups: DependabotEntry["groups"]): void {
+  expectGroupWithSecurityTwin(groups, "vite-vitepress", VITE_GROUP_PATTERNS);
+}
+
+const STACK_GROUP_CHECKS: Record<
+  string,
+  (groups: DependabotEntry["groups"]) => void
+> = {
+  nuxt: expectNuxtGroups,
+  vitepress: expectVitepressGroups,
+};
 
 describe("dependabot repository sections", () => {
   it.each(STACKS)(
@@ -330,18 +373,29 @@ describe("dependabot repository sections", () => {
       expect(entry.groups["minor-and-patch"]).toEqual({
         "update-types": ["minor", "patch"],
       });
-      if (stack !== "vitepress") {
-        return;
-      }
-      expect(entry.groups["vite-vitepress"]).toEqual({
-        patterns: VITE_GROUP_PATTERNS,
-      });
-      expect(entry.groups["vite-vitepress-security"]).toEqual({
-        "applies-to": "security-updates",
-        patterns: VITE_GROUP_PATTERNS,
-      });
+      STACK_GROUP_CHECKS[stack]?.(entry.groups);
     },
   );
+
+  it("keeps everything but the groups identical across stacks", () => {
+    const [first, ...others] = STACKS.map((stack) => {
+      sync(["--stack", stack]);
+      const text = read(DEPENDABOT_PATH);
+      const npm = npmEntry(text);
+      const { updates } = parse(text) as { updates: DependabotEntry[] };
+      return {
+        npm: { ...npm, groups: undefined },
+        neonPixels: npm.groups["neon-pixels"],
+        minorAndPatch: npm.groups["minor-and-patch"],
+        rest: updates.filter((update) => update["package-ecosystem"] !== "npm"),
+      };
+    });
+    expect(first?.neonPixels).toBeDefined();
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) {
+      expect(other).toEqual(first);
+    }
+  });
 
   it("groups vitest with @vitest/* in every template that groups vitest", () => {
     const templates = readdirSync(TEMPLATES_ROOT).map((directory) =>

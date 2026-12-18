@@ -1,0 +1,78 @@
+version: 2
+# No target-branch override: updates go to the default branch, which also keeps
+# Dependabot security update PRs enabled.
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    assignees:
+      - grimicorn
+    schedule:
+      interval: weekly
+    groups:
+      # Listed first on purpose: Dependabot assigns a dependency to the first
+      # group that matches it, so the shared packages must be claimed before
+      # `minor-and-patch` can swallow their minor and patch bumps.
+      neon-pixels:
+        patterns:
+          - "@neon-pixels/*"
+      # Dependabot assigns a dependency to the first group that matches it. The
+      # `repo-groups` section sits after the shared-packages group and before
+      # `minor-and-patch` on purpose: a group of your own that takes every
+      # update type (for example `eslint` with `typescript-eslint`, so a major
+      # bump moves them together) claims its packages before `minor-and-patch` can
+      # split them. A version-update group placed after `minor-and-patch` only
+      # receives major bumps. Add `applies-to: security-updates` twins here for security PRs.
+      # Do not list packages the groups below already own (`vitest`, `@vitest/*`,
+      # `pinia`, `@pinia/nuxt`): a group here would take them from those.
+      # np-sync:begin repo-groups
+      # np-sync:end repo-groups
+      # These peers only install together, so a major bump to one needs the
+      # other in the same pull request. Both sit before `minor-and-patch` on
+      # purpose, or its minor and patch bumps would claim them first. A group's
+      # patterns only apply to scheduled updates unless `applies-to:
+      # security-updates` is set, so each has a security twin.
+      vitest:
+        patterns:
+          - vitest
+          - "@vitest/*"
+      vitest-security:
+        applies-to: security-updates
+        patterns:
+          - vitest
+          - "@vitest/*"
+      pinia:
+        patterns:
+          - pinia
+          - "@pinia/nuxt"
+      pinia-security:
+        applies-to: security-updates
+        patterns:
+          - pinia
+          - "@pinia/nuxt"
+      # Collapse all minor and patch bumps into a single PR to reduce churn.
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    # Your own `ignore:` list (with its key) goes in this section.
+    # np-sync:begin repo-ignores
+    # np-sync:end repo-ignores
+  - package-ecosystem: github-actions
+    directory: "/"
+    assignees:
+      - grimicorn
+    schedule:
+      interval: weekly
+    groups:
+      # Listed first on purpose: Dependabot assigns a dependency to the first
+      # group that matches it. Each reusable workflow from the shared packages
+      # repository is its own dependency, and the READMEs ask you to keep every
+      # reference on one commit SHA, so they move together in one PR.
+      shared-workflows:
+        patterns:
+          - "neonpixels-studio/packages/*"
+      # Keep the SHA-pinned workflow actions current in a single PR.
+      actions:
+        update-types:
+          - minor
+          - patch
