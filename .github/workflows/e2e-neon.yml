@@ -20,6 +20,10 @@ on:
         description: "Name of the Neon branch to fork from. Empty forks from the project's default branch. The branch must exist."
         type: string
         default: ""
+      branch-expiry-hours:
+        description: "Hours after creation at which Neon deletes the e2e branch by itself, a backstop for a branch the delete step never learned about. A whole number from 1 to 720 (Neon allows at most 30 days). Keep it above the job's runtime."
+        type: number
+        default: 3
     secrets:
       DOTENV_PRIVATE_KEY_E2E:
         description: "dotenvx private key for .env.e2e, which holds NEON_API_KEY and NEON_PROJECT_ID. Exposed only to the steps that decrypt it."
@@ -48,8 +52,13 @@ jobs:
             echo "::error::parent-branch must be a plain branch name (letters, digits, '.', '_', '-', '/')"
             exit 1
           fi
+          if ! [[ "${BRANCH_EXPIRY_HOURS}" =~ ^[1-9][0-9]{0,2}$ ]] || [ "${BRANCH_EXPIRY_HOURS}" -gt 720 ]; then
+            echo "::error::branch-expiry-hours must be a whole number from 1 to 720"
+            exit 1
+          fi
         env:
           PARENT_BRANCH_NAME: ${{ inputs.parent-branch }}
+          BRANCH_EXPIRY_HOURS: ${{ inputs.branch-expiry-hours }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -203,12 +212,21 @@ jobs:
             fi
           }
 
+          # RFC 3339 UTC timestamp BRANCH_EXPIRY_HOURS from now, less a minute
+          # so a runner clock slightly ahead of Neon's cannot push the 720 hour
+          # maximum past Neon's 30 day limit. jq does the date arithmetic
+          # because `date -d` differs between GNU and BSD.
+          expiry_timestamp() {
+            jq -nr --argjson hours "$BRANCH_EXPIRY_HOURS" '(now + $hours * 3600 - 60) | floor | todate'
+          }
+
           # The payload goes through `jq -nc` rather than string interpolation
-          # so a branch name can never break the JSON.
+          # so a branch name can never break the JSON. `expires_at` makes Neon
+          # delete the branch itself if the delete step never learns its id.
           create_branch() {
             local payload
-            payload=$(jq -nc --arg name "$BRANCH_NAME" --arg parent "$parent_id" \
-              '{branch: ({name: $name} + (if $parent == "" then {} else {parent_id: $parent} end)), endpoints: [{type: "read_write"}]}')
+            payload=$(jq -nc --arg name "$BRANCH_NAME" --arg parent "$parent_id" --arg expires "$expires_at" \
+              '{branch: ({name: $name, expires_at: $expires} + (if $parent == "" then {} else {parent_id: $parent} end)), endpoints: [{type: "read_write"}]}')
             neon_request POST branches \
               --header "Content-Type: application/json" \
               --data "$payload"
@@ -234,7 +252,7 @@ jobs:
 
           warn_if_branch_may_exist() {
             [ -n "$branch_may_exist" ] || return 0
-            echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if it does, it needs manual cleanup."
+            echo "::warning::Neon branch ${BRANCH_NAME} may exist without a recorded id; if this run created it, Neon will delete it by itself at ${expires_at} (about ${BRANCH_EXPIRY_HOURS}h after creation)."
           }
 
           NEON_API_KEY=$(read_credential NEON_API_KEY)
@@ -243,6 +261,10 @@ jobs:
           mask_value "$NEON_PROJECT_ID"
           check_credentials
 
+          expires_at=$(expiry_timestamp) || expires_at=""
+          if [ -z "$expires_at" ]; then
+            fail "Could not compute the branch expiry timestamp."
+          fi
           parent_id=""
           branch_may_exist=""
           if [ -n "$PARENT_BRANCH_NAME" ]; then
@@ -295,6 +317,7 @@ jobs:
           DOTENV_PRIVATE_KEY_E2E: ${{ secrets.DOTENV_PRIVATE_KEY_E2E }}
           BRANCH_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}
           PARENT_BRANCH_NAME: ${{ inputs.parent-branch }}
+          BRANCH_EXPIRY_HOURS: ${{ inputs.branch-expiry-hours }}
       # A fresh branch forks a parent that is not necessarily migrated, so a
       # change that adds a migration would hit missing tables. Apply pending
       # migrations (a no-op when none are pending). Migrations need the direct

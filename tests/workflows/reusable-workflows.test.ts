@@ -243,13 +243,20 @@ describe("reusable e2e-neon workflow", () => {
     expect(text).not.toMatch(/^\s+[a-z-]+: write$/m);
   });
 
-  it("takes exactly node-version-file and parent-branch", () => {
-    expect(inputNames(text)).toEqual(["node-version-file", "parent-branch"]);
+  it("takes exactly node-version-file, parent-branch, and branch-expiry-hours", () => {
+    expect(inputNames(text)).toEqual([
+      "node-version-file",
+      "parent-branch",
+      "branch-expiry-hours",
+    ]);
     expect(text).toMatch(
       /^ {6}node-version-file:\n(?: {8}.*\n)*? {8}default: \.nvmrc$/m,
     );
     expect(text).toMatch(
       /^ {6}parent-branch:\n(?: {8}.*\n)*? {8}default: ""$/m,
+    );
+    expect(text).toMatch(
+      /^ {6}branch-expiry-hours:\n(?: {8}.*\n)*? {8}type: number\n {8}default: 3$/m,
     );
   });
 
