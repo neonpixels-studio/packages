@@ -1,6 +1,10 @@
 import { resolveSentryEnvironment } from "@neon-pixels/sentry";
 import type { EnvironmentRecord } from "./environment.ts";
-import { buildDefaultCspConfig, type LayerCspConfig } from "./csp.ts";
+import {
+  buildDefaultCspConfig,
+  isReportOnlyEnabled,
+  type LayerCspConfig,
+} from "./csp.ts";
 
 // nitro.replace rewrites these reads verbatim in every server module, and the
 // ./build entry can be imported from server code, so the names are assembled
@@ -33,7 +37,10 @@ export function buildRuntimeConfig(
 ): LayerRuntimeConfig {
   return {
     databaseUrl: environment.E2E_DATABASE_URL || environment.DATABASE_URL || "",
-    csp: buildDefaultCspConfig(),
+    csp: {
+      ...buildDefaultCspConfig(),
+      reportOnly: isReportOnlyEnabled(environment.NUXT_CSP_REPORT_ONLY),
+    },
     public: {
       siteUrl: environment.NUXT_PUBLIC_SITE_URL || "",
       sentry: {

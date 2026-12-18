@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   assertNoUnsafeScriptSources,
+  CSP_HEADER,
+  REPORTING_ENDPOINTS_HEADER,
+  REPORT_ONLY_HEADER,
   buildCspHeaders,
+  isReportOnlyEnabled,
 } from "../shared/lib/csp.ts";
 
 const CLERK_KEY = `pk_test_${Buffer.from("clerk.example.invalid$").toString("base64")}`;
@@ -10,12 +14,14 @@ const NONCE = "YWJjZGVmZ2hpamtsbW5vcA==";
 function config(overrides: {
   directives?: Record<string, string[]>;
   reportEndpoint?: string;
+  reportOnly?: boolean;
   public?: Record<string, unknown>;
 }) {
   return {
     csp: {
       directives: overrides.directives ?? {},
       reportEndpoint: overrides.reportEndpoint ?? "",
+      reportOnly: overrides.reportOnly ?? false,
     },
     public: overrides.public ?? {},
   };
@@ -135,15 +141,85 @@ describe("buildCspHeaders", () => {
       config({ reportEndpoint: "/csp-report" }),
       { development: false },
     );
-    expect(withEndpoint["Content-Security-Policy"]).toContain(
-      "report-uri /csp-report",
-    );
-    expect(withEndpoint["Reporting-Endpoints"]).toBe(
+    expect(withEndpoint[CSP_HEADER]).toContain("report-uri /csp-report");
+    expect(withEndpoint[REPORTING_ENDPOINTS_HEADER]).toBe(
       'csp-endpoint="/csp-report"',
     );
     const without = buildCspHeaders(config({}), { development: false });
     expect(Object.keys(without)).toEqual(["Content-Security-Policy"]);
   });
+});
+
+describe("buildCspHeaders report-only mode", () => {
+  it("sends the enforced header only, by default", () => {
+    const headers = buildCspHeaders(config({}), { development: false });
+    expect(Object.keys(headers)).toEqual([CSP_HEADER]);
+  });
+
+  it("sends the report-only header and never the enforced one", () => {
+    const headers = buildCspHeaders(config({ reportOnly: true }), {
+      development: false,
+    });
+    expect(Object.keys(headers)).toEqual([REPORT_ONLY_HEADER]);
+  });
+
+  it("sends the same policy in both modes, nonce included", () => {
+    const options = { development: false, nonce: NONCE };
+    const enforced = buildCspHeaders(config({}), options);
+    const reportOnly = buildCspHeaders(config({ reportOnly: true }), options);
+    expect(reportOnly[REPORT_ONLY_HEADER]).toBe(enforced[CSP_HEADER]);
+    expect(reportOnly[REPORT_ONLY_HEADER]).toContain(`'nonce-${NONCE}'`);
+  });
+
+  it("keeps reporting identical in both modes", () => {
+    const settings = { reportEndpoint: "/csp-report" };
+    const enforced = buildCspHeaders(config(settings), { development: false });
+    const reportOnly = buildCspHeaders(
+      config({ ...settings, reportOnly: true }),
+      {
+        development: false,
+      },
+    );
+    expect(Object.keys(reportOnly).sort()).toEqual(
+      [REPORT_ONLY_HEADER, REPORTING_ENDPOINTS_HEADER].sort(),
+    );
+    expect(reportOnly[REPORT_ONLY_HEADER]).toContain("report-uri /csp-report");
+    expect(reportOnly[REPORT_ONLY_HEADER]).toBe(enforced[CSP_HEADER]);
+    expect(reportOnly[REPORTING_ENDPOINTS_HEADER]).toBe(
+      enforced[REPORTING_ENDPOINTS_HEADER],
+    );
+  });
+
+  it("treats a runtime-parsed 1 as report-only", () => {
+    const headers = buildCspHeaders(config({ reportOnly: 1 as never }), {
+      development: false,
+    });
+    expect(Object.keys(headers)).toEqual([REPORT_ONLY_HEADER]);
+  });
+
+  it("enforces when the flag is missing from the runtime config", () => {
+    const headers = buildCspHeaders(
+      { csp: { directives: {}, reportEndpoint: "" }, public: {} } as never,
+      { development: false },
+    );
+    expect(Object.keys(headers)).toEqual([CSP_HEADER]);
+  });
+});
+
+describe("isReportOnlyEnabled", () => {
+  it.each([[true], [1], ["true"], ["TRUE"], [" 1 "]])(
+    "enables for %j",
+    (value) => {
+      expect(isReportOnlyEnabled(value)).toBe(true);
+    },
+  );
+
+  it.each([[false], [0], [null], [undefined], [""], ["false"], ["0"], ["yes"]])(
+    "stays enforced for %j",
+    (value) => {
+      expect(isReportOnlyEnabled(value)).toBe(false);
+    },
+  );
 });
 
 describe("assertNoUnsafeScriptSources", () => {
