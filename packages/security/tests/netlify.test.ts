@@ -754,6 +754,18 @@ describe("writeHeadersFile with analytics", () => {
     );
   });
 
+  it("keeps caller default-src sources in img-src and connect-src", async () => {
+    const policy = await writtenPolicy({
+      analytics: true,
+      directives: { "default-src": ["https://cdn.example.test"] },
+    });
+
+    expect(sources(policy, "img-src")).toContain("https://cdn.example.test");
+    expect(sources(policy, "connect-src")).toContain(
+      "https://cdn.example.test",
+    );
+  });
+
   it("does not add script-src-elem when the caller did not supply one", async () => {
     const policy = await writtenPolicy({ analytics: true });
 

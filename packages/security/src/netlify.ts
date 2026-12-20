@@ -248,7 +248,7 @@ function hashDirectives(
 }
 
 // img-src and connect-src fall back to default-src until they are set, so
-// setting them for analytics must keep 'self'. A script-src-elem the app
+// setting them for analytics must keep the default-src sources. A script-src-elem the app
 // supplied overrides script-src for elements, so it needs the host too.
 function analyticsDirectives(
   supplied: CspDirectives,
@@ -258,10 +258,12 @@ function analyticsDirectives(
     return {};
   }
   const sources = analyticsSources(true);
+  const fallback =
+    mergeCspDirectives(BASE_DIRECTIVES, supplied)["default-src"] ?? [];
   const directives: CspDirectives = {
     "script-src": sources.scripts,
-    "img-src": [SELF_SOURCE, ...sources.images],
-    "connect-src": [SELF_SOURCE, ...sources.connections],
+    "img-src": [...fallback, ...sources.images],
+    "connect-src": [...fallback, ...sources.connections],
   };
   if (supplied["script-src-elem"]) {
     directives["script-src-elem"] = sources.scripts;
