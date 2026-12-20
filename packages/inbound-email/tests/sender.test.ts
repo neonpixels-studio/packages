@@ -27,11 +27,14 @@ describe("isSenderVerified", () => {
     );
   });
 
-  it("rejects DMARC gray with DKIM gray", () => {
-    expect(isSenderVerified(authentication("gray", "gray", "gray"))).toBe(
-      false,
-    );
-  });
+  it.each(["fail", "gray", "unknown", "processing_failed", null] as const)(
+    "rejects DMARC gray with an SPF pass and DKIM %s",
+    (dkim) => {
+      expect(isSenderVerified(authentication("pass", dkim, "gray"))).toBe(
+        false,
+      );
+    },
+  );
 
   it.each(["fail", "unknown", "processing_failed"] as const)(
     "rejects DMARC %s even with SPF and DKIM pass",

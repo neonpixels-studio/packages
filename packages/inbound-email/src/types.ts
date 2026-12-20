@@ -37,8 +37,9 @@ export interface InboundEmail {
   /**
    * SPF, DKIM, and DMARC results computed by the receiving mail server, not
    * read from the message headers. Each is `null` when Resend did not report
-   * it, and Resend returns the whole object as `null` for mail received before
-   * the field existed. What `gray` means depends on the field:
+   * it. This object is never `null`: Resend returns `authentication` as `null`
+   * for mail received before the field existed, and then all three results
+   * here are `null`. What `gray` means depends on the field:
    * - `spf`: the SPF result was `none`, `softfail`, or `neutral`.
    * - `dkim`: the message isn't signed, or the signing domain doesn't match
    *   the `From` domain. So `dkim: "pass"` is a signature that matches `From`.
