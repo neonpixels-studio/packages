@@ -82,4 +82,5 @@ export type {
   ButtonVariant,
   InputType,
   ModalCloseReason,
+  ModalSize,
 } from "./ui-types.ts";
