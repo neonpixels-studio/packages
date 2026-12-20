@@ -90,6 +90,18 @@ describe("decideBuild", () => {
     expect(decision.build).toBe(false);
   });
 
+  it("builds a deploy preview even when nothing watched changed", () => {
+    const decision = decideBuild(
+      { ...REFS, pullRequest: true },
+      WATCHED,
+      changed(["packages/stripe/src/index.ts"]),
+    );
+    expect(decision).toEqual({
+      build: true,
+      reason: "deploy previews always build",
+    });
+  });
+
   it("builds when there is no previous build", () => {
     const decision = decideBuild({ commit: "bbb" }, WATCHED, changed([]));
     expect(decision.build).toBe(true);

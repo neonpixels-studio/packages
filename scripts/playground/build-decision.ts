@@ -1,6 +1,8 @@
 import type { WorkspacePackage } from "../release/workspace.ts";
 
 export interface BuildRefs {
+  /** True for a deploy preview of a pull request (PULL_REQUEST). */
+  pullRequest?: boolean;
   /** The commit Netlify last built for this site (CACHED_COMMIT_REF). */
   cachedCommit?: string;
   /** The commit this build is for (COMMIT_REF). */
@@ -50,7 +52,8 @@ function isInside(file: string, directory: string): boolean {
 }
 
 /**
- * Decides whether a Netlify build should run. Anything uncertain (a missing
+ * Decides whether a Netlify build should run. Deploy previews always build,
+ * because only production deploys cost credits. Anything uncertain (a missing
  * ref, a rebuild of the same commit, or a failed diff) builds, so a skip only
  * happens when the diff proves nothing watched changed.
  */
@@ -59,7 +62,11 @@ export function decideBuild(
   watched: string[],
   readChangedFiles: ChangedFilesReader,
 ): BuildDecision {
-  const { cachedCommit, commit } = refs;
+  const { pullRequest, cachedCommit, commit } = refs;
+  if (pullRequest) {
+    return { build: true, reason: "deploy previews always build" };
+  }
+
   if (!cachedCommit || !commit) {
     return { build: true, reason: "no previous build to compare against" };
   }

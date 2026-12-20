@@ -27,6 +27,7 @@ const watched = [
 
 const decision = decideBuild(
   {
+    pullRequest: process.env.PULL_REQUEST === "true",
     cachedCommit: process.env.CACHED_COMMIT_REF,
     commit: process.env.COMMIT_REF,
   },

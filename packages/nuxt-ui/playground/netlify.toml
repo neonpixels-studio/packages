@@ -6,6 +6,7 @@
   command = "pnpm run playground:nuxt-ui:build"
   # Relative to the base directory, not to this file.
   publish = "packages/nuxt-ui/playground/dist"
-  # Cancels the build unless nuxt-ui or a workspace package it depends on
-  # changed since the last build. Runs from the base directory.
+  # Cancels a production build (which costs credits) unless nuxt-ui or a
+  # workspace package it depends on changed since the last build. Deploy
+  # previews always build. Runs from the base directory.
   ignore = "node scripts/playground/ignore-build.ts"
