@@ -701,7 +701,9 @@ describe("writeHeadersFile with analytics", () => {
     const line = file
       .split("\n")
       .find((entry) => entry.includes("default-src"));
-    return line?.split("Content-Security-Policy:")[1]?.trim() ?? "";
+    const policy = line?.split("Content-Security-Policy:")[1]?.trim();
+    expect(policy).toBeTruthy();
+    return policy ?? "";
   }
 
   function sources(policy: string, name: string): string[] {
@@ -750,6 +752,12 @@ describe("writeHeadersFile with analytics", () => {
     expect(sources(policy, "connect-src")).toEqual(
       expect.arrayContaining(["'self'", "https://api.example.test", GTM]),
     );
+  });
+
+  it("does not add script-src-elem when the caller did not supply one", async () => {
+    const policy = await writtenPolicy({ analytics: true });
+
+    expect(sources(policy, "script-src-elem")).toEqual([]);
   });
 
   it("adds the script host to a script-src-elem the caller supplies", async () => {

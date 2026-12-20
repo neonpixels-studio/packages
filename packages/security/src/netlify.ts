@@ -274,11 +274,12 @@ function buildHeaders(
   scriptHashes: readonly string[],
   styleHashes: readonly string[],
 ): Record<string, string> {
+  const supplied = options.directives ?? {};
   const directives = mergeCspDirectives(
     BASE_DIRECTIVES,
-    analyticsDirectives(options.directives ?? {}, options.analytics ?? false),
-    options.directives ?? {},
-    hashDirectives(options.directives ?? {}, scriptHashes, styleHashes),
+    analyticsDirectives(supplied, options.analytics ?? false),
+    supplied,
+    hashDirectives(supplied, scriptHashes, styleHashes),
   );
   const policy = buildContentSecurityPolicy(directives);
   const policyHeaderName = options.reportOnly
