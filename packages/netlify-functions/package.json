@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@dotenvx/dotenvx": "^2.0.0",
-    "@sentry/node": "^11.25.0",
+    "@sentry/node": "^11.27.0",
     "esbuild": "^0.28.2"
   },
   "peerDependenciesMeta": {
