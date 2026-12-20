@@ -7,6 +7,7 @@ export type {
 export { parseInboundEvent, RECEIVED_EVENT_TYPE } from "./parse.ts";
 export { fetchReceivedEmail, DEFAULT_TIMEOUT_MS } from "./fetch-email.ts";
 export type { FetchReceivedEmailOptions } from "./fetch-email.ts";
+export { isSenderVerified } from "./sender.ts";
 export { findRecipient } from "./recipient.ts";
 export type { FindRecipientOptions } from "./recipient.ts";
 export {

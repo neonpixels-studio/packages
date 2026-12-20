@@ -1,3 +1,7 @@
+/**
+ * One authentication result as reported by Resend. `gray` means something
+ * different for each field (see `InboundEmail["authentication"]`).
+ */
 export type AuthenticationResult =
   "pass" | "fail" | "gray" | "processing_failed" | "unknown";
 
@@ -30,6 +34,20 @@ export interface InboundEmail {
   text: string | null;
   /** Header names are lower-cased. */
   headers: Record<string, string>;
+  /**
+   * SPF, DKIM, and DMARC results computed by the receiving mail server, not
+   * read from the message headers. Each is `null` when Resend did not report
+   * it, and Resend returns the whole object as `null` for mail received before
+   * the field existed. What `gray` means depends on the field:
+   * - `spf`: the SPF result was `none`, `softfail`, or `neutral`.
+   * - `dkim`: the message isn't signed, or the signing domain doesn't match
+   *   the `From` domain. So `dkim: "pass"` is a signature that matches `From`.
+   * - `dmarc`: SPF or DKIM passed, but the sending domain has no DMARC policy
+   *   or uses `p=none`. This is the only value that means "no DMARC policy".
+   *
+   * Resend documents `spf: "pass"` with no statement about the `From` domain.
+   * Use `isSenderVerified` instead of reading these directly.
+   */
   authentication: {
     spf: AuthenticationResult | null;
     dkim: AuthenticationResult | null;
