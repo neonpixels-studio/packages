@@ -95,9 +95,22 @@ export async function handle(
 - `parseInboundEvent(event, deliveryId?)` returns `{ kind: "received", emailId, deliveryId, messageId, from, to, cc, bcc, receivedFor, subject, attachments, receivedAt }`, or `{ kind: "ignored", reason, type }` for any other event type or a malformed one. It never throws.
 - `fetchReceivedEmail(emailId, { apiKey, fetch?, timeoutMs? })` returns an `InboundEmail`. The timeout defaults to 10 seconds. Failures throw `FetchReceivedEmailError` with `reason` (`http`, `timeout`, `network`, `invalid-response`), `status` (`null` when no response arrived), and `retryable` (true for 408, 429, 5xx, timeouts, and network failures; false for 404 and other 4xx; a 401 or 403 means the API key is wrong, which your app may prefer to answer with a 5xx so deliveries are retried after you fix it). Messages never contain the API key.
 - `findRecipient(email, { domain })` returns `{ address, local, tag, domain }` for the first address at `domain` (exact match, case-insensitive), looking at `receivedFor`, then `to`, `cc`, `bcc`; or `null`. The tag is whatever follows the first `+` in the local part.
+- `isSenderVerified(email.authentication)` returns `true` only when `dmarc` is `pass`, or when `dmarc` is `gray` and `dkim` is `pass`. Everything else is `false`, including `fail`, `unknown`, `processing_failed`, and `null` results. See "Authentication results" below.
 - Types: `InboundEmail`, `InboundAttachment`, `EmailAddress`, `InboundEmailMetadata`, `ParsedInboundEvent`, `InboundRecipient`, and more.
 
 `InboundEmail` fields: `id`, `messageId`, `from` (`{ address, name }`), `to`, `cc`, `bcc`, `replyTo`, `receivedFor`, `subject`, `html`, `text`, `headers` (lower-cased names; a header that appears more than once is joined with a newline), `authentication` (`spf`, `dkim`, `dmarc`), `attachments` (metadata only), `receivedAt`. Missing optional values are `null`, never `undefined` or an empty string.
+
+### Authentication results
+
+`authentication` holds the SPF, DKIM, and DMARC results the receiving server computed, so the sender cannot forge them. Per [Resend's docs](https://resend.com/docs/api-reference/emails/retrieve-received-email), `gray` means:
+
+- `spf: gray`: the SPF result was `none`, `softfail`, or `neutral`.
+- `dkim: gray`: the message isn't signed, or the signing domain doesn't match the `From` domain. So `dkim: pass` is a signature that matches `From`.
+- `dmarc: gray`: SPF or DKIM passed, but the sending domain has no DMARC policy or uses `p=none`. This is the value for "no DMARC policy". Resend documents no `none` value.
+
+Resend returns the whole `authentication` object as `null` for mail received before the field existed; here each result is `null` instead.
+
+An SPF pass alone is not enough to trust `From`: Resend documents `spf: pass` with no statement about the `From` domain, so it is not evidence that `From` is genuine. `isSenderVerified` therefore requires a DMARC pass, or a DKIM pass (a signature matching `From`) when the domain has no DMARC policy. Resend's docs do not state whether a signature from a subdomain of the `From` domain counts as matching `From`.
 
 Attachment contents, HTML sanitizing, and de-duplication storage are not part of this package.
 
