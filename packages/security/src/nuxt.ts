@@ -83,7 +83,9 @@ function sharedSources(options: NuxtReportOnlyPolicyOptions) {
     clerk: present([clerkOrigin]),
     sentry: present([sentryOrigin]),
     analyticsScripts: analytics ? [GOOGLE_TAG_MANAGER_ORIGIN] : [],
-    analyticsImages: analytics ? GOOGLE_ANALYTICS_ORIGINS : [],
+    analyticsImages: analytics
+      ? [GOOGLE_TAG_MANAGER_ORIGIN, ...GOOGLE_ANALYTICS_ORIGINS]
+      : [],
     analyticsConnections: analytics
       ? [
           GOOGLE_TAG_MANAGER_ORIGIN,
