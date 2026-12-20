@@ -85,7 +85,7 @@ export interface WriteHeadersFileOptions extends Omit<
   /**
    * Allow Google Analytics (gtag.js and its collection endpoints), with the same hosts as
    * `nuxtPolicy`. Adds them to `script-src`, `img-src`, and `connect-src`; the latter two
-   * also get the `default-src` sources (`'self'` plus any in `directives`), because setting
+   * also get the `default-src` sources (`'self'` plus any `default-src` sources in `directives`), because setting
    * them replaces the `default-src` fallback.
    */
   analytics?: boolean;
@@ -267,7 +267,7 @@ function analyticsDirectives(
     "connect-src": [...fallback, ...sources.connections],
   };
   if (supplied["script-src-elem"]) {
-    directives["script-src-elem"] = sources.scripts;
+    directives["script-src-elem"] = [...sources.scripts];
   }
   return directives;
 }

@@ -812,9 +812,9 @@ describe("writeHeadersFile with analytics", () => {
     const withFalse = await writtenPolicy({ analytics: false });
 
     expect(withFalse).toBe(withoutOption);
-    expect(withoutOption).not.toContain("google");
-    expect(sources(withoutOption, "img-src")).toEqual([]);
-    expect(sources(withoutOption, "connect-src")).toEqual([]);
+    expect(withoutOption).toBe(
+      "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    );
   });
 });
 
