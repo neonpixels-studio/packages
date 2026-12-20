@@ -107,3 +107,18 @@ pnpm add -D https://pkg.pr.new/@neon-pixels/<name>@main
 The short form above (`https://pkg.pr.new/@neon-pixels/<name>@...`) only works once the package exists on npm, because pkg.pr.new reads the package's npm metadata to shorten the URL. Before that, use the long form the pull request comment shows, which includes `neonpixels-studio/packages`.
 
 A preview link may sit in an app's draft pull request while you test. Replace it with a released version before that pull request merges. A preview URL is not a version: it can disappear, and the app's lockfile would keep pointing at it.
+
+## Previewing the `nuxt-ui` components
+
+`packages/nuxt-ui/playground` is a small Nuxt app that extends the layer and shows every component and variant on one page, with switches for the theme and the accent. It is not published: the package's `files` list leaves it out, and it is not a workspace package. Use it to see a component change in a real browser before writing the test for it.
+
+```sh
+pnpm playground:nuxt-ui        # dev server with hot reload
+pnpm playground:nuxt-ui:build  # production build, as Netlify runs it
+```
+
+Both build the layer's workspace dependencies first, because the layer reads `@neon-pixels/consent` from its built output. The consent banner and the cookie settings link render only when a consent service is configured, so set `NUXT_PUBLIC_GA_MEASUREMENT_ID` or `SENTRY_DSN` in the shell to see them. The test fixture in `packages/nuxt-ui/tests/fixtures/app` is separate on purpose: the browser tests depend on its exact markup.
+
+### Deploying the playground to Netlify
+
+`packages/nuxt-ui/playground/netlify.toml` holds the build settings. To create the site, import this repository in Netlify, leave the base directory empty (the repository root), and set the package directory to `packages/nuxt-ui/playground`. Netlify then installs the workspace at the root with the pnpm version in `packageManager`, uses the Node version in `.nvmrc`, and runs the build command from the root. The site needs no environment variables. Every page is server-rendered by a Netlify function, because `@neon-pixels/nuxt-base` sends a per-request nonce in its Content-Security-Policy.

@@ -1,0 +1,8 @@
+# The @neon-pixels/nuxt-ui playground. In the Netlify UI, leave the base
+# directory empty (the repository root, where pnpm installs the workspace and
+# the build command runs) and set the package directory to
+# packages/nuxt-ui/playground so Netlify reads this file.
+[build]
+  command = "pnpm run playground:nuxt-ui:build"
+  # Relative to the base directory, not to this file.
+  publish = "packages/nuxt-ui/playground/dist"
