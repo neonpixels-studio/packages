@@ -71,7 +71,7 @@ const { headers } = nuxtReportOnlyPolicy({
 });
 ```
 
-Returns `{ policy, headers }`. `headers` holds `Content-Security-Policy-Report-Only` (and `Reporting-Endpoints` when `reportEndpoint` is set). The policy allows Clerk, Cloudflare Turnstile, Sentry, optionally Google Analytics (including the `https://www.google.com` collect endpoint, in `connect-src` only), and `'unsafe-inline'` scripts for Nuxt's inline payload. It only reports; whether to enforce it, and how to move off `'unsafe-inline'`, is up to the app.
+Returns `{ policy, headers }`. `headers` holds `Content-Security-Policy-Report-Only` (and `Reporting-Endpoints` when `reportEndpoint` is set). The policy allows Clerk, Cloudflare Turnstile, Sentry, optionally Google Analytics (`https://www.googletagmanager.com` in `script-src`, `connect-src`, and `img-src`, the Google Analytics hosts in `connect-src` and `img-src`, and the `https://www.google.com` collect endpoint in `connect-src` only), and `'unsafe-inline'` scripts for Nuxt's inline payload. It only reports; whether to enforce it, and how to move off `'unsafe-inline'`, is up to the app.
 
 ### Enforcing in Nuxt
 

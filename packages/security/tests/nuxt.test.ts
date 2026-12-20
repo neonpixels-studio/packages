@@ -139,6 +139,21 @@ describe("nuxtPolicy", () => {
     ["nuxtPolicy", nuxtPolicy],
     ["nuxtReportOnlyPolicy", nuxtReportOnlyPolicy],
   ])(
+    "%s allows the Google Tag Manager host in img-src only with analytics",
+    (_name, build) => {
+      expect(
+        directiveSources(build({ analytics: true }).policy, "img-src"),
+      ).toContain("https://www.googletagmanager.com");
+      expect(directiveSources(build().policy, "img-src")).not.toContain(
+        "https://www.googletagmanager.com",
+      );
+    },
+  );
+
+  it.each([
+    ["nuxtPolicy", nuxtPolicy],
+    ["nuxtReportOnlyPolicy", nuxtReportOnlyPolicy],
+  ])(
     "%s allows the Google Analytics collect origin in connect-src only",
     (_name, build) => {
       const { policy } = build({ analytics: true });
@@ -273,7 +288,7 @@ describe("nuxtReportOnlyPolicy full output", () => {
       reportEndpoint: "/csp-report",
     });
     expect(policy).toBe(
-      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob: https://clerk.example.com https://*.protect.clerk.com https://challenges.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.clerk.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com; font-src 'self' data:; connect-src 'self' https://clerk.example.com https://o1.ingest.us.sentry.io https://clerk-telemetry.com https://*.protect.clerk.com:* https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com; manifest-src 'self'; report-uri /csp-report; report-to csp-endpoint",
+      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob: https://clerk.example.com https://*.protect.clerk.com https://challenges.cloudflare.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.clerk.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com; font-src 'self' data:; connect-src 'self' https://clerk.example.com https://o1.ingest.us.sentry.io https://clerk-telemetry.com https://*.protect.clerk.com:* https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com; manifest-src 'self'; report-uri /csp-report; report-to csp-endpoint",
     );
     expect(headers).toEqual({
       "Content-Security-Policy-Report-Only": policy,
