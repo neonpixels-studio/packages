@@ -56,6 +56,7 @@ export interface ConsentController {
   start: (browser: ConsentBrowser) => () => void;
   grant: () => void;
   deny: () => void;
+  clearCookies: () => void;
   reopen: () => void;
 }
 
@@ -234,6 +235,8 @@ export function createConsentController(
     start,
     grant: () => choose((active) => active.grant()),
     deny: () => choose((active) => active.deny()),
+    // Does nothing on the server, and before `start` has run in the browser.
+    clearCookies: () => consent?.clearCookies(),
     reopen: () => {
       if (!consent || state.status.value === "signal") {
         return;

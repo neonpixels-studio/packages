@@ -383,3 +383,30 @@ describe("a choice made in another tab", () => {
     expect(harness.listenerCount()).toBe(0);
   });
 });
+
+describe("clearCookies", () => {
+  const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
+
+  it("removes leftover _ga cookies after a decline that never had a grant", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.deny();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.state.status.value).toBe("denied");
+  });
+
+  it("leaves leftover cookies alone when the app does not call it", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.deny();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+  });
+
+  it("does nothing before start, as on the server", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    expect(() => harness.controller.clearCookies()).not.toThrow();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+  });
+});

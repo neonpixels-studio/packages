@@ -194,10 +194,11 @@ The services come from config alone:
 
 ### `useConsent()`
 
-Auto-imported. Returns reactive `{ status, shouldPrompt, services, isHydrated, hasPrivacySignal, grant, deny, reopen, isOpen }`.
+Auto-imported. Returns reactive `{ status, shouldPrompt, services, isHydrated, hasPrivacySignal, grant, deny, clearCookies, reopen, isOpen }`.
 
 - `services` lists only the configured services (`"analytics"`, `"sessionReplay"`), so a banner can name exactly those.
 - `isOpen` is `true` when `shouldPrompt` is `true`, or after `reopen()` until the visitor chooses. `reopen()` does nothing while a privacy signal is present.
+- `clearCookies()` expires the Google Analytics cookies (`_ga` and every `_ga_*`) on the current host and each parent domain, and nothing else. `deny()` already does this when a grant was stored earlier or made on this page, and that default is unchanged. A visitor who declines without ever having granted keeps any `_ga` cookies an older version of the site set, so an app that ran analytics before adopting the banner calls it after `deny()`: `deny(); clearCookies();`. It does nothing on the server and before the app has mounted, so it is safe to call from shared code.
 - On the server, and on the client until the app has mounted, `isHydrated`, `shouldPrompt`, `hasPrivacySignal`, and `isOpen` are `false` and `status` is `"unset"`. Real values appear after mount, so a banner and a cookie-settings link never cause a hydration mismatch, for a visitor sending Global Privacy Control or Do Not Track included.
 
 ### What the layer does for you
@@ -356,7 +357,7 @@ When a test needs the real behavior (for example a page's real `UiModal`, or `us
 
 The composables call Nuxt's auto-imported globals, which do not exist under plain Vitest. Stub them with `vi.stubGlobal` before you call the composable or mount a component that calls it (the globals are read when it runs, not when the entry loads):
 
-- `useConsent` needs `useNuxtApp` returning `$consentController` (`grant`, `deny`, `reopen`), `$consentSettings`, and `$consentState` (`status`, `isHydrated`, and `isReopened` refs).
+- `useConsent` needs `useNuxtApp` returning `$consentController` (`grant`, `deny`, `clearCookies`, `reopen`), `$consentSettings`, and `$consentState` (`status`, `isHydrated`, and `isReopened` refs).
 - `useAppearance` needs `useAppConfig` (returning `{ appearance }`) and `useNuxtApp` returning `$appearanceController` (`setTheme`, `setAccent`, `cycleTheme`, `syncFromAccount`), `$appearanceConfig` (`accents`), and `$appearanceState` (`theme`, `systemDark`, and `accent` refs).
 - `UiConsentBanner` and `UiCookieSettingsLink` call `useConsent()`, so they need the same `useNuxtApp` stub as above. Both stay hidden until at least one service is configured and `isHydrated` is true.
 - `UiButton` (with `to`) and `UiConsentBanner` render `NuxtLink`; register a stub for it when you mount them.

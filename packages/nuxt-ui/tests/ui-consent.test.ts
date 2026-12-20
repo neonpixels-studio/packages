@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import UiConsentBanner from "../app/components/UiConsentBanner.vue";
+import { useConsent } from "../app/composables/useConsent.ts";
 import UiCookieSettingsLink from "../app/components/UiCookieSettingsLink.vue";
 import {
   ANALYTICS_AND_REPLAY,
@@ -302,5 +303,26 @@ describe("UiCookieSettingsLink", () => {
     (link.querySelector("button") as HTMLElement).click();
     await settle();
     expect(harness.state.isReopened.value).toBe(true);
+  });
+});
+
+describe("useConsent clearCookies", () => {
+  const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
+
+  it("removes leftover _ga cookies after a decline", async () => {
+    const harness = installConsent({ cookies: LEFTOVER_COOKIES });
+    await startBrowser(harness);
+    const consent = useConsent();
+    consent.deny();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    consent.clearCookies();
+    expect(harness.cookieNames()).toEqual(["other"]);
+  });
+
+  it("is safe to call before the controller has started, as on the server", () => {
+    const harness = installConsent({ cookies: LEFTOVER_COOKIES });
+    const consent = useConsent();
+    expect(() => consent.clearCookies()).not.toThrow();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
   });
 });
