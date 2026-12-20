@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { appendFile, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { analyticsSources } from "./analytics.ts";
 import {
   NONE_SOURCE,
   SELF_SOURCE,
@@ -81,6 +82,12 @@ export interface WriteHeadersFileOptions extends Omit<
    * listed in the result's `unhashable` instead of throwing.
    */
   reportOnly?: boolean;
+  /**
+   * Allow Google Analytics (gtag.js and its collection endpoints), with the same hosts as
+   * `nuxtPolicy`. Adds them to `script-src`, `img-src`, and `connect-src`; the latter two
+   * also get `'self'`, because setting them replaces the `default-src` fallback.
+   */
+  analytics?: boolean;
   /** Add to an existing `_headers` file instead of refusing to overwrite it. */
   append?: boolean;
   /** Include the production-only headers (HSTS, X-Frame-Options). Defaults to true: the file is for a deployed build. */
@@ -240,6 +247,28 @@ function hashDirectives(
   return directives;
 }
 
+// img-src and connect-src fall back to default-src until they are set, so
+// setting them for analytics must keep 'self'. A script-src-elem the app
+// supplied overrides script-src for elements, so it needs the host too.
+function analyticsDirectives(
+  supplied: CspDirectives,
+  enabled: boolean,
+): CspDirectives {
+  if (!enabled) {
+    return {};
+  }
+  const sources = analyticsSources(true);
+  const directives: CspDirectives = {
+    "script-src": sources.scripts,
+    "img-src": [SELF_SOURCE, ...sources.images],
+    "connect-src": [SELF_SOURCE, ...sources.connections],
+  };
+  if (supplied["script-src-elem"]) {
+    directives["script-src-elem"] = sources.scripts;
+  }
+  return directives;
+}
+
 function buildHeaders(
   options: WriteHeadersFileOptions,
   scriptHashes: readonly string[],
@@ -247,6 +276,7 @@ function buildHeaders(
 ): Record<string, string> {
   const directives = mergeCspDirectives(
     BASE_DIRECTIVES,
+    analyticsDirectives(options.directives ?? {}, options.analytics ?? false),
     options.directives ?? {},
     hashDirectives(options.directives ?? {}, scriptHashes, styleHashes),
   );

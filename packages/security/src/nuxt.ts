@@ -6,6 +6,7 @@ import {
   buildContentSecurityPolicy,
   addNonce,
 } from "./csp.ts";
+import { analyticsSources } from "./analytics.ts";
 import {
   clerkOriginFromPublishableKey,
   sentryOriginFromDsn,
@@ -53,19 +54,6 @@ const CLERK_BOT_PROTECTION_ORIGIN = "https://*.protect.clerk.com";
 const CLERK_BOT_PROTECTION_CONNECT_ORIGIN = `${CLERK_BOT_PROTECTION_ORIGIN}:*`;
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 const UNSAFE_EVAL_SOURCE = "'unsafe-eval'";
-const GOOGLE_TAG_MANAGER_ORIGIN = "https://www.googletagmanager.com";
-// Google's CSP guide for Google Analytics lists https://*.google.com in
-// connect-src for the collect endpoint (https://www.google.com/g/collect). Only
-// the www host is allowed here, in connect-src alone. The guide pairs its
-// regional google.<TLD> and doubleclick hosts with Ads-linked features, and
-// lists img-src google.com hosts only for those, so they are left out.
-// https://developers.google.com/tag-platform/security/guides/csp
-const GOOGLE_COLLECT_ORIGIN = "https://www.google.com";
-const GOOGLE_ANALYTICS_ORIGINS = [
-  "https://www.google-analytics.com",
-  "https://*.google-analytics.com",
-  "https://*.analytics.google.com",
-];
 
 function present(sources: Array<string | undefined>): string[] {
   return sources.filter((source): source is string => Boolean(source));
@@ -78,21 +66,13 @@ function sharedSources(options: NuxtReportOnlyPolicyOptions) {
     options.clerkPublishableKey,
   );
   const sentryOrigin = sentryOriginFromDsn(options.sentryDsn);
-  const analytics = options.analytics ?? false;
+  const analytics = analyticsSources(options.analytics ?? false);
   return {
     clerk: present([clerkOrigin]),
     sentry: present([sentryOrigin]),
-    analyticsScripts: analytics ? [GOOGLE_TAG_MANAGER_ORIGIN] : [],
-    analyticsImages: analytics
-      ? [GOOGLE_TAG_MANAGER_ORIGIN, ...GOOGLE_ANALYTICS_ORIGINS]
-      : [],
-    analyticsConnections: analytics
-      ? [
-          GOOGLE_TAG_MANAGER_ORIGIN,
-          ...GOOGLE_ANALYTICS_ORIGINS,
-          GOOGLE_COLLECT_ORIGIN,
-        ]
-      : [],
+    analyticsScripts: analytics.scripts,
+    analyticsImages: analytics.images,
+    analyticsConnections: analytics.connections,
   };
 }
 
