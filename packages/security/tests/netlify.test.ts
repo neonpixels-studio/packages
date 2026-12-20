@@ -694,14 +694,15 @@ describe("writeHeadersFile with analytics", () => {
 
   async function writtenPolicy(
     options: Parameters<typeof writeHeadersFile>[1],
+    body = "<p>hi</p>",
   ): Promise<string> {
-    await writeSite({ "index.html": page("<p>hi</p>") });
+    await writeSite({ "index.html": page(body) });
     await writeHeadersFile(outDir, options);
     const file = await readFile(join(outDir, "_headers"), "utf8");
     const line = file
       .split("\n")
       .find((entry) => entry.includes("default-src"));
-    const policy = line?.split("Content-Security-Policy:")[1]?.trim();
+    const policy = line?.slice(line.indexOf(": ") + 2).trim();
     expect(policy).toBeTruthy();
     return policy ?? "";
   }
@@ -764,6 +765,28 @@ describe("writeHeadersFile with analytics", () => {
     expect(sources(policy, "connect-src")).toContain(
       "https://cdn.example.test",
     );
+  });
+
+  it("keeps the inline script hashes next to the analytics host", async () => {
+    const inlineScript = "gtag('js', new Date());";
+    const policy = await writtenPolicy(
+      { analytics: true },
+      `<script>${inlineScript}</script>`,
+    );
+
+    expect(sources(policy, "script-src")).toEqual(
+      expect.arrayContaining(["'self'", sha256(inlineScript), GTM]),
+    );
+  });
+
+  it("adds the hosts to the report-only policy", async () => {
+    const policy = await writtenPolicy({
+      analytics: true,
+      reportOnly: true,
+      reportEndpoint: "/csp-report",
+    });
+
+    expect(sources(policy, "connect-src")).toContain(GTM);
   });
 
   it("does not add script-src-elem when the caller did not supply one", async () => {
