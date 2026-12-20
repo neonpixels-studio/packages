@@ -1,0 +1,5 @@
+.nuxt
+.output
+.netlify
+dist
+node_modules

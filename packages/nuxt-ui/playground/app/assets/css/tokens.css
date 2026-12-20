@@ -1,0 +1,62 @@
+/* The playground's own palette. Light by default, dark under the `dark` class. */
+:root {
+  --playground-paper: #ffffff;
+  --playground-card: #f4f4f6;
+  --playground-text: #17171c;
+  --playground-soft: #5b5b66;
+  --playground-line: #c9c9d1;
+  --playground-brand: #6d28d9;
+  --playground-brand-text: #ffffff;
+  --playground-bad: #b00020;
+  --playground-round: 0.5rem;
+  --playground-shade: rgb(0 0 0 / 55%);
+}
+
+:root.dark {
+  --playground-paper: #101014;
+  --playground-card: #1b1b22;
+  --playground-text: #f1f1f4;
+  --playground-soft: #a5a5b0;
+  --playground-line: #34343f;
+  --playground-brand: #a78bfa;
+  --playground-brand-text: #101014;
+  --playground-bad: #ff6b81;
+}
+
+/* One block per accent the app config lists, for light and for dark. */
+[data-accent="teal"] {
+  --playground-brand: #0f766e;
+}
+
+:root.dark[data-accent="teal"] {
+  --playground-brand: #2dd4bf;
+}
+
+[data-accent="amber"] {
+  --playground-brand: #b45309;
+}
+
+:root.dark[data-accent="amber"] {
+  --playground-brand: #fbbf24;
+}
+
+/* The token contract the components read. */
+:root {
+  --ui-bg: var(--playground-paper);
+  --ui-surface: var(--playground-card);
+  --ui-ink: var(--playground-text);
+  --ui-muted: var(--playground-soft);
+  --ui-border: var(--playground-line);
+  --ui-accent: var(--playground-brand);
+  --ui-on-accent: var(--playground-brand-text);
+  --ui-danger: var(--playground-bad);
+  --ui-radius: var(--playground-round);
+  --ui-backdrop: var(--playground-shade);
+}
+
+body {
+  margin: 0;
+  color: var(--playground-text);
+  background: var(--playground-paper);
+  font-family: system-ui, sans-serif;
+}
