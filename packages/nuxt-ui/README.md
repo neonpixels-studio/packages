@@ -130,7 +130,7 @@ Prerendered or cached routes share one nonce between visitors, as described in t
 - `isPromptDue`, `isPromptOpen`: whether the consent prompt is due or open.
 - `listServices`: the consent services configured for the app.
 
-The entry also exports the types these functions use: `Theme`, `ResolvedTheme`, `AppearanceField`, `AppearanceValues`, `AppearanceSnapshot`, `AppearanceSyncAdapter`, `AppearanceConfig`, `AppearanceConfigInput`, `AppearanceController`, `AppearanceState`, `AppearanceStorage`, `ControllerDependencies`, `StorageEventLike`, `StorageLike`, `SyncRegistry`, `LegacyKeys`, `BrowserWindow`, `ConsentBrowser`, `ConsentConfigInput`, `ConsentController`, `ConsentControllerDependencies`, `ConsentEnvironment`, `ConsentSettings`, and `ConsentState`. It exports the component prop types `ButtonSize`, `ButtonVariant`, `InputType`, and `ModalCloseReason` too.
+The entry also exports the types these functions use: `Theme`, `ResolvedTheme`, `AppearanceField`, `AppearanceValues`, `AppearanceSnapshot`, `AppearanceSyncAdapter`, `AppearanceConfig`, `AppearanceConfigInput`, `AppearanceController`, `AppearanceState`, `AppearanceStorage`, `ControllerDependencies`, `StorageEventLike`, `StorageLike`, `SyncRegistry`, `LegacyKeys`, `BrowserWindow`, `ConsentBrowser`, `ConsentConfigInput`, `ConsentController`, `ConsentControllerDependencies`, `ConsentEnvironment`, `ConsentSettings`, and `ConsentState`. It exports the component prop types `ButtonSize`, `ButtonVariant`, `InputType`, `ModalCloseReason`, and `ModalSize` too.
 
 ## Save the choice to the visitor's account
 
@@ -263,17 +263,18 @@ A native `<dialog>` opened with `showModal()`.
 </UiModal>
 ```
 
-| Prop / slot / event | Meaning                                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `v-model:open`      | Whether the modal is open.                                                                                                           |
-| `title`             | Required. The dialog's heading and its accessible name (`aria-labelledby`).                                                          |
-| `dismissible`       | Default `true`. When `false`, Escape and a click on the backdrop do nothing, and a close by the browser is undone.                   |
-| `closable`          | Default `false`. Shows a close button in the header that closes the modal like Escape does. Not shown when `dismissible` is `false`. |
-| `close-label`       | Default `"Close"`. The close button's accessible name.                                                                               |
-| default slot        | The body.                                                                                                                            |
-| `title` slot        | Replaces the title text. The heading element stays.                                                                                  |
-| `footer` slot       | Rendered below the body when given.                                                                                                  |
-| `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, `"close-button"`, or `"programmatic"`.                                         |
+| Prop / slot / event | Meaning                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v-model:open`      | Whether the modal is open.                                                                                                                              |
+| `title`             | Required. The dialog's heading and its accessible name (`aria-labelledby`).                                                                             |
+| `dismissible`       | Default `true`. When `false`, Escape and a click on the backdrop do nothing, and a close by the browser is undone.                                      |
+| `closable`          | Default `false`. Shows a close button in the header that closes the modal like Escape does. Not shown when `dismissible` is `false`.                    |
+| `close-label`       | Default `"Close"`. The close button's accessible name.                                                                                                  |
+| `size`              | Default `"md"`. `"sm"` is 24rem wide, `"md"` 32rem, `"lg"` 48rem. Every size is clamped to the viewport width minus 2rem. An unknown value uses `"md"`. |
+| default slot        | The body.                                                                                                                                               |
+| `title` slot        | Replaces the title text. The heading element stays.                                                                                                     |
+| `footer` slot       | Rendered below the body when given.                                                                                                                     |
+| `close` event       | Emitted once per close with `"escape"`, `"backdrop"`, `"close-button"`, or `"programmatic"`.                                                            |
 
 - Focus stays inside while it is open (Tab wraps), and the page behind does not scroll. On close, focus returns to the element that had it before, and scrolling is restored, also when the component is unmounted while open.
 - The first element with `autofocus` gets focus on open; with none, the first focusable element does. With `closable`, that is the close button, so put `autofocus` on the control that should start focused.

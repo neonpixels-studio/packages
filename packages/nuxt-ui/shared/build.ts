@@ -44,6 +44,7 @@ export type {
   InputType,
   LegacyKeys,
   ModalCloseReason,
+  ModalSize,
   ResolvedTheme,
   StorageEventLike,
   StorageLike,

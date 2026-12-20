@@ -13,9 +13,11 @@ import {
   getModalStack,
   type ModalHandle,
 } from "../../shared/lib/modal-stack.ts";
-import type { ModalCloseReason } from "../../shared/lib/ui-types.ts";
+import type { ModalCloseReason, ModalSize } from "../../shared/lib/ui-types.ts";
 
 const DEFAULT_CLOSE_LABEL = "Close";
+const DEFAULT_SIZE: ModalSize = "md";
+const MODAL_SIZES: readonly ModalSize[] = ["sm", "md", "lg"];
 
 const props = withDefaults(
   defineProps<{
@@ -23,8 +25,14 @@ const props = withDefaults(
     dismissible?: boolean;
     closable?: boolean;
     closeLabel?: string;
+    size?: ModalSize;
   }>(),
-  { dismissible: true, closable: false, closeLabel: DEFAULT_CLOSE_LABEL },
+  {
+    dismissible: true,
+    closable: false,
+    closeLabel: DEFAULT_CLOSE_LABEL,
+    size: DEFAULT_SIZE,
+  },
 );
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ close: [reason: ModalCloseReason] }>();
@@ -33,6 +41,11 @@ const titleId = useId();
 const showCloseButton = computed(() => props.closable && props.dismissible);
 const closeButtonLabel = computed(
   () => props.closeLabel.trim() || DEFAULT_CLOSE_LABEL,
+);
+// An unknown size (a loose string from an untyped caller) keeps the default width.
+const sizeClass = computed(
+  () =>
+    `ui-modal--${MODAL_SIZES.includes(props.size) ? props.size : DEFAULT_SIZE}`,
 );
 const dialogRef = ref<HTMLDialogElement | null>(null);
 let handle: ModalHandle | null = null;
@@ -222,6 +235,7 @@ onBeforeUnmount(() => {
   <dialog
     ref="dialogRef"
     class="ui-modal"
+    :class="sizeClass"
     tabindex="-1"
     :aria-labelledby="titleId"
     @cancel="onCancel"
@@ -274,7 +288,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .ui-modal {
   box-sizing: border-box;
-  width: min(32rem, calc(100vw - 2rem));
+  width: min(var(--ui-modal-width, 32rem), calc(100vw - 2rem));
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -282,6 +296,18 @@ onBeforeUnmount(() => {
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
+}
+
+.ui-modal--sm {
+  --ui-modal-width: 24rem;
+}
+
+.ui-modal--md {
+  --ui-modal-width: 32rem;
+}
+
+.ui-modal--lg {
+  --ui-modal-width: 48rem;
 }
 
 .ui-modal::backdrop {

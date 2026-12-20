@@ -269,6 +269,45 @@ describe("UiModal", () => {
     expect(rule?.[1]).toMatch(/margin:\s*auto;/);
   });
 
+  it("uses the md size by default", async () => {
+    const { dialog } = mountModal();
+    await settle();
+    expect(dialog.classList.contains("ui-modal--md")).toBe(true);
+    expect(dialog.className).not.toMatch(/ui-modal--(sm|lg)/);
+  });
+
+  it.each(["sm", "md", "lg"])("applies the %s size class", async (size) => {
+    const { dialog } = mountModal({ size });
+    await settle();
+    expect(dialog.classList.contains(`ui-modal--${size}`)).toBe(true);
+    expect(dialog.className.match(/ui-modal--/g)).toHaveLength(1);
+  });
+
+  it("falls back to md for an unknown size", async () => {
+    const { dialog } = mountModal({ size: "huge" });
+    await settle();
+    expect(dialog.classList.contains("ui-modal--md")).toBe(true);
+    expect(dialog.className).not.toContain("huge");
+  });
+
+  it("maps each size to its width and clamps every width to the viewport", () => {
+    const modalSource = readFileSync(
+      join(__dirname, "../app/components/UiModal.vue"),
+      "utf8",
+    );
+    const widthOf = (size: string) =>
+      new RegExp(
+        `\\.ui-modal--${size} \\{\\s*--ui-modal-width:\\s*([^;]+);`,
+      ).exec(modalSource)?.[1];
+    expect(widthOf("sm")).toBe("24rem");
+    expect(widthOf("md")).toBe("32rem");
+    expect(widthOf("lg")).toBe("48rem");
+    const rule = /\.ui-modal \{([^}]*)\}/.exec(modalSource);
+    expect(rule?.[1]).toMatch(
+      /width:\s*min\(var\(--ui-modal-width, 32rem\), calc\(100vw - 2rem\)\);/,
+    );
+  });
+
   it("ignores the close event of its own close() once it has been reopened", async () => {
     const { dialog, mounted, closes } = mountModal();
     await settle();
