@@ -308,21 +308,23 @@ describe("UiCookieSettingsLink", () => {
 
 describe("useConsent clearCookies", () => {
   const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
+  const ALL_COOKIE_NAMES = ["_ga", "_ga_ABC", "other"];
+  const NON_ANALYTICS_COOKIE_NAMES = ["other"];
 
   it("removes leftover _ga cookies after a decline", async () => {
     const harness = installConsent({ cookies: LEFTOVER_COOKIES });
     await startBrowser(harness);
     const consent = useConsent();
     consent.deny();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
     consent.clearCookies();
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
   });
 
   it("is safe to call before the controller has started, as on the server", () => {
     const harness = installConsent({ cookies: LEFTOVER_COOKIES });
     const consent = useConsent();
     expect(() => consent.clearCookies()).not.toThrow();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 });

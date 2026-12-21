@@ -275,7 +275,7 @@ describe.each([
       cookies: "_ga=1; _ga_ABC=2; other=3",
     });
     harness.controller.start(harness.browser);
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
     expect(harness.storage.entries.get(CONSENT_KEY)).toBe(GRANTED_RECORD);
     expect(harness.state.status.value).toBe("signal");
     expect(harness.loadAnalytics).not.toHaveBeenCalled();
@@ -293,7 +293,7 @@ describe.each([
       cookies: "_ga=1; other=3",
     });
     harness.controller.start(harness.browser);
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
     expect(harness.storage.entries.get(CONSENT_KEY)).toBe(expired);
   });
 
@@ -386,14 +386,16 @@ describe("a choice made in another tab", () => {
 
 describe("clearCookies", () => {
   const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
+  const ALL_COOKIE_NAMES = ["_ga", "_ga_ABC", "other"];
+  const NON_ANALYTICS_COOKIE_NAMES = ["other"];
 
   it("removes leftover _ga cookies after a decline that never had a grant", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     harness.controller.start(harness.browser);
     harness.controller.deny();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
     harness.controller.clearCookies();
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
     expect(harness.state.status.value).toBe("denied");
   });
 
@@ -401,13 +403,13 @@ describe("clearCookies", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     harness.controller.start(harness.browser);
     harness.controller.deny();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 
   it("does nothing before start, as on the server", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     expect(() => harness.controller.clearCookies()).not.toThrow();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 
   it("keeps the cookies of a visitor who has granted", () => {
@@ -415,7 +417,7 @@ describe("clearCookies", () => {
     harness.controller.start(harness.browser);
     harness.controller.grant();
     harness.controller.clearCookies();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 
   it("does nothing when no service is configured", () => {
@@ -425,7 +427,7 @@ describe("clearCookies", () => {
     });
     harness.controller.start(harness.browser);
     harness.controller.clearCookies();
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 
   it("keeps the cookies when another tab grants", () => {
@@ -435,7 +437,7 @@ describe("clearCookies", () => {
     harness.fireStorage(CONSENT_KEY);
     harness.controller.clearCookies();
     expect(harness.state.status.value).toBe("granted");
-    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 
   it("removes leftover cookies for a visitor sending a privacy signal", () => {
@@ -446,6 +448,23 @@ describe("clearCookies", () => {
     harness.controller.start(harness.browser);
     harness.controller.clearCookies();
     expect(harness.state.status.value).toBe("signal");
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+  });
+
+  it("keeps the cookies when a grant is stored but its event has not arrived", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.storage.setItem(CONSENT_KEY, GRANTED_RECORD);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("removes leftover cookies before the visitor has chosen", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
   });
 });
