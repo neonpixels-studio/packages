@@ -8,10 +8,10 @@ import { useConsent } from "../app/composables/useConsent.ts";
 import {
   ALL_COOKIE_NAMES,
   ANALYTICS_AND_REPLAY,
-  LEFTOVER_COOKIES,
-  NON_ANALYTICS_COOKIE_NAMES,
   CONSENT_APP,
+  LEFTOVER_COOKIES,
   MEASUREMENT_ID,
+  NON_ANALYTICS_COOKIE_NAMES,
 } from "./consent-helpers.ts";
 import {
   installConsent,
