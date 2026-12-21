@@ -799,6 +799,18 @@ describe("production-deploy workflow (one-call version)", () => {
       "failure-assignee: ${{ inputs.failure-assignee }}",
     );
     expect(jobBlock(DEPLOY, "decide")).not.toContain("failure-assignee");
+    expect(DEPLOY.match(/inputs\.failure-assignee/g)).toHaveLength(1);
+  });
+
+  it("only passes inputs the trigger workflow declares", () => {
+    const withBlock = jobBlock(DEPLOY, "deploy").split("    with:\n")[1] ?? "";
+    const passed = [...withBlock.matchAll(/^ {6}([a-z-]+):/gm)].map(
+      (match) => match[1],
+    );
+    expect(passed).toContain("failure-assignee");
+    for (const name of passed) {
+      expect(inputNames(TRIGGER)).toContain(name);
+    }
   });
 
   it("deploys nothing when the commit is already live", () => {
