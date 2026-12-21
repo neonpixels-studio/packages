@@ -205,7 +205,9 @@ await writeHeadersFile("dist", {
 
 Run it after the site is built. It reads every `.html` file under the output directory, hashes each inline `<script>` and `<style>` element (SHA-256), and writes Netlify's `_headers` file for `/*` with the security headers and a policy that carries those hashes and no `'unsafe-inline'` in `script-src` or `style-src`. The built-in policy is first-party only (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`); `directives` adds sources to it.
 
-Options: `directives`, `reportEndpoint`, `reportGroup`, `reportOnly`, `production` (default `true`), `hstsPreload`, `extraDeniedFeatures`, and `append`. It returns `{ path, scriptHashes, styleHashes, unhashable }`; `unhashable` is always empty unless `reportOnly` is set.
+`analytics: true` allows Google Analytics with the same hosts as `nuxtPolicy`: `https://www.googletagmanager.com` in `script-src`, `img-src`, and `connect-src`, the Google Analytics hosts in `img-src` and `connect-src`, and `https://www.google.com` (the collect endpoint) in `connect-src` only. Because setting `img-src` and `connect-src` stops them falling back to `default-src`, both also get the `default-src` sources (`'self'` plus any you pass for `default-src`), together with any sources you pass for them in `directives`. Without it the file is unchanged.
+
+Options: `directives`, `analytics`, `reportEndpoint`, `reportGroup`, `reportOnly`, `production` (default `true`), `hstsPreload`, `extraDeniedFeatures`, and `append`. It returns `{ path, scriptHashes, styleHashes, unhashable }`; `unhashable` is always empty unless `reportOnly` is set.
 
 It throws `HeadersFileError` (check `error.code` and `error.files`) when:
 
