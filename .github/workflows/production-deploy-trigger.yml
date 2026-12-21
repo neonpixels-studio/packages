@@ -195,7 +195,11 @@ jobs:
           # Only fills an empty assignee list, so a person's choice stays.
           assign_open_issue() {
             local issue="$1"
+            local login="$2"
             local assigned
+            if [ -z "${login}" ]; then
+              return 0
+            fi
             if ! assigned=$(gh issue view "${issue}" --json assignees --jq '.assignees | length'); then
               echo "::warning::Could not read the assignees of issue ${issue}, so it is not assigned."
               return 0
@@ -203,7 +207,7 @@ jobs:
             if [ "${assigned}" != "0" ]; then
               return 0
             fi
-            gh issue edit "${issue}" --add-assignee "${assignee}" || echo "::warning::GitHub did not accept ${assignee} as an assignee of issue ${issue}."
+            gh issue edit "${issue}" --add-assignee "${login}" || echo "::warning::GitHub did not accept ${login} as an assignee of issue ${issue}."
           }
           assignee="${FAILURE_ASSIGNEE:-}"
           if [ -n "${assignee}" ] && ! is_valid_login "${assignee}"; then
@@ -214,9 +218,7 @@ jobs:
           existing=$(gh issue list --label "${DEPLOY_FAILURE_LABEL}" --state open --json number --jq '.[0].number // empty')
           if [ -n "${existing}" ]; then
             gh issue comment "${existing}" --body "${body}"
-            if [ -n "${assignee}" ]; then
-              assign_open_issue "${existing}"
-            fi
+            assign_open_issue "${existing}" "${assignee}"
             exit 0
           fi
           if [ -n "${assignee}" ] && gh issue create --title "${DEPLOY_FAILURE_TITLE}" --label "${DEPLOY_FAILURE_LABEL}" --assignee "${assignee}" --body "${body}"; then

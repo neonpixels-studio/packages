@@ -645,7 +645,7 @@ if [ "$1 $2" = "issue view" ]; then echo ${assignedCount}; fi`;
         );
         expect(result.status).toBe(0);
         expect(result.stdout).toContain(
-          "::warning::GitHub did not accept ghost",
+          "::warning::Filing the issue with assignee ghost failed",
         );
         const creates = result.gh.filter((call) =>
           call.startsWith("issue create"),
@@ -667,6 +667,11 @@ if [ "$1 $2" = "issue view" ]; then echo ${assignedCount}; fi`;
         const result = runWithAssignee("octocat", openIssue("0"));
         expect(result.status).toBe(0);
         expect(result.gh).toContain("issue edit 17 --add-assignee octocat");
+        expect(
+          result.gh.findIndex((call) => call.startsWith("issue comment 17")),
+        ).toBeLessThan(
+          result.gh.indexOf("issue edit 17 --add-assignee octocat"),
+        );
       });
 
       it("never replaces an assignee a person has set", () => {
