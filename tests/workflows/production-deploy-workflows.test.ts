@@ -667,11 +667,14 @@ if [ "$1 $2" = "issue view" ]; then echo ${assignedCount}; fi`;
         const result = runWithAssignee("octocat", openIssue("0"));
         expect(result.status).toBe(0);
         expect(result.gh).toContain("issue edit 17 --add-assignee octocat");
-        expect(
-          result.gh.findIndex((call) => call.startsWith("issue comment 17")),
-        ).toBeLessThan(
-          result.gh.indexOf("issue edit 17 --add-assignee octocat"),
+        const commentIndex = result.gh.findIndex((call) =>
+          call.startsWith("issue comment 17"),
         );
+        const editIndex = result.gh.indexOf(
+          "issue edit 17 --add-assignee octocat",
+        );
+        expect(commentIndex).toBeGreaterThanOrEqual(0);
+        expect(editIndex).toBeGreaterThan(commentIndex);
       });
 
       it("never replaces an assignee a person has set", () => {
