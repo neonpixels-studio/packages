@@ -225,10 +225,16 @@ export function createConsentController(
   }
 
   // Does nothing on the server, before `start` has run, with no service
-  // configured, or while the stored choice is a grant. The grant is read live
-  // so one from another tab that has not reached this one yet still counts.
+  // configured, or until the visitor has declined or sends a privacy signal.
+  // The stored choice is read live so a grant or decline from another tab
+  // that has not reached this one yet still counts.
   function clearCookies(): void {
-    if (!consent || consent.status === "granted") {
+    if (!consent) {
+      return;
+    }
+    const hasDeclined =
+      consent.status === "denied" || state.status.value === "signal";
+    if (!hasDeclined) {
       return;
     }
     consent.clearCookies();

@@ -38,6 +38,11 @@ export const GRANTED_RECORD = JSON.stringify({
   expiresAt: Date.now() + 1000 * 60 * 60 * 24,
 });
 
+export const DENIED_RECORD = JSON.stringify({
+  choice: "denied",
+  expiresAt: Date.now() + 1000 * 60 * 60 * 24,
+});
+
 export function createState(): ConsentState {
   return {
     status: { value: "unset" },

@@ -8,6 +8,7 @@ import {
   ALL_COOKIE_NAMES,
   ANALYTICS_AND_REPLAY,
   CONSENT_KEY,
+  DENIED_RECORD,
   GRANTED_RECORD,
   LEFTOVER_COOKIES,
   MEASUREMENT_ID,
@@ -460,9 +461,18 @@ describe("clearCookies", () => {
     expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 
-  it("removes leftover cookies before the visitor has chosen", () => {
+  it("keeps the cookies before the visitor has chosen", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("removes the cookies when another tab's decline has not arrived yet", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.storage.setItem(CONSENT_KEY, DENIED_RECORD);
     harness.controller.clearCookies();
     expect(harness.state.status.value).toBe("unset");
     expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
