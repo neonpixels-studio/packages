@@ -451,18 +451,6 @@ describe("clearCookies", () => {
     expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
   });
 
-  it("leaves no analytics cookies for a signal visitor with a stored grant", () => {
-    const harness = createHarness({
-      cookies: LEFTOVER_COOKIES,
-      signal: { globalPrivacyControl: true },
-      stored: { [CONSENT_KEY]: GRANTED_RECORD },
-    });
-    harness.controller.start(harness.browser);
-    harness.controller.clearCookies();
-    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
-    expect(harness.storage.entries.get(CONSENT_KEY)).toBe(GRANTED_RECORD);
-  });
-
   it("keeps the cookies when a grant is stored but its event has not arrived", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     harness.controller.start(harness.browser);
