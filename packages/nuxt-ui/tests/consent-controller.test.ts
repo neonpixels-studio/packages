@@ -5,7 +5,10 @@ import {
   isPromptOpen,
 } from "../shared/lib/index.ts";
 import {
+  ALL_COOKIE_NAMES,
   ANALYTICS_AND_REPLAY,
+  LEFTOVER_COOKIES,
+  NON_ANALYTICS_COOKIE_NAMES,
   CONSENT_KEY,
   GRANTED_RECORD,
   MEASUREMENT_ID,
@@ -385,10 +388,6 @@ describe("a choice made in another tab", () => {
 });
 
 describe("clearCookies", () => {
-  const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
-  const ALL_COOKIE_NAMES = ["_ga", "_ga_ABC", "other"];
-  const NON_ANALYTICS_COOKIE_NAMES = ["other"];
-
   it("removes leftover _ga cookies after a decline that never had a grant", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     harness.controller.start(harness.browser);
@@ -465,6 +464,17 @@ describe("clearCookies", () => {
     harness.controller.start(harness.browser);
     harness.controller.clearCookies();
     expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+  });
+
+  it("removes leftover cookies for a privacy signal over an older stored grant", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      signal: { globalPrivacyControl: true },
+      stored: { [CONSENT_KEY]: GRANTED_RECORD },
+    });
+    harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
     expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
   });
 });

@@ -6,7 +6,10 @@ import UiConsentBanner from "../app/components/UiConsentBanner.vue";
 import UiCookieSettingsLink from "../app/components/UiCookieSettingsLink.vue";
 import { useConsent } from "../app/composables/useConsent.ts";
 import {
+  ALL_COOKIE_NAMES,
   ANALYTICS_AND_REPLAY,
+  LEFTOVER_COOKIES,
+  NON_ANALYTICS_COOKIE_NAMES,
   CONSENT_APP,
   MEASUREMENT_ID,
 } from "./consent-helpers.ts";
@@ -307,10 +310,6 @@ describe("UiCookieSettingsLink", () => {
 });
 
 describe("useConsent clearCookies", () => {
-  const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
-  const ALL_COOKIE_NAMES = ["_ga", "_ga_ABC", "other"];
-  const NON_ANALYTICS_COOKIE_NAMES = ["other"];
-
   it("removes leftover _ga cookies after a decline", async () => {
     const harness = installConsent({ cookies: LEFTOVER_COOKIES });
     await startBrowser(harness);

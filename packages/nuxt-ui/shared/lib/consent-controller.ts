@@ -225,8 +225,8 @@ export function createConsentController(
   }
 
   // Does nothing on the server, before `start` has run, with no service
-  // configured, or while the stored choice is a grant (read live, so a grant from another
-  // tab that has not reached this one yet still counts).
+  // configured, or while the stored choice is a grant. The grant is read live
+  // so one from another tab that has not reached this one yet still counts.
   function clearCookies(): void {
     if (!consent || consent.status === "granted") {
       return;
