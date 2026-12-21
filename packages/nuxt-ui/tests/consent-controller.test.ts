@@ -275,7 +275,7 @@ describe.each([
     const harness = createHarness({
       signal,
       stored: { [CONSENT_KEY]: GRANTED_RECORD },
-      cookies: "_ga=1; _ga_ABC=2; other=3",
+      cookies: LEFTOVER_COOKIES,
     });
     harness.controller.start(harness.browser);
     expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
@@ -445,6 +445,7 @@ describe("clearCookies", () => {
       signal: { globalPrivacyControl: true },
     });
     harness.controller.start(harness.browser);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
     harness.controller.clearCookies();
     expect(harness.state.status.value).toBe("signal");
     expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
@@ -464,17 +465,6 @@ describe("clearCookies", () => {
     harness.controller.start(harness.browser);
     harness.controller.clearCookies();
     expect(harness.state.status.value).toBe("unset");
-    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
-  });
-
-  it("removes leftover cookies for a privacy signal over an older stored grant", () => {
-    const harness = createHarness({
-      cookies: LEFTOVER_COOKIES,
-      signal: { globalPrivacyControl: true },
-      stored: { [CONSENT_KEY]: GRANTED_RECORD },
-    });
-    harness.controller.start(harness.browser);
-    harness.controller.clearCookies();
     expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
   });
 });
