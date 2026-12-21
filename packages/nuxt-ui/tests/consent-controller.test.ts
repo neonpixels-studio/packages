@@ -399,6 +399,17 @@ describe("clearCookies", () => {
     expect(harness.state.status.value).toBe("denied");
   });
 
+  it("removes leftover cookies when a decline was stored on an earlier visit", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      stored: { [CONSENT_KEY]: DENIED_RECORD },
+    });
+    harness.controller.start(harness.browser);
+    expect(harness.state.status.value).toBe("denied");
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+  });
+
   it("leaves leftover cookies alone when the app does not call it", () => {
     const harness = createHarness({ cookies: LEFTOVER_COOKIES });
     harness.controller.start(harness.browser);
@@ -424,6 +435,7 @@ describe("clearCookies", () => {
     const harness = createHarness({
       cookies: LEFTOVER_COOKIES,
       settings: { app: "fixture", services: {} },
+      stored: { [CONSENT_KEY]: DENIED_RECORD },
     });
     harness.controller.start(harness.browser);
     harness.controller.clearCookies();
