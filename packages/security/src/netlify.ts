@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { appendFile, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { analyticsSources } from "./analytics.ts";
 import {
   NONE_SOURCE,
   SELF_SOURCE,
@@ -81,6 +82,13 @@ export interface WriteHeadersFileOptions extends Omit<
    * listed in the result's `unhashable` instead of throwing.
    */
   reportOnly?: boolean;
+  /**
+   * Allow Google Analytics (gtag.js and its collection endpoints), with the same hosts as
+   * `nuxtPolicy`. Adds them to `script-src`, `img-src`, and `connect-src`; the latter two
+   * also get the `default-src` sources (`'self'` plus any `default-src` sources in `directives`), because setting
+   * them replaces the `default-src` fallback.
+   */
+  analytics?: boolean;
   /** Add to an existing `_headers` file instead of refusing to overwrite it. */
   append?: boolean;
   /** Include the production-only headers (HSTS, X-Frame-Options). Defaults to true: the file is for a deployed build. */
@@ -240,15 +248,41 @@ function hashDirectives(
   return directives;
 }
 
+// img-src and connect-src fall back to default-src until they are set, so
+// setting them for analytics must keep the default-src sources. A script-src-elem the app
+// supplied overrides script-src for elements, so it needs the host too.
+function analyticsDirectives(
+  supplied: CspDirectives,
+  enabled: boolean,
+): CspDirectives {
+  if (!enabled) {
+    return {};
+  }
+  const sources = analyticsSources(true);
+  const fallback =
+    mergeCspDirectives(BASE_DIRECTIVES, supplied)["default-src"] ?? [];
+  const directives: CspDirectives = {
+    "script-src": sources.scripts,
+    "img-src": [...fallback, ...sources.images],
+    "connect-src": [...fallback, ...sources.connections],
+  };
+  if (supplied["script-src-elem"]) {
+    directives["script-src-elem"] = [...sources.scripts];
+  }
+  return directives;
+}
+
 function buildHeaders(
   options: WriteHeadersFileOptions,
   scriptHashes: readonly string[],
   styleHashes: readonly string[],
 ): Record<string, string> {
+  const supplied = options.directives ?? {};
   const directives = mergeCspDirectives(
     BASE_DIRECTIVES,
-    options.directives ?? {},
-    hashDirectives(options.directives ?? {}, scriptHashes, styleHashes),
+    analyticsDirectives(supplied, options.analytics ?? false),
+    supplied,
+    hashDirectives(supplied, scriptHashes, styleHashes),
   );
   const policy = buildContentSecurityPolicy(directives);
   const policyHeaderName = options.reportOnly

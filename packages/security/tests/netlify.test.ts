@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HeadersFileError, writeHeadersFile } from "../src/netlify.ts";
 import { sentryReportEndpointFromDsn } from "../src/origins.ts";
 import { findInlineSources } from "../src/inline.ts";
+import { nuxtPolicy } from "../src/nuxt.ts";
 
 const sha256 = (content: string) =>
   `'sha256-${createHash("sha256").update(content, "utf8").digest("base64")}'`;
@@ -685,6 +686,135 @@ describe("writeHeadersFile in report-only mode", () => {
         'Reporting-Endpoints: a_b-c9="/csp-report"',
       );
     });
+  });
+});
+
+describe("writeHeadersFile with analytics", () => {
+  const GTM = "https://www.googletagmanager.com";
+
+  async function writtenPolicy(
+    options: Parameters<typeof writeHeadersFile>[1],
+    body = "<p>hi</p>",
+  ): Promise<string> {
+    await writeSite({ "index.html": page(body) });
+    await writeHeadersFile(outDir, options);
+    const file = await readFile(join(outDir, "_headers"), "utf8");
+    const line = file
+      .split("\n")
+      .find((entry) => entry.includes("default-src"));
+    const policy = line?.slice(line.indexOf(": ") + 2).trim();
+    expect(policy).toBeTruthy();
+    return policy ?? "";
+  }
+
+  function sources(policy: string, name: string): string[] {
+    const directive = policy
+      .split(";")
+      .map((entry) => entry.trim().split(" "))
+      .find(([directiveName]) => directiveName === name);
+    return directive?.slice(1) ?? [];
+  }
+
+  it("allows the same Google Analytics hosts as nuxtPolicy", async () => {
+    const policy = await writtenPolicy({ analytics: true });
+    const nuxt = nuxtPolicy({ analytics: true }).policy;
+
+    for (const name of ["script-src", "img-src", "connect-src"]) {
+      const analyticsSources = sources(nuxt, name).filter((source) =>
+        /google/.test(source),
+      );
+      expect(analyticsSources.length).toBeGreaterThan(0);
+      expect(sources(policy, name)).toEqual(
+        expect.arrayContaining(analyticsSources),
+      );
+    }
+    expect(sources(policy, "script-src")).toContain(GTM);
+  });
+
+  it("keeps 'self' in img-src and connect-src so first-party requests still load", async () => {
+    const policy = await writtenPolicy({ analytics: true });
+
+    expect(sources(policy, "img-src")).toContain("'self'");
+    expect(sources(policy, "connect-src")).toContain("'self'");
+  });
+
+  it("adds the analytics hosts to an img-src and connect-src the caller supplies", async () => {
+    const policy = await writtenPolicy({
+      analytics: true,
+      directives: {
+        "img-src": ["data:"],
+        "connect-src": ["https://api.example.test"],
+      },
+    });
+
+    expect(sources(policy, "img-src")).toEqual(
+      expect.arrayContaining(["'self'", "data:", GTM]),
+    );
+    expect(sources(policy, "connect-src")).toEqual(
+      expect.arrayContaining(["'self'", "https://api.example.test", GTM]),
+    );
+  });
+
+  it("keeps caller default-src sources in img-src and connect-src", async () => {
+    const policy = await writtenPolicy({
+      analytics: true,
+      directives: { "default-src": ["https://cdn.example.test"] },
+    });
+
+    expect(sources(policy, "img-src")).toContain("https://cdn.example.test");
+    expect(sources(policy, "connect-src")).toContain(
+      "https://cdn.example.test",
+    );
+  });
+
+  it("keeps the inline script hashes next to the analytics host", async () => {
+    const inlineScript = "gtag('js', new Date());";
+    const policy = await writtenPolicy(
+      { analytics: true },
+      `<script>${inlineScript}</script>`,
+    );
+
+    expect(sources(policy, "script-src")).toEqual(
+      expect.arrayContaining(["'self'", sha256(inlineScript), GTM]),
+    );
+  });
+
+  it("adds the hosts to the report-only policy", async () => {
+    const policy = await writtenPolicy({
+      analytics: true,
+      reportOnly: true,
+      reportEndpoint: "/csp-report",
+    });
+
+    expect(sources(policy, "connect-src")).toContain(GTM);
+  });
+
+  it("does not add script-src-elem when the caller did not supply one", async () => {
+    const policy = await writtenPolicy({ analytics: true });
+
+    expect(sources(policy, "script-src-elem")).toEqual([]);
+  });
+
+  it("adds the script host to a script-src-elem the caller supplies", async () => {
+    const policy = await writtenPolicy({
+      analytics: true,
+      directives: { "script-src-elem": ["https://cdn.example.test"] },
+    });
+
+    expect(sources(policy, "script-src-elem")).toEqual(
+      expect.arrayContaining(["https://cdn.example.test", GTM]),
+    );
+  });
+
+  it("writes the same file as before when analytics is off or missing", async () => {
+    const withoutOption = await writtenPolicy({});
+    await rm(join(outDir, "_headers"));
+    const withFalse = await writtenPolicy({ analytics: false });
+
+    expect(withFalse).toBe(withoutOption);
+    expect(withoutOption).toBe(
+      "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    );
   });
 });
 
