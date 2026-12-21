@@ -427,4 +427,25 @@ describe("clearCookies", () => {
     harness.controller.clearCookies();
     expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
   });
+
+  it("keeps the cookies when another tab grants", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.storage.setItem(CONSENT_KEY, GRANTED_RECORD);
+    harness.fireStorage(CONSENT_KEY);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("granted");
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+  });
+
+  it("removes leftover cookies for a visitor sending a privacy signal", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      signal: { globalPrivacyControl: true },
+    });
+    harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("signal");
+    expect(harness.cookieNames()).toEqual(["other"]);
+  });
 });
