@@ -1,5 +1,15 @@
 # @neon-pixels/security
 
+## 1.1.0
+
+### Minor Changes
+
+- a35d8d1: Add an `analytics` option to `writeHeadersFile` that allows the same Google Analytics hosts as `nuxtPolicy`, so a static site no longer lists them by hand. The host lists now live in one module that both presets share.
+
+### Patch Changes
+
+- 628e9f6: Allow https://www.googletagmanager.com in `img-src` when `analytics` is on, so the image beacons gtag.js sends are no longer blocked by `nuxtPolicy` or `nuxtReportOnlyPolicy`.
+
 ## 1.0.0
 
 ### Major Changes

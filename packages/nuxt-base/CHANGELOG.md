@@ -1,5 +1,16 @@
 # @neon-pixels/nuxt-base
 
+## 1.1.1
+
+### Patch Changes
+
+- 3526356: Update development dependencies; no change to the published API or peer ranges.
+- Updated dependencies [628e9f6]
+- Updated dependencies [a35d8d1]
+- Updated dependencies [3526356]
+  - @neon-pixels/security@1.1.0
+  - @neon-pixels/sentry@1.0.1
+
 ## 1.1.0
 
 ### Minor Changes
