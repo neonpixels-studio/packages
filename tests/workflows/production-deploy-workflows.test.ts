@@ -288,6 +288,7 @@ describe("production-deploy-trigger workflow", () => {
       "node-version-file",
       "expected-sha",
       "pre-deploy-result",
+      "failure-assignee",
     ]);
     expect(TRIGGER).toMatch(
       /pre-deploy-result:\n(?: {8}.*\n)*? {8}default: success/,
@@ -559,6 +560,143 @@ describe("production-deploy-trigger workflow", () => {
       expect(calls).toContain("The pre-deploy job did not succeed");
       expect(calls).toContain("result: failure");
       expect(calls).toContain(FULL_SHA);
+    });
+
+    describe("assignee", () => {
+      const failingCreate = `case "$*" in *--assignee*) exit 1;; esac`;
+
+      function runWithAssignee(
+        assignee: string,
+        gh: string,
+      ): { status: number; gh: string[]; stdout: string } {
+        const result = runScript(
+          script,
+          { ...base, FAILURE_ASSIGNEE: assignee },
+          { gh },
+        );
+        return {
+          status: result.status,
+          gh: result.calls.gh ?? [],
+          stdout: result.stdout,
+        };
+      }
+
+      const noOpenIssue = 'if [ "$1 $2" = "issue list" ]; then echo ""; fi';
+
+      function openIssue(assignedCount: string, extra = ""): string {
+        return `${extra}
+if [ "$1 $2" = "issue list" ]; then echo 17; fi
+if [ "$1 $2" = "issue view" ]; then echo ${assignedCount}; fi`;
+      }
+
+      it("passes the input to the script through an environment variable", () => {
+        expect(jobBlock(TRIGGER, "notify-failure")).toContain(
+          "FAILURE_ASSIGNEE: ${{ inputs.failure-assignee }}",
+        );
+      });
+
+      it("files the issue as before when no assignee is given", () => {
+        const result = runWithAssignee("", noOpenIssue);
+        expect(result.status).toBe(0);
+        expect(result.gh.join("\n")).not.toContain("--assignee");
+        expect(result.gh.join("\n")).not.toContain("issue view");
+        expect(
+          result.gh.filter((call) => call.startsWith("issue create")),
+        ).toHaveLength(1);
+      });
+
+      it("assigns a new issue to a valid login", () => {
+        const result = runWithAssignee("octo-cat1", noOpenIssue);
+        expect(result.status).toBe(0);
+        const creates = result.gh.filter((call) =>
+          call.startsWith("issue create"),
+        );
+        expect(creates).toHaveLength(1);
+        expect(creates[0]).toContain("--assignee octo-cat1");
+      });
+
+      it.each([
+        "-bad",
+        "bad-",
+        "a--b",
+        "a b",
+        "a;echo pwned",
+        "$(id)",
+        "a".repeat(40),
+      ])(
+        "warns and files the issue unassigned for the invalid value %j",
+        (assignee) => {
+          const result = runWithAssignee(assignee, noOpenIssue);
+          expect(result.status).toBe(0);
+          expect(result.stdout).toContain(
+            "::warning::failure-assignee is not a valid GitHub login",
+          );
+          expect(result.gh.join("\n")).not.toContain("--assignee");
+          expect(
+            result.gh.filter((call) => call.startsWith("issue create")),
+          ).toHaveLength(1);
+        },
+      );
+
+      it("files the issue unassigned with a warning when GitHub rejects the assignee", () => {
+        const result = runWithAssignee(
+          "ghost",
+          `${failingCreate}\n${noOpenIssue}`,
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          "::warning::GitHub did not accept ghost",
+        );
+        const creates = result.gh.filter((call) =>
+          call.startsWith("issue create"),
+        );
+        expect(creates).toHaveLength(2);
+        expect(creates[0]).toContain("--assignee ghost");
+        expect(creates[1]).not.toContain("--assignee");
+      });
+
+      it("still fails when the unassigned retry also fails", () => {
+        const result = runWithAssignee(
+          "ghost",
+          'if [ "$1 $2" = "issue create" ]; then exit 1; fi',
+        );
+        expect(result.status).not.toBe(0);
+      });
+
+      it("adds the assignee to an open issue that has none", () => {
+        const result = runWithAssignee("octocat", openIssue("0"));
+        expect(result.status).toBe(0);
+        expect(result.gh).toContain("issue edit 17 --add-assignee octocat");
+      });
+
+      it("never replaces an assignee a person has set", () => {
+        const result = runWithAssignee("octocat", openIssue("1"));
+        expect(result.status).toBe(0);
+        expect(result.gh.some((call) => call.startsWith("issue edit"))).toBe(
+          false,
+        );
+      });
+
+      it("warns instead of failing when GitHub rejects the assignee on an open issue", () => {
+        const result = runWithAssignee(
+          "ghost",
+          openIssue("0", 'if [ "$1 $2" = "issue edit" ]; then exit 1; fi'),
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          "::warning::GitHub did not accept ghost",
+        );
+      });
+
+      it("does not read assignees on an open issue when no assignee is given", () => {
+        const result = runWithAssignee("", openIssue("0"));
+        expect(result.gh.some((call) => call.startsWith("issue view"))).toBe(
+          false,
+        );
+        expect(result.gh.some((call) => call.startsWith("issue edit"))).toBe(
+          false,
+        );
+      });
     });
 
     it("feeds the failure issue from the deploy job's pre-deploy output", () => {

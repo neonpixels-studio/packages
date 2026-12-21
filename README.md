@@ -82,6 +82,9 @@ The decide workflow takes the secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`
 | `node-version-file`                     | no       | File naming the Node version, default `.nvmrc`                              |
 | `expected-sha`                          | yes      | The commit to deploy: 40 hex characters, the decide workflow's `sha` output |
 | `pre-deploy-result`                     | no       | `needs.<job>.result` of your job that runs first, default `success`         |
+| `failure-assignee`                      | no       | GitHub login to assign the `deploy-failure` issue to, default none          |
+
+`failure-assignee` takes one login. A value that is not a valid login, or one GitHub rejects, is skipped with a warning and the issue is still filed unassigned. When a failure issue is already open, it is assigned only if nobody is assigned yet, so a person's choice is never replaced. `production-deploy.yml` does not pass it through yet, so a site that wants an assignee calls the decide and trigger workflows itself.
 
 The trigger workflow takes all three secrets above.
 

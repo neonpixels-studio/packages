@@ -27,6 +27,10 @@ on:
         description: "Result of the caller's job that runs before the deploy (needs.<job>.result). Anything but success deploys nothing and files the failure issue."
         type: string
         default: success
+      failure-assignee:
+        description: "GitHub login to assign the deploy failure issue to. Optional; empty leaves it unassigned. An existing assignee is never replaced."
+        type: string
+        default: ""
     secrets:
       NETLIFY_BUILD_HOOK_URL:
         description: "Netlify build hook URL for branch main."
@@ -174,6 +178,7 @@ jobs:
       PRE_DEPLOY_FAILED: ${{ needs.deploy.outputs.pre-deploy-failed }}
       PRE_DEPLOY_RESULT: ${{ inputs.pre-deploy-result }}
       DEPLOYED_SHA: ${{ inputs.expected-sha }}
+      FAILURE_ASSIGNEE: ${{ inputs.failure-assignee }}
     steps:
       - name: Open or update the deploy failure issue
         run: |
@@ -183,11 +188,35 @@ jobs:
           if [ "${PRE_DEPLOY_FAILED}" = "true" ]; then
             body="The pre-deploy job did not succeed (result: ${PRE_DEPLOY_RESULT}), so nothing was deployed on ${DEPLOYED_SHA:-${GITHUB_SHA}}. Run: ${run_url}"
           fi
+          # A GitHub login: 1-39 letters, digits, and single hyphens, never at either end.
+          assignee="${FAILURE_ASSIGNEE:-}"
+          if [ -n "${assignee}" ] && { [ "${#assignee}" -gt 39 ] || ! [[ "${assignee}" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$ ]]; }; then
+            echo "::warning::failure-assignee is not a valid GitHub login, so the failure issue is not assigned."
+            assignee=""
+          fi
           gh label create "${DEPLOY_FAILURE_LABEL}" --color B60205 --description "A scheduled production deploy failed" --force
           existing=$(gh issue list --label "${DEPLOY_FAILURE_LABEL}" --state open --json number --jq '.[0].number // empty')
           if [ -n "${existing}" ]; then
             gh issue comment "${existing}" --body "${body}"
+            if [ -z "${assignee}" ]; then
+              exit 0
+            fi
+            # Only fills an empty assignee list, so a person's choice stays.
+            if ! assigned=$(gh issue view "${existing}" --json assignees --jq '.assignees | length'); then
+              echo "::warning::Could not read the assignees of issue ${existing}, so it is not assigned."
+              exit 0
+            fi
+            if [ "${assigned}" != "0" ]; then
+              exit 0
+            fi
+            gh issue edit "${existing}" --add-assignee "${assignee}" || echo "::warning::GitHub did not accept ${assignee} as an assignee of issue ${existing}."
             exit 0
+          fi
+          if [ -n "${assignee}" ] && gh issue create --title "${DEPLOY_FAILURE_TITLE}" --label "${DEPLOY_FAILURE_LABEL}" --assignee "${assignee}" --body "${body}"; then
+            exit 0
+          fi
+          if [ -n "${assignee}" ]; then
+            echo "::warning::GitHub did not accept ${assignee} as an assignee, so the failure issue is filed unassigned."
           fi
           gh issue create --title "${DEPLOY_FAILURE_TITLE}" --label "${DEPLOY_FAILURE_LABEL}" --body "${body}"
 
