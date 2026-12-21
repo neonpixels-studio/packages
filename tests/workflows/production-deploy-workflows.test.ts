@@ -767,7 +767,9 @@ describe("production-deploy workflow (one-call version)", () => {
     expect(inputNames(DEPLOY)).toEqual([
       "scripts-version",
       "node-version-file",
+      "failure-assignee",
     ]);
+    expect(DEPLOY).toMatch(/failure-assignee:\n(?: {8}.*\n)*? {8}default: ""/);
     expect(secretNames(DEPLOY)).toEqual([
       "NETLIFY_BUILD_HOOK_URL",
       "NETLIFY_AUTH_TOKEN",
@@ -790,6 +792,13 @@ describe("production-deploy workflow (one-call version)", () => {
     const deploy = jobBlock(DEPLOY, "deploy");
     expect(deploy).toContain("expected-sha: ${{ needs.decide.outputs.sha }}");
     expect(deploy).toContain("pre-deploy-result: ${{ needs.decide.result }}");
+  });
+
+  it("passes failure-assignee to the trigger call only, never to a script", () => {
+    expect(jobBlock(DEPLOY, "deploy")).toContain(
+      "failure-assignee: ${{ inputs.failure-assignee }}",
+    );
+    expect(jobBlock(DEPLOY, "decide")).not.toContain("failure-assignee");
   });
 
   it("deploys nothing when the commit is already live", () => {
