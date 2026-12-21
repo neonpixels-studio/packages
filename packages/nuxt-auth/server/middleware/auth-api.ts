@@ -20,8 +20,11 @@ function unauthorized(): never {
   throw toNitroError(new AuthHttpError(HTTP_UNAUTHORIZED, "Unauthorized"));
 }
 
-async function authenticateSession(token: string): Promise<AuthContext> {
-  const session = await verifySessionToken(token);
+async function authenticateSession(
+  token: string,
+  event: H3Event,
+): Promise<AuthContext> {
+  const session = await verifySessionToken(token, getHeader(event, "origin"));
   if (!session) {
     return unauthorized();
   }
@@ -68,7 +71,7 @@ export default defineEventHandler(async (event) => {
   }
   event.context.auth = (
     looksLikeJwt(token)
-      ? await authenticateSession(token)
+      ? await authenticateSession(token, event)
       : await authenticateOther(token, event, store)
   ) as never;
 });

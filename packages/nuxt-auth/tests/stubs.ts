@@ -4,6 +4,7 @@ export type StubConfig = {
   secretKey?: string;
   jwtKey?: string;
   authorizedParties?: string[];
+  nativeOrigins?: unknown;
   disableSignups?: boolean;
   webhookSigningSecret?: string;
 };
@@ -17,7 +18,10 @@ export function stubNitro(config: StubConfig = {}): void {
       webhookSigningSecret: config.webhookSigningSecret ?? "",
     },
     disableSignups: config.disableSignups ?? false,
-    auth: { authorizedParties: config.authorizedParties ?? [] },
+    auth: {
+      authorizedParties: config.authorizedParties ?? [],
+      nativeOrigins: config.nativeOrigins,
+    },
   }));
   vi.stubGlobal(
     "createError",
