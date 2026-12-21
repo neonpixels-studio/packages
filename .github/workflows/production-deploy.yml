@@ -29,6 +29,10 @@ on:
         description: "File that names the Node version (for example .nvmrc), relative to the repository root."
         type: string
         default: .nvmrc
+      failure-assignee:
+        description: "GitHub login to assign the deploy failure issue to. Optional; empty leaves it unassigned. An existing assignee is never replaced."
+        type: string
+        default: ""
     secrets:
       NETLIFY_BUILD_HOOK_URL:
         description: "Netlify build hook URL for branch main."
@@ -45,7 +49,7 @@ permissions:
 
 jobs:
   decide:
-    uses: neonpixels-studio/packages/.github/workflows/production-deploy-decide.yml@0d7a7f5cd1ae7d5629554c1f13b7a8a3aa8c174d # 2026-12-12 main
+    uses: neonpixels-studio/packages/.github/workflows/production-deploy-decide.yml@394b4922ed3e322464d95ad627bdb8412ce86f4f # 2026-12-20 main
     permissions:
       contents: read
       actions: read
@@ -63,7 +67,7 @@ jobs:
     # job (a ref other than main) runs it too; the trigger workflow does
     # nothing there. A commit that is already live (skip == 'true') deploys nothing.
     if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false') }}
-    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@0d7a7f5cd1ae7d5629554c1f13b7a8a3aa8c174d # 2026-12-12 main
+    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@394b4922ed3e322464d95ad627bdb8412ce86f4f # 2026-12-20 main
     permissions:
       contents: read
       issues: write
@@ -72,6 +76,7 @@ jobs:
       node-version-file: ${{ inputs.node-version-file }}
       expected-sha: ${{ needs.decide.outputs.sha }}
       pre-deploy-result: ${{ needs.decide.result }}
+      failure-assignee: ${{ inputs.failure-assignee }}
     secrets:
       NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
