@@ -29,8 +29,17 @@ export const ANALYTICS_AND_REPLAY: ConsentSettings = {
   },
 };
 
+export const LEFTOVER_COOKIES = "_ga=1; _ga_ABC=2; other=3";
+export const ALL_COOKIE_NAMES = ["_ga", "_ga_ABC", "other"];
+export const NON_ANALYTICS_COOKIE_NAMES = ["other"];
+
 export const GRANTED_RECORD = JSON.stringify({
   choice: "granted",
+  expiresAt: Date.now() + 1000 * 60 * 60 * 24,
+});
+
+export const DENIED_RECORD = JSON.stringify({
+  choice: "denied",
   expiresAt: Date.now() + 1000 * 60 * 60 * 24,
 });
 

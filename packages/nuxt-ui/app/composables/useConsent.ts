@@ -16,6 +16,7 @@ export function useConsent() {
     hasPrivacySignal: computed(() => isPrivacySignalPresent($consentState)),
     grant: $consentController.grant,
     deny: $consentController.deny,
+    clearCookies: $consentController.clearCookies,
     reopen: $consentController.reopen,
     isOpen: computed(() => isPromptOpen($consentState, $consentSettings)),
   };

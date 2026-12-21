@@ -56,6 +56,7 @@ export interface ConsentController {
   start: (browser: ConsentBrowser) => () => void;
   grant: () => void;
   deny: () => void;
+  clearCookies: () => void;
   reopen: () => void;
 }
 
@@ -223,6 +224,22 @@ export function createConsentController(
     return () => current.window.removeEventListener("storage", onStorage);
   }
 
+  // Does nothing on the server, before `start` has run, with no service
+  // configured, or until the visitor has declined or sends a privacy signal.
+  // The stored choice is read live so a grant or decline from another tab
+  // that has not reached this one yet still counts.
+  function clearCookies(): void {
+    if (!consent) {
+      return;
+    }
+    const hasDeclined =
+      consent.status === "denied" || state.status.value === "signal";
+    if (!hasDeclined) {
+      return;
+    }
+    consent.clearCookies();
+  }
+
   function choose(pick: (active: Consent) => ConsentStatus): void {
     if (!consent || state.status.value === "signal") {
       return;
@@ -234,6 +251,7 @@ export function createConsentController(
     start,
     grant: () => choose((active) => active.grant()),
     deny: () => choose((active) => active.deny()),
+    clearCookies,
     reopen: () => {
       if (!consent || state.status.value === "signal") {
         return;

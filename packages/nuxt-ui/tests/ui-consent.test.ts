@@ -4,10 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import UiConsentBanner from "../app/components/UiConsentBanner.vue";
 import UiCookieSettingsLink from "../app/components/UiCookieSettingsLink.vue";
+import { useConsent } from "../app/composables/useConsent.ts";
 import {
+  ALL_COOKIE_NAMES,
   ANALYTICS_AND_REPLAY,
   CONSENT_APP,
+  LEFTOVER_COOKIES,
   MEASUREMENT_ID,
+  NON_ANALYTICS_COOKIE_NAMES,
 } from "./consent-helpers.ts";
 import {
   installConsent,
@@ -302,5 +306,24 @@ describe("UiCookieSettingsLink", () => {
     (link.querySelector("button") as HTMLElement).click();
     await settle();
     expect(harness.state.isReopened.value).toBe(true);
+  });
+});
+
+describe("useConsent clearCookies", () => {
+  it("removes leftover _ga cookies after a decline", async () => {
+    const harness = installConsent({ cookies: LEFTOVER_COOKIES });
+    await startBrowser(harness);
+    const consent = useConsent();
+    consent.deny();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+    consent.clearCookies();
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+  });
+
+  it("is safe to call before the controller has started, as on the server", () => {
+    const harness = installConsent({ cookies: LEFTOVER_COOKIES });
+    const consent = useConsent();
+    expect(() => consent.clearCookies()).not.toThrow();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
   });
 });

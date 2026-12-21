@@ -5,10 +5,14 @@ import {
   isPromptOpen,
 } from "../shared/lib/index.ts";
 import {
+  ALL_COOKIE_NAMES,
   ANALYTICS_AND_REPLAY,
   CONSENT_KEY,
+  DENIED_RECORD,
   GRANTED_RECORD,
+  LEFTOVER_COOKIES,
   MEASUREMENT_ID,
+  NON_ANALYTICS_COOKIE_NAMES,
   createHarness,
   createState,
 } from "./consent-helpers.ts";
@@ -272,10 +276,10 @@ describe.each([
     const harness = createHarness({
       signal,
       stored: { [CONSENT_KEY]: GRANTED_RECORD },
-      cookies: "_ga=1; _ga_ABC=2; other=3",
+      cookies: LEFTOVER_COOKIES,
     });
     harness.controller.start(harness.browser);
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
     expect(harness.storage.entries.get(CONSENT_KEY)).toBe(GRANTED_RECORD);
     expect(harness.state.status.value).toBe("signal");
     expect(harness.loadAnalytics).not.toHaveBeenCalled();
@@ -293,7 +297,7 @@ describe.each([
       cookies: "_ga=1; other=3",
     });
     harness.controller.start(harness.browser);
-    expect(harness.cookieNames()).toEqual(["other"]);
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
     expect(harness.storage.entries.get(CONSENT_KEY)).toBe(expired);
   });
 
@@ -381,5 +385,108 @@ describe("a choice made in another tab", () => {
     expect(harness.listenerCount()).toBe(1);
     stop();
     expect(harness.listenerCount()).toBe(0);
+  });
+});
+
+describe("clearCookies", () => {
+  it("removes leftover _ga cookies after a decline that never had a grant", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.deny();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+    expect(harness.state.status.value).toBe("denied");
+  });
+
+  it("removes leftover cookies when a decline was stored on an earlier visit", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      stored: { [CONSENT_KEY]: DENIED_RECORD },
+    });
+    harness.controller.start(harness.browser);
+    expect(harness.state.status.value).toBe("denied");
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+  });
+
+  it("leaves leftover cookies alone when the app does not call it", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.deny();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("does nothing before start, as on the server", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    expect(() => harness.controller.clearCookies()).not.toThrow();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("keeps the cookies of a visitor who has granted", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.grant();
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("does nothing when no service is configured", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      settings: { app: "fixture", services: {} },
+      stored: { [CONSENT_KEY]: DENIED_RECORD },
+    });
+    harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("keeps the cookies when another tab grants", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.storage.setItem(CONSENT_KEY, GRANTED_RECORD);
+    harness.fireStorage(CONSENT_KEY);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("granted");
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("removes leftover cookies for a visitor sending a privacy signal", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      signal: { globalPrivacyControl: true },
+    });
+    harness.controller.start(harness.browser);
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("signal");
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
+  });
+
+  it("keeps the cookies when a grant is stored but its event has not arrived", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.storage.setItem(CONSENT_KEY, GRANTED_RECORD);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("keeps the cookies before the visitor has chosen", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(ALL_COOKIE_NAMES);
+  });
+
+  it("removes the cookies when another tab's decline has not arrived yet", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.storage.setItem(CONSENT_KEY, DENIED_RECORD);
+    harness.controller.clearCookies();
+    expect(harness.state.status.value).toBe("unset");
+    expect(harness.cookieNames()).toEqual(NON_ANALYTICS_COOKIE_NAMES);
   });
 });
