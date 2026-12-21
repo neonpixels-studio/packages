@@ -688,8 +688,26 @@ if [ "$1 $2" = "issue view" ]; then echo ${assignedCount}; fi`;
         );
       });
 
+      it("warns and skips assigning when the open issue's assignees cannot be read", () => {
+        const result = runWithAssignee(
+          "octocat",
+          `if [ "$1 $2" = "issue view" ]; then exit 1; fi\nif [ "$1 $2" = "issue list" ]; then echo 17; fi`,
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          "::warning::Could not read the assignees of issue 17",
+        );
+        expect(result.gh.some((call) => call.startsWith("issue edit"))).toBe(
+          false,
+        );
+      });
+
       it("does not read assignees on an open issue when no assignee is given", () => {
         const result = runWithAssignee("", openIssue("0"));
+        expect(result.status).toBe(0);
+        expect(
+          result.gh.some((call) => call.startsWith("issue comment 17")),
+        ).toBe(true);
         expect(result.gh.some((call) => call.startsWith("issue view"))).toBe(
           false,
         );

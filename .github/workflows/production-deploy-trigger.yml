@@ -189,8 +189,24 @@ jobs:
             body="The pre-deploy job did not succeed (result: ${PRE_DEPLOY_RESULT}), so nothing was deployed on ${DEPLOYED_SHA:-${GITHUB_SHA}}. Run: ${run_url}"
           fi
           # A GitHub login: 1-39 letters, digits, and single hyphens, never at either end.
+          is_valid_login() {
+            [ "${#1}" -le 39 ] && [[ "$1" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$ ]]
+          }
+          # Only fills an empty assignee list, so a person's choice stays.
+          assign_open_issue() {
+            local issue="$1"
+            local assigned
+            if ! assigned=$(gh issue view "${issue}" --json assignees --jq '.assignees | length'); then
+              echo "::warning::Could not read the assignees of issue ${issue}, so it is not assigned."
+              return 0
+            fi
+            if [ "${assigned}" != "0" ]; then
+              return 0
+            fi
+            gh issue edit "${issue}" --add-assignee "${assignee}" || echo "::warning::GitHub did not accept ${assignee} as an assignee of issue ${issue}."
+          }
           assignee="${FAILURE_ASSIGNEE:-}"
-          if [ -n "${assignee}" ] && { [ "${#assignee}" -gt 39 ] || ! [[ "${assignee}" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$ ]]; }; then
+          if [ -n "${assignee}" ] && ! is_valid_login "${assignee}"; then
             echo "::warning::failure-assignee is not a valid GitHub login, so the failure issue is not assigned."
             assignee=""
           fi
@@ -198,25 +214,16 @@ jobs:
           existing=$(gh issue list --label "${DEPLOY_FAILURE_LABEL}" --state open --json number --jq '.[0].number // empty')
           if [ -n "${existing}" ]; then
             gh issue comment "${existing}" --body "${body}"
-            if [ -z "${assignee}" ]; then
-              exit 0
+            if [ -n "${assignee}" ]; then
+              assign_open_issue "${existing}"
             fi
-            # Only fills an empty assignee list, so a person's choice stays.
-            if ! assigned=$(gh issue view "${existing}" --json assignees --jq '.assignees | length'); then
-              echo "::warning::Could not read the assignees of issue ${existing}, so it is not assigned."
-              exit 0
-            fi
-            if [ "${assigned}" != "0" ]; then
-              exit 0
-            fi
-            gh issue edit "${existing}" --add-assignee "${assignee}" || echo "::warning::GitHub did not accept ${assignee} as an assignee of issue ${existing}."
             exit 0
           fi
           if [ -n "${assignee}" ] && gh issue create --title "${DEPLOY_FAILURE_TITLE}" --label "${DEPLOY_FAILURE_LABEL}" --assignee "${assignee}" --body "${body}"; then
             exit 0
           fi
           if [ -n "${assignee}" ]; then
-            echo "::warning::GitHub did not accept ${assignee} as an assignee, so the failure issue is filed unassigned."
+            echo "::warning::Filing the issue with assignee ${assignee} failed (GitHub may have rejected the assignee), so it is filed unassigned."
           fi
           gh issue create --title "${DEPLOY_FAILURE_TITLE}" --label "${DEPLOY_FAILURE_LABEL}" --body "${body}"
 
