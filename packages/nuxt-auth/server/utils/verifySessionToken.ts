@@ -29,9 +29,16 @@ function requireSecretKey(secretKey: string): string {
 
 // Read before verification only to choose the options. The signature covers the
 // payload, so a token that verifies has exactly the claims read here.
-function lacksAuthorizedPartyClaim(token: string): boolean {
+// The `sid` requirement keeps out other tokens the same instance signs, such as
+// JWT template tokens, which `azp` would otherwise be the only thing to reject.
+function isSessionTokenWithoutAuthorizedParty(token: string): boolean {
   try {
-    return !("azp" in decodeJwt(token).payload);
+    const { payload } = decodeJwt(token);
+    return (
+      !("azp" in payload) &&
+      typeof payload.sid === "string" &&
+      payload.sid !== ""
+    );
   } catch {
     return false;
   }
@@ -47,7 +54,7 @@ function authorizedPartiesFor(
   const { authorizedParties, nativeOrigins } = useRuntimeConfig().auth;
   if (
     isNativeOrigin(requestOrigin, nativeOrigins) &&
-    lacksAuthorizedPartyClaim(token)
+    isSessionTokenWithoutAuthorizedParty(token)
   ) {
     return [];
   }
@@ -79,7 +86,7 @@ function unavailable(error: unknown): AuthHttpError {
 const SECRET_KEY_HINT =
   "check that NUXT_CLERK_SECRET_KEY belongs to the same Clerk instance that issued the token";
 const AUTHORIZED_PARTIES_HINT =
-  "check that NUXT_PUBLIC_SITE_URL (the source of the authorized parties) matches the site origin";
+  "check that NUXT_PUBLIC_SITE_URL (the source of the authorized parties) matches the site origin or, for a native app token without azp, that runtimeConfig.auth.nativeOrigins lists the exact request Origin";
 const JWT_KEY_HINT =
   "check that NUXT_CLERK_JWT_KEY is the public key of the Clerk instance that issued the token";
 const CLOCK_HINT = "usually routine; persistent failures point at clock skew";

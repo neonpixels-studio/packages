@@ -30,7 +30,11 @@ function stubLayer(config: StubConfig = {}): void {
 }
 
 function sign(claims: TestTokenClaims = {}): string {
-  return signSessionToken(keys.privateKeyPem, { sub: "user_1", ...claims });
+  return signSessionToken(keys.privateKeyPem, {
+    sub: "user_1",
+    sid: "sess_1",
+    ...claims,
+  });
 }
 
 async function loadVerify() {
@@ -144,11 +148,30 @@ describe("verifySessionToken for a native app", () => {
     expect(await verifySessionToken(sign(claims), NATIVE_ORIGIN)).toBeNull();
   });
 
+  it.each([undefined, ""])(
+    "rejects a token without azp whose sid is %j",
+    async (sid) => {
+      stubLayer();
+      const verifySessionToken = await loadVerify();
+      expect(await verifySessionToken(sign({ sid }), NATIVE_ORIGIN)).toBeNull();
+    },
+  );
+
+  it("names the native origins option when an azp-less token is rejected", async () => {
+    stubLayer();
+    const verifySessionToken = await loadVerify();
+    await verifySessionToken(sign(), "tauri://localhost");
+    expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain(
+      "auth.nativeOrigins",
+    );
+  });
+
   it("rejects a token without azp signed by another key", async () => {
     stubLayer();
     const verifySessionToken = await loadVerify();
     const token = signSessionToken(generateTestKeys().privateKeyPem, {
       sub: "user_1",
+      sid: "sess_1",
     });
     expect(await verifySessionToken(token, NATIVE_ORIGIN)).toBeNull();
   });
