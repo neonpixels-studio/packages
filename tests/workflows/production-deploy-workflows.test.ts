@@ -803,10 +803,11 @@ describe("production-deploy workflow (one-call version)", () => {
   });
 
   it("only passes inputs the trigger workflow declares", () => {
-    const withBlock = (
-      jobBlock(DEPLOY, "deploy").split("    with:\n")[1] ?? ""
-    ).split("    secrets:\n")[0];
-    const passed = [...withBlock.matchAll(/^ {6}([a-z-]+):/gm)].map(
+    const withBlock =
+      (jobBlock(DEPLOY, "deploy").split("    with:\n")[1] ?? "").split(
+        "    secrets:\n",
+      )[0] ?? "";
+    const passed = [...withBlock.matchAll(/^ {6}([^\s:#]+):/gm)].map(
       (match) => match[1],
     );
     expect(passed).toContain("failure-assignee");
