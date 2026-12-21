@@ -409,4 +409,22 @@ describe("clearCookies", () => {
     expect(() => harness.controller.clearCookies()).not.toThrow();
     expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
   });
+
+  it("keeps the cookies of a visitor who has granted", () => {
+    const harness = createHarness({ cookies: LEFTOVER_COOKIES });
+    harness.controller.start(harness.browser);
+    harness.controller.grant();
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+  });
+
+  it("does nothing when no service is configured", () => {
+    const harness = createHarness({
+      cookies: LEFTOVER_COOKIES,
+      settings: { app: "fixture", services: {} },
+    });
+    harness.controller.start(harness.browser);
+    harness.controller.clearCookies();
+    expect(harness.cookieNames()).toEqual(["_ga", "_ga_ABC", "other"]);
+  });
 });

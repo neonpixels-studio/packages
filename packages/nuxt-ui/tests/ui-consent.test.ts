@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import UiConsentBanner from "../app/components/UiConsentBanner.vue";
-import { useConsent } from "../app/composables/useConsent.ts";
 import UiCookieSettingsLink from "../app/components/UiCookieSettingsLink.vue";
+import { useConsent } from "../app/composables/useConsent.ts";
 import {
   ANALYTICS_AND_REPLAY,
   CONSENT_APP,

@@ -224,6 +224,15 @@ export function createConsentController(
     return () => current.window.removeEventListener("storage", onStorage);
   }
 
+  // Does nothing on the server, before `start` has run, with no service
+  // configured, or while the visitor has granted (their analytics are running).
+  function clearCookies(): void {
+    if (!consent || state.status.value === "granted") {
+      return;
+    }
+    consent.clearCookies();
+  }
+
   function choose(pick: (active: Consent) => ConsentStatus): void {
     if (!consent || state.status.value === "signal") {
       return;
@@ -235,8 +244,7 @@ export function createConsentController(
     start,
     grant: () => choose((active) => active.grant()),
     deny: () => choose((active) => active.deny()),
-    // Does nothing on the server, and before `start` has run in the browser.
-    clearCookies: () => consent?.clearCookies(),
+    clearCookies,
     reopen: () => {
       if (!consent || state.status.value === "signal") {
         return;
