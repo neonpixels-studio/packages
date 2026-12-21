@@ -1,6 +1,6 @@
 {
   "name": "@neon-pixels/netlify-functions",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Helpers for scheduled Netlify functions: deploy context, dotenvx env loading, Sentry start and flush, cron monitor check-ins, and bounded batch runs.",
   "license": "MIT",
   "type": "module",

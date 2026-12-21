@@ -1,5 +1,11 @@
 # @neon-pixels/inbound-email
 
+## 1.1.0
+
+### Minor Changes
+
+- ae3125b: Export `isSenderVerified`, which says whether an email's `authentication` results back its `From` address, and document what each SPF, DKIM, and DMARC result means.
+
 ## 1.0.0
 
 ### Major Changes

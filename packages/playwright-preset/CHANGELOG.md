@@ -1,5 +1,11 @@
 # @neon-pixels/playwright-preset
 
+## 1.0.1
+
+### Patch Changes
+
+- 3526356: Update development dependencies; no change to the published API or peer ranges.
+
 ## 1.0.0
 
 ### Major Changes

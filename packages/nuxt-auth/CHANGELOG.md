@@ -1,5 +1,13 @@
 # @neon-pixels/nuxt-auth
 
+## 1.0.2
+
+### Patch Changes
+
+- 3526356: Update development dependencies; no change to the published API or peer ranges.
+- Updated dependencies [3526356]
+  - @neon-pixels/nuxt-base@1.1.1
+
 ## 1.0.1
 
 ### Patch Changes

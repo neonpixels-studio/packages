@@ -1,5 +1,18 @@
 # @neon-pixels/nuxt-ui
 
+## 1.1.0
+
+### Minor Changes
+
+- 4fa3306: `useConsent()` now returns `clearCookies()`, which expires the Google Analytics cookies (`_ga` and `_ga_*`) so an app can remove leftovers when a visitor declines without ever having granted. The behavior of `deny()` is unchanged.
+- 633cd53: Add a `size` prop to `UiModal` (`sm` 24rem, `md` 32rem, `lg` 48rem). The default `md` keeps the current width, and every size stays clamped to the viewport.
+
+### Patch Changes
+
+- 3526356: Update development dependencies; no change to the published API or peer ranges.
+- Updated dependencies [3526356]
+  - @neon-pixels/nuxt-base@1.1.1
+
 ## 1.0.0
 
 ### Major Changes
