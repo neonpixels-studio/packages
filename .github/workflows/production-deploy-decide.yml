@@ -25,7 +25,7 @@ on:
         type: string
         default: .nvmrc
       require-ci-workflow:
-        description: "Bare file name of a workflow (for example ci.yml) whose newest push run for this commit must have succeeded. Leave empty to skip the check. Needs actions: read on the calling job."
+        description: "Bare file name of a workflow (for example ci.yml) whose newest push or workflow_dispatch run for this commit must have succeeded. Leave empty to skip the check. Needs actions: read on the calling job."
         type: string
         default: ""
     secrets:
@@ -111,8 +111,11 @@ jobs:
         id: sha
         run: echo "sha=${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
       # Only a commit that is about to deploy needs a green CI run. Anything
-      # but a finished, successful push run (missing, in progress, API error)
-      # fails, so a deploy never ships an unverified commit.
+      # but a finished, successful push or manual run (missing, in progress,
+      # API error) fails, so a deploy never ships an unverified commit. A manual
+      # (workflow_dispatch) run counts so a commit whose push event GitHub never
+      # delivered can be verified by dispatching CI, without an empty commit.
+      # Pull request runs never count: they test the merge ref, not this commit.
       - name: Require a successful CI run for this commit
         if: inputs.require-ci-workflow != '' && steps.decide.outputs.skip == 'false'
         env:
@@ -121,11 +124,11 @@ jobs:
         run: |
           set -euo pipefail
           lookup_error="${RUNNER_TEMP}/np-ci-lookup-error"
-          if ! conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${REQUIRE_CI_WORKFLOW}/runs?head_sha=${GITHUB_SHA}&event=push&per_page=1" --jq '.workflow_runs[0] | if . == null then "no run found" elif .conclusion == null then "in progress (" + .status + ")" else .conclusion end' 2> "${lookup_error}"); then
+          if ! conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${REQUIRE_CI_WORKFLOW}/runs?head_sha=${GITHUB_SHA}&per_page=100" --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0] | if . == null then "no run found" elif .conclusion == null then "in progress (" + .status + ")" else .conclusion end' 2> "${lookup_error}"); then
             echo "::error::Could not look up the ${REQUIRE_CI_WORKFLOW} run for ${GITHUB_SHA}. The calling job needs permissions: actions: read. $(tr '\n' ' ' < "${lookup_error}")"
             exit 1
           fi
           if [ "${conclusion}" != "success" ]; then
-            echo "::error::The newest push run of ${REQUIRE_CI_WORKFLOW} for ${GITHUB_SHA} is ${conclusion}, not success. Nothing was deployed."
+            echo "::error::The newest push or manual run of ${REQUIRE_CI_WORKFLOW} for ${GITHUB_SHA} is ${conclusion}, not success. Nothing was deployed."
             exit 1
           fi

@@ -210,12 +210,76 @@ describe("production-deploy-decide workflow", () => {
 
     it("passes only a completed successful run through its jq filter", () => {
       const run = (conclusion: string | null, status: string) => ({
-        workflow_runs: [{ conclusion, status }],
+        workflow_runs: [{ event: "push", conclusion, status }],
       });
       expect(runCheckWithApiResponse(run("success", "completed"))).toBe(0);
       expect(runCheckWithApiResponse(run("failure", "completed"))).toBe(1);
       expect(runCheckWithApiResponse(run(null, "in_progress"))).toBe(1);
       expect(runCheckWithApiResponse({ workflow_runs: [] })).toBe(1);
+    });
+
+    it("passes a successful manual (workflow_dispatch) run", () => {
+      expect(
+        runCheckWithApiResponse({
+          workflow_runs: [
+            {
+              event: "workflow_dispatch",
+              conclusion: "success",
+              status: "completed",
+            },
+          ],
+        }),
+      ).toBe(0);
+    });
+
+    it("ignores runs from other events, such as pull_request", () => {
+      expect(
+        runCheckWithApiResponse({
+          workflow_runs: [
+            {
+              event: "pull_request",
+              conclusion: "success",
+              status: "completed",
+            },
+          ],
+        }),
+      ).toBe(1);
+      expect(
+        runCheckWithApiResponse({
+          workflow_runs: [
+            {
+              event: "pull_request",
+              conclusion: "success",
+              status: "completed",
+            },
+            { event: "push", conclusion: "failure", status: "completed" },
+          ],
+        }),
+      ).toBe(1);
+    });
+
+    it("judges the newest push or manual run, not any successful one", () => {
+      const run = (event: string, conclusion: string) => ({
+        event,
+        conclusion,
+        status: "completed",
+      });
+      expect(
+        runCheckWithApiResponse({
+          workflow_runs: [
+            run("workflow_dispatch", "success"),
+            run("push", "failure"),
+          ],
+        }),
+      ).toBe(0);
+      expect(
+        runCheckWithApiResponse({
+          workflow_runs: [
+            run("workflow_dispatch", "failure"),
+            run("push", "success"),
+          ],
+        }),
+      ).toBe(1);
     });
 
     it("runs only when a workflow is required and the commit will deploy", () => {
@@ -225,11 +289,11 @@ describe("production-deploy-decide workflow", () => {
       );
     });
 
-    it("passes when the newest push run succeeded", () => {
+    it("passes when the newest push or manual run succeeded", () => {
       const result = runCheck('echo "success"');
       expect(result.status).toBe(0);
       expect(result.gh.join("\n")).toContain(
-        `repos/owner/repo/actions/workflows/ci.yml/runs?head_sha=${FULL_SHA}&event=push&per_page=1`,
+        `repos/owner/repo/actions/workflows/ci.yml/runs?head_sha=${FULL_SHA}&per_page=100`,
       );
     });
 
@@ -248,9 +312,11 @@ describe("production-deploy-decide workflow", () => {
       expect(runCheck("echo 'HTTP 403' >&2; exit 1").status).toBe(1);
     });
 
-    it("looks up only push runs, newest first, as the query asks", () => {
-      expect(script).toContain("event=push&per_page=1");
-      expect(script).toContain(".workflow_runs[0]");
+    it("keeps only push and manual runs, newest first", () => {
+      expect(script).not.toContain("event=");
+      expect(script).toContain(
+        '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0]',
+      );
     });
 
     function ciCheckOutput(ghBody: string): string {
@@ -265,7 +331,7 @@ describe("production-deploy-decide workflow", () => {
 
     it("names the conclusion it found in the error line", () => {
       expect(ciCheckOutput('echo "failure"')).toContain(
-        `::error::The newest push run of ci.yml for ${FULL_SHA} is failure, not success.`,
+        `::error::The newest push or manual run of ci.yml for ${FULL_SHA} is failure, not success.`,
       );
       expect(ciCheckOutput('echo "no run found"')).toContain(
         "is no run found, not success",
