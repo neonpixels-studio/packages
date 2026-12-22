@@ -163,15 +163,15 @@ Read it in a handler with `requireAuth(event)`, which returns the context or thr
 
 These are auto-imported in `server/`.
 
-| Utility                             | What it does                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defineAuthUsers(store)`            | Registers the user store (above).                                                                                                                                                                                                                                                                                                            |
-| `requireAuth(event)`                | Returns the auth context, or throws a 401.                                                                                                                                                                                                                                                                                                   |
-| `readBearerToken(event)`            | The token of the `Authorization: Bearer` header, or `null`. It knows nothing about what kind of token it is, so an app's own API key or shared secret auth can use it.                                                                                                                                                                       |
-| `verifySessionToken(token)`         | Returns `{ providerId, factorVerificationAges }`, `null` for a rejected token, a 503 when verification could not be completed, or a 500 when the secret key is empty.                                                                                                                                                                        |
-| `resolveAuthUser(providerId)`       | Returns the app's user id and creates the row when there is none. A deleted user gets a 403 with `data.code` `account_deleted`, and so does a missing user while sign-ups are disabled, with `data.code` `signups_disabled`. Import `ACCOUNT_DELETED_CODE` and `SIGNUPS_DISABLED_CODE` from `@neon-pixels/nuxt-auth/build` to match on them. |
-| `clearAuthUser(providerId)`         | Removes one user from the cache. Call it from account deletion code and webhooks.                                                                                                                                                                                                                                                            |
-| `assertRecentReverification(event)` | Throws a 403 unless the session was verified in the last 10 minutes (below).                                                                                                                                                                                                                                                                 |
+| Utility                              | What it does                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineAuthUsers(store)`             | Registers the user store (above).                                                                                                                                                                                                                                                                                                            |
+| `requireAuth(event)`                 | Returns the auth context, or throws a 401.                                                                                                                                                                                                                                                                                                   |
+| `readBearerToken(event)`             | The token of the `Authorization: Bearer` header, or `null`. It knows nothing about what kind of token it is, so an app's own API key or shared secret auth can use it.                                                                                                                                                                       |
+| `verifySessionToken(token, origin?)` | Returns `{ providerId, factorVerificationAges }`, `null` for a rejected token, a 503 when verification could not be completed, or a 500 when the secret key is empty. Pass the request's `Origin` header as `origin` to apply `auth.nativeOrigins` (below).                                                                                  |
+| `resolveAuthUser(providerId)`        | Returns the app's user id and creates the row when there is none. A deleted user gets a 403 with `data.code` `account_deleted`, and so does a missing user while sign-ups are disabled, with `data.code` `signups_disabled`. Import `ACCOUNT_DELETED_CODE` and `SIGNUPS_DISABLED_CODE` from `@neon-pixels/nuxt-auth/build` to match on them. |
+| `clearAuthUser(providerId)`          | Removes one user from the cache. Call it from account deletion code and webhooks.                                                                                                                                                                                                                                                            |
+| `assertRecentReverification(event)`  | Throws a 403 unless the session was verified in the last 10 minutes (below).                                                                                                                                                                                                                                                                 |
 
 ### Outages are not sign-outs
 
@@ -190,6 +190,27 @@ These are auto-imported in `server/`.
 - A request authenticated with `method: "other"` is rejected.
 - `factorVerificationAges` is `[first factor, second factor]` in minutes, with `-1` for a factor that was not used (Clerk's `fva` claim). When the second-factor age is not `-1`, it must be inside the window. Otherwise the first-factor age must be. A missing or malformed claim fails.
 - Every failure is a 403 with `data.code` set to `"reverification_required"`. Import `REVERIFICATION_REQUIRED_CODE` from `@neon-pixels/nuxt-auth/build` to match on it.
+
+### Native app origins
+
+A native shell around your client-only build (Capacitor, Tauri) serves it from an origin such as `capacitor://localhost` or `tauri://localhost`. Cookie sessions do not work there, so the app uses Clerk's native (header) mode, whose session tokens carry no `azp` claim. With authorized parties configured, those are rejected unless you list the shell's origins. The list is empty by default:
+
+```ts
+export default defineNuxtConfig({
+  extends: ["@neon-pixels/nuxt-auth"],
+  runtimeConfig: {
+    auth: {
+      nativeOrigins: ["capacitor://localhost", "tauri://localhost"],
+    },
+  },
+});
+```
+
+A `/api` request's token without `azp` is accepted only when it has a session id (`sid`, which session tokens carry and JWT template tokens do not) and the request's `Origin` header is exactly one of these strings: no wildcards, no prefixes, no trailing slash, and `null` never matches. Use exactly what your shell sends, which differs by platform and shell settings. The signature, expiry, not-before, and pending-session checks are the same as for any session token (the layer does not check the `iss` claim; the signing key is what ties a token to your Clerk instance), and the result is an ordinary `method: "session"` context. Its `factorVerificationAges` come from the `fva` claim, one of Clerk's [default session token claims](https://clerk.com/docs/guides/sessions/session-tokens#default-claims), so `assertRecentReverification` works; a token without it fails that check. Server-rendered pages are not affected.
+
+**The trade-off.** `azp` stops a token minted for one web origin from being replayed against your API, and that still applies to every token that has an `azp`: it is checked against the authorized parties whatever `Origin` the request sends. A token without `azp` has no such binding. A web page cannot set its own `Origin` to a native one, but a non-browser client can send any header, so what protects this path is that the token verifies, not the `Origin`. Anyone holding a valid `azp`-less session token from your Clerk instance can use it here. Prefer a custom scheme: a web server on the visitor's machine can have an origin such as `http://localhost` or `https://localhost`.
+
+The layer has no CSRF or origin check of its own to configure (`/api` never reads a cookie) and sets no CORS headers. If the shell calls your API cross-origin from its webview, the browser's `OPTIONS` preflight has no token: return `true` from `isPublicApiPath` for the `OPTIONS` method and answer it with your own CORS handling. The layer's client side only attaches the token to same-origin requests, so the native client has to send the `Authorization` header itself.
 
 ## The client side
 
@@ -331,7 +352,7 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 | `NUXT_PUBLIC_SITE_URL`              | `auth.authorizedParties`      | The site's origin, from `@neon-pixels/nuxt-base`. A production build fails when it is unset. Its origin is passed to Clerk as an authorized party.                                                               |
 | `CONTEXT`, `DEPLOY_PRIME_URL`       | `auth.authorizedParties`      | Set by Netlify. Outside the `production` context the origin of `DEPLOY_PRIME_URL` is added, so deploy previews can sign in.                                                                                      |
 
-`runtimeConfig.auth.authorizedParties` is the list of origins without duplicates. When it is not empty, a token issued for another origin is rejected, on server-rendered pages and on `/api` alike.
+`runtimeConfig.auth.authorizedParties` is the list of origins without duplicates. When it is not empty, a token issued for another origin is rejected, on server-rendered pages and on `/api` alike. The one exception is a token without `azp` from a [native app origin](#native-app-origins).
 
 ## Pure functions
 

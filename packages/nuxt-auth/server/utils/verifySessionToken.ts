@@ -1,10 +1,12 @@
 import { verifyToken } from "@clerk/backend";
 import { TokenVerificationErrorReason } from "@clerk/backend/errors";
+import { decodeJwt } from "@clerk/backend/jwt";
 import {
   AuthHttpError,
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "../../shared/lib/http-error.ts";
+import { isNativeOrigin } from "../../shared/lib/native-origins.ts";
 import {
   isRejectedCredential,
   readSessionClaims,
@@ -25,9 +27,46 @@ function requireSecretKey(secretKey: string): string {
   return secretKey;
 }
 
-function buildVerifyOptions(): VerifyOptions {
+// Read before verification only to choose the options. The signature covers the
+// payload, so a token that verifies has exactly the claims read here.
+// The `sid` requirement keeps out other tokens the same instance signs, such as
+// JWT template tokens, which `azp` would otherwise be the only thing to reject.
+function isSessionTokenWithoutAuthorizedParty(token: string): boolean {
+  try {
+    const { payload } = decodeJwt(token);
+    return (
+      !("azp" in payload) &&
+      typeof payload.sid === "string" &&
+      payload.sid !== ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Clerk's native mode issues tokens without `azp`, which any non-empty
+// `authorizedParties` rejects. A token that has the claim, even an empty one,
+// is always checked against the list.
+function authorizedPartiesFor(
+  token: string,
+  requestOrigin: string | undefined,
+): string[] {
+  const { authorizedParties, nativeOrigins } = useRuntimeConfig().auth;
+  if (
+    isNativeOrigin(requestOrigin, nativeOrigins) &&
+    isSessionTokenWithoutAuthorizedParty(token)
+  ) {
+    return [];
+  }
+  return authorizedParties;
+}
+
+function buildVerifyOptions(
+  token: string,
+  requestOrigin: string | undefined,
+): VerifyOptions {
   const config = useRuntimeConfig();
-  const authorizedParties = config.auth.authorizedParties;
+  const authorizedParties = authorizedPartiesFor(token, requestOrigin);
   return {
     secretKey: requireSecretKey(config.clerk.secretKey),
     ...(authorizedParties.length > 0 ? { authorizedParties } : {}),
@@ -47,7 +86,7 @@ function unavailable(error: unknown): AuthHttpError {
 const SECRET_KEY_HINT =
   "check that NUXT_CLERK_SECRET_KEY belongs to the same Clerk instance that issued the token";
 const AUTHORIZED_PARTIES_HINT =
-  "check that NUXT_PUBLIC_SITE_URL (the source of the authorized parties) matches the site origin";
+  "check that NUXT_PUBLIC_SITE_URL (the source of the authorized parties) matches the site origin or, for a native app token without azp, that runtimeConfig.auth.nativeOrigins lists the exact request Origin";
 const JWT_KEY_HINT =
   "check that NUXT_CLERK_JWT_KEY is the public key of the Clerk instance that issued the token";
 const CLOCK_HINT = "usually routine; persistent failures point at clock skew";
@@ -110,8 +149,11 @@ function rejectedOrUnavailable(error: unknown, usesJwtKey: boolean): null {
   throw unavailable(error);
 }
 
-async function verifyClaims(token: string): Promise<SessionClaims | null> {
-  const options = buildVerifyOptions();
+async function verifyClaims(
+  token: string,
+  requestOrigin: string | undefined,
+): Promise<SessionClaims | null> {
+  const options = buildVerifyOptions(token, requestOrigin);
   const usesJwtKey = Boolean(options.jwtKey);
   const claims = await verifyToken(token, options).catch((error: unknown) =>
     rejectedOrUnavailable(error, usesJwtKey),
@@ -123,9 +165,14 @@ async function verifyClaims(token: string): Promise<SessionClaims | null> {
  * Verifies a Clerk session token. Returns `null` for a rejected credential. A
  * failure that is not the caller's fault is a 503, so an outage never looks
  * like a signed-out user; an empty secret key is a 500.
+ *
+ * Pass the request's `Origin` header to accept a token without `azp` from an
+ * origin in `runtimeConfig.auth.nativeOrigins`. Without it such a token is
+ * rejected whenever there are authorized parties.
  */
 export function verifySessionToken(
   token: string,
+  requestOrigin?: string,
 ): Promise<SessionClaims | null> {
-  return withNitroErrors(() => verifyClaims(token));
+  return withNitroErrors(() => verifyClaims(token, requestOrigin));
 }
