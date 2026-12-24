@@ -244,33 +244,6 @@ describe("the fetch plugin", () => {
     expect(plugin.enforce).toBe("pre");
   });
 
-  it("replaces window.fetch with one that adds the session token to same-origin API requests", async () => {
-    const baseFetch = vi.fn(async () => new Response("{}"));
-    vi.stubGlobal("window", {
-      location: { origin: ORIGIN },
-      fetch: baseFetch,
-    });
-    clerkAuth.useClerkAuth.mockReturnValue({
-      getToken: { value: async () => "abc.def.ghi" },
-    });
-    vi.stubGlobal("useRuntimeConfig", () => ({
-      public: { auth: { apiOrigin: "" } },
-    }));
-    const plugin = await loadFetchPlugin();
-    const original = (window as unknown as { fetch: unknown }).fetch;
-    plugin.setup({});
-    const installed = (window as unknown as { fetch: typeof fetch }).fetch;
-    expect(installed).not.toBe(original);
-
-    await installed("/api/trips");
-    await installed("https://other.example.com/api/trips");
-    const sent = baseFetch.mock.calls.map((call) => {
-      const init = (call as unknown[])[1] as { headers?: Headers } | undefined;
-      return init?.headers?.get("authorization") ?? null;
-    });
-    expect(sent).toEqual(["Bearer abc.def.ghi", null]);
-  });
-
   function setUpWithApiOrigin(apiOrigin: string) {
     const baseFetch = vi.fn(async () => new Response("{}"));
     vi.stubGlobal("window", {
@@ -285,6 +258,23 @@ describe("the fetch plugin", () => {
     });
     return baseFetch;
   }
+
+  it("replaces window.fetch with one that adds the session token to same-origin API requests", async () => {
+    const baseFetch = setUpWithApiOrigin("");
+    const plugin = await loadFetchPlugin();
+    const original = (window as unknown as { fetch: unknown }).fetch;
+    plugin.setup({});
+    const installed = (window as unknown as { fetch: typeof fetch }).fetch;
+    expect(installed).not.toBe(original);
+
+    await installed("/api/trips");
+    await installed("https://other.example.com/api/trips");
+    const sent = baseFetch.mock.calls.map((call) => {
+      const init = (call as unknown[])[1] as { headers?: Headers } | undefined;
+      return init?.headers?.get("authorization") ?? null;
+    });
+    expect(sent).toEqual(["Bearer abc.def.ghi", null]);
+  });
 
   it("also adds the token to API requests to the configured API origin", async () => {
     const baseFetch = setUpWithApiOrigin("https://api.example.com");

@@ -95,6 +95,15 @@ export function normalizeRequestPath(path: string): NormalizedRequestPath {
   };
 }
 
+/**
+ * Stricter than `isApiPath`: the normalized path has to start at `/api`, so an
+ * unclear spelling elsewhere does not count. For deciding what to send, where
+ * `isApiPath` is for deciding what to guard.
+ */
+export function startsWithApiPath(path: string): boolean {
+  return hasApiPrefix(normalizeRequestPath(path).pathname);
+}
+
 /** `/api` itself counts, because Nitro serves `server/api/index.ts` there. */
 export function isApiPath(path: string): boolean {
   return normalizeRequestPath(path).isApi;

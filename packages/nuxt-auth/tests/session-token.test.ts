@@ -309,6 +309,7 @@ describe("createSessionTokenFetch with an API origin", () => {
     `${API_ORIGIN}/api`,
     `${API_ORIGIN}/api/trips?page=2`,
     "https://API.EXAMPLE.COM:443/api/trips",
+    `${API_ORIGIN}/api/files/a%2Fb`,
     "/api/trips",
   ])("adds the token to %s", async (url) => {
     const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
@@ -343,6 +344,8 @@ describe("createSessionTokenFetch with an API origin", () => {
     `${API_ORIGIN}/v1/api/x`,
     `${API_ORIGIN}/api/../admin`,
     `${API_ORIGIN}/api/%2e%2e/admin`,
+    `${API_ORIGIN}/files/100%`,
+    `${API_ORIGIN}/files/a%2Fb/api`,
   ])("never adds the token to %s", async (url) => {
     const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
     await wrapped(url);

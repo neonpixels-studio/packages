@@ -1,5 +1,5 @@
 import { resolveApiOrigin } from "./api-origin.ts";
-import { isApiPath } from "./bearer.ts";
+import { isApiPath, startsWithApiPath } from "./bearer.ts";
 
 export const AUTHORIZATION_HEADER = "Authorization";
 // getToken waits for Clerk to load, so a blocked Clerk script would otherwise
@@ -59,10 +59,13 @@ function isAppApiRequest(
   apiOrigin: string | undefined,
 ): boolean {
   const url = requestUrl(input, origin);
-  if (!url || !isApiPath(url.pathname)) {
+  if (!url) {
     return false;
   }
-  return url.origin === origin || url.origin === apiOrigin;
+  if (url.origin === origin) {
+    return isApiPath(url.pathname);
+  }
+  return url.origin === apiOrigin && startsWithApiPath(url.pathname);
 }
 
 // A fetch init's headers replace the Request's own, so they win when given.
