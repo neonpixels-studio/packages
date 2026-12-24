@@ -39,6 +39,32 @@ describe("withCronMonitor", () => {
     ]);
   });
 
+  it("adds no keys to the monitor config when the optional settings are unset", async () => {
+    await withCronMonitor(
+      { ...OPTIONS, timezone: undefined },
+      async () => new Response("ok"),
+    );
+    expect(sentry.captureCheckIn.mock.calls[0]?.[1]).toStrictEqual(
+      MONITOR_CONFIG,
+    );
+  });
+
+  it("passes the thresholds and timezone into the monitor config", async () => {
+    const settings = {
+      failureIssueThreshold: 3,
+      recoveryThreshold: 2,
+      timezone: "America/New_York",
+    };
+    sentry.captureCheckIn.mockReturnValue(undefined);
+    await withCronMonitor(
+      { ...OPTIONS, ...settings },
+      async () => new Response("ok"),
+    );
+    const expected = { ...MONITOR_CONFIG, ...settings };
+    expect(sentry.captureCheckIn.mock.calls[0]?.[1]).toStrictEqual(expected);
+    expect(sentry.captureCheckIn.mock.calls[1]?.[1]).toStrictEqual(expected);
+  });
+
   it("sends error for a non-2xx response and returns it", async () => {
     const response = new Response("nope", { status: 500 });
     await expect(withCronMonitor(OPTIONS, async () => response)).resolves.toBe(

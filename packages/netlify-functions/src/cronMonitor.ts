@@ -1,6 +1,14 @@
 import * as Sentry from "@sentry/node";
 
-export type CronMonitorOptions = {
+type MonitorConfig = NonNullable<Parameters<typeof Sentry.captureCheckIn>[1]>;
+
+// Optional monitor settings, forwarded under the SDK's names only when set.
+type MonitorSettings = Pick<
+  MonitorConfig,
+  "failureIssueThreshold" | "recoveryThreshold" | "timezone"
+>;
+
+export type CronMonitorOptions = MonitorSettings & {
   slug: string;
   // Crontab expression, for example "0 3 * * *".
   schedule: string;
@@ -10,12 +18,26 @@ export type CronMonitorOptions = {
   maxRuntime: number;
 };
 
-function monitorConfig(options: CronMonitorOptions) {
+// An unset setting is left out entirely rather than sent as undefined.
+function monitorSettings({
+  failureIssueThreshold,
+  recoveryThreshold,
+  timezone,
+}: CronMonitorOptions): MonitorSettings {
+  return {
+    ...(failureIssueThreshold !== undefined && { failureIssueThreshold }),
+    ...(recoveryThreshold !== undefined && { recoveryThreshold }),
+    ...(timezone !== undefined && { timezone }),
+  };
+}
+
+function monitorConfig(options: CronMonitorOptions): MonitorConfig {
   return {
     schedule: { type: "crontab", value: options.schedule },
     checkinMargin: options.checkinMargin,
     maxRuntime: options.maxRuntime,
-  } as const;
+    ...monitorSettings(options),
+  };
 }
 
 function hasDsn(): boolean {

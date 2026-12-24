@@ -85,6 +85,24 @@ describe("@sentry/node contract", () => {
     expect(sent).toContain('"checkin_margin":5');
   });
 
+  it("sends the thresholds and timezone under the SDK's names", async () => {
+    sentEnvelopes.length = 0;
+    Sentry.captureCheckIn(
+      { monitorSlug: "contract", status: "in_progress" },
+      {
+        ...MONITOR_CONFIG,
+        failureIssueThreshold: 3,
+        recoveryThreshold: 2,
+        timezone: "America/New_York",
+      },
+    );
+    await Sentry.flush(FLUSH_TIMEOUT_MS);
+    const sent = JSON.stringify(sentEnvelopes);
+    expect(sent).toContain('"failure_issue_threshold":3');
+    expect(sent).toContain('"recovery_threshold":2');
+    expect(sent).toContain('"timezone":"America/New_York"');
+  });
+
   it("closes a check-in by id", async () => {
     const checkInId = Sentry.captureCheckIn(
       { monitorSlug: "contract", status: "in_progress" },
