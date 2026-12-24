@@ -240,7 +240,7 @@ Because other origins' responses are unchanged, they carry no `Vary: Origin`. If
 
 If you wrote your own CORS handling for these origins, delete it: the `OPTIONS` exemption in `isPublicApiPath`, your preflight response, and the code that sets `Access-Control-Allow-Origin` and `Vary: Origin` (appending a second `Access-Control-Allow-Origin` makes the browser reject the response). Keep whatever serves other origins, including their `OPTIONS` exemption.
 
-The layer's client side only attaches the token to same-origin requests, so the native client has to send the `Authorization` header itself.
+Unless you set an [API origin](#api-origin-for-native-shells), the layer's client side only attaches the token to same-origin `/api` requests, so the native client has to send the `Authorization` header itself. With one set, `/api` requests to that origin get the token too.
 
 ## The client side
 
