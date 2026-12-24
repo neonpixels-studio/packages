@@ -128,6 +128,14 @@ function otherSeverityRows(counts: Record<string, number>): string[] {
     .map(([severity, count]) => `| ${severity} | ${count} |`);
 }
 
+// An empty section is left out, heading included.
+function listSection(heading: string, items: string[]): string[] {
+  if (items.length === 0) {
+    return [];
+  }
+  return ["", heading, ...items.map((item) => `- ${item}`)];
+}
+
 /** Markdown for the GitHub step summary. */
 export function formatSummary(
   result: GateResult,
@@ -144,31 +152,19 @@ export function formatSummary(
     `| Moderate | ${severityCounts["moderate"] ?? 0} |`,
     `| Low | ${severityCounts["low"] ?? 0} |`,
     ...otherSeverityRows(severityCounts),
-  ];
-  if (result.accepted.length > 0) {
-    lines.push("", "Allowlisted high/critical advisories:");
-    lines.push(
-      ...result.accepted.map((advisory) => `- ${describeAdvisory(advisory)}`),
-    );
-  }
-  if (result.staleEntries.length > 0) {
-    lines.push("", staleHeading(scope));
-    lines.push(...result.staleEntries.map((entry) => `- ${entry.id}`));
-  }
-  if (result.expiringEntries.length > 0) {
-    lines.push(
-      "",
+    ...listSection(
+      "Allowlisted high/critical advisories:",
+      result.accepted.map(describeAdvisory),
+    ),
+    ...listSection(
+      staleHeading(scope),
+      result.staleEntries.map((entry) => entry.id),
+    ),
+    ...listSection(
       `Allowlist entries expiring within ${EXPIRY_WARNING_DAYS} days:`,
-    );
-    lines.push(
-      ...result.expiringEntries.map(
-        (expiring) => `- ${describeExpiringEntry(expiring)}`,
-      ),
-    );
-  }
-  if (result.failures.length > 0) {
-    lines.push("", "Failures:");
-    lines.push(...result.failures.map((failure) => `- ${failure}`));
-  }
+      result.expiringEntries.map(describeExpiringEntry),
+    ),
+    ...listSection("Failures:", result.failures),
+  ];
   return `${lines.join("\n")}\n`;
 }
