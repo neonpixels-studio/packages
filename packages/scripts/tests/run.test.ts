@@ -237,6 +237,26 @@ describe("runAuditGate", () => {
     expect(errors[0]).toContain("expired on 2026-11-01");
   });
 
+  it("warns about an entry close to expiry and still passes", () => {
+    const environment = auditEnvironment({
+      runAudit: () => HIGH_REPORT,
+      files: {
+        "audit-allowlist.json": JSON.stringify([
+          {
+            id: "GHSA-aaaa-bbbb-cccc",
+            reason: "No fix",
+            expires: "2026-11-23",
+          },
+        ]),
+      },
+    });
+    expect(runAuditGate([], environment)).toBe(0);
+    const line =
+      "allowlist entry GHSA-aaaa-bbbb-cccc expires on 2026-11-23, 1 day left";
+    expect(errors).toEqual([`np-audit-gate: ${line}`]);
+    expect(environment.summaries[0]).toContain(`- ${line}`);
+  });
+
   it("fails when an explicit --allowlist file is missing", () => {
     expect(runAuditGate(["--allowlist", "nope.json"], auditEnvironment())).toBe(
       1,

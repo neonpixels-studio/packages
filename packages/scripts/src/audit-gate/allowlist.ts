@@ -121,8 +121,20 @@ export function parseAllowlist(rawJson: string): AllowlistEntry[] {
   return entries.map(parseEntry);
 }
 
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function expiryInstant(entry: AllowlistEntry): Date {
+  return new Date(`${entry.expires}T00:00:00Z`);
+}
+
 export function isExpired(entry: AllowlistEntry, now: Date): boolean {
-  return now >= new Date(`${entry.expires}T00:00:00Z`);
+  return now >= expiryInstant(entry);
+}
+
+/** UTC calendar days until the entry expires; zero or less once it has. */
+export function daysUntilExpiry(entry: AllowlistEntry, now: Date): number {
+  const remaining = expiryInstant(entry).getTime() - now.getTime();
+  return Math.ceil(remaining / MILLISECONDS_PER_DAY);
 }
 
 export function entryCovers(

@@ -26,7 +26,9 @@ An allowlist entry for an advisory that only exists in a dev dependency is repor
 
 The gate fails closed: empty output, an audit error (registry down), or an unrecognized JSON shape fails instead of passing, an advisory it cannot identify is never allowlisted, and any severity other than info, low, or moderate blocks.
 
-When `GITHUB_STEP_SUMMARY` is set, it appends a severity table, the allowlisted advisories, and any stale allowlist entries.
+When `GITHUB_STEP_SUMMARY` is set, it appends a severity table, the allowlisted advisories, any stale allowlist entries, and any entries about to expire.
+
+An entry that expires within 14 days is also reported before it starts failing: the gate prints a warning and adds a step summary line with the entry's id (and `package`, if set), its `expires` date, and the days left. Days are counted in UTC calendar days, so `1 day left` is the last day the entry applies. The warning never changes the exit code. An entry that has already expired fails the gate as described under [Allowlist](#allowlist) and is not listed as expiring.
 
 ### Allowlist
 
