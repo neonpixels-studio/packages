@@ -18,7 +18,10 @@ function jsonResponse(): Response {
   });
 }
 
-function setUp(getSessionToken: () => Promise<string | null | undefined>) {
+function setUp(
+  getSessionToken: () => Promise<string | null | undefined>,
+  apiOrigin?: string,
+) {
   const baseFetch = vi.fn(async (_input: unknown, _init?: unknown) =>
     jsonResponse(),
   );
@@ -26,6 +29,8 @@ function setUp(getSessionToken: () => Promise<string | null | undefined>) {
     baseFetch as unknown as typeof fetch,
     getSessionToken,
     ORIGIN,
+    SESSION_TOKEN_TIMEOUT_MS,
+    apiOrigin,
   );
   return { baseFetch, wrapped };
 }
@@ -299,20 +304,6 @@ describe("through the callers app code uses", () => {
 
 const API_ORIGIN = "https://api.example.com";
 
-function setUpWithApiOrigin(apiOrigin: string | undefined = API_ORIGIN) {
-  const baseFetch = vi.fn(async (_input: unknown, _init?: unknown) =>
-    jsonResponse(),
-  );
-  const wrapped = createSessionTokenFetch(
-    baseFetch as unknown as typeof fetch,
-    async () => TOKEN,
-    ORIGIN,
-    SESSION_TOKEN_TIMEOUT_MS,
-    apiOrigin,
-  );
-  return { baseFetch, wrapped };
-}
-
 describe("createSessionTokenFetch with an API origin", () => {
   it.each([
     `${API_ORIGIN}/api`,
@@ -320,13 +311,13 @@ describe("createSessionTokenFetch with an API origin", () => {
     "https://API.EXAMPLE.COM:443/api/trips",
     "/api/trips",
   ])("adds the token to %s", async (url) => {
-    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
     await wrapped(url);
     expect(sentHeaders(baseFetch).get("authorization")).toBe(`Bearer ${TOKEN}`);
   });
 
   it("adds it to a URL and to a Request for that origin", async () => {
-    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
     await wrapped(new URL("/api/x", API_ORIGIN));
     await wrapped(new Request(`${API_ORIGIN}/api/x`));
     expect(sentHeaders(baseFetch, 0).get("authorization")).toBe(
@@ -353,13 +344,13 @@ describe("createSessionTokenFetch with an API origin", () => {
     `${API_ORIGIN}/api/../admin`,
     `${API_ORIGIN}/api/%2e%2e/admin`,
   ])("never adds the token to %s", async (url) => {
-    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
     await wrapped(url);
     expect(sentHeaders(baseFetch).has("authorization")).toBe(false);
   });
 
   it("keeps an Authorization header the request already has", async () => {
-    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
     const headers = { authorization: "Bearer own" };
     await wrapped(`${API_ORIGIN}/api/x`, { headers });
     await wrapped(new Request(`${API_ORIGIN}/api/x`, { headers }));
@@ -370,23 +361,14 @@ describe("createSessionTokenFetch with an API origin", () => {
   it.each([undefined, ""])(
     "adds nothing for another origin when the setting is %j",
     async (unset) => {
-      const baseFetch = vi.fn(async (_input: unknown, _init?: unknown) =>
-        jsonResponse(),
-      );
-      const wrapped = createSessionTokenFetch(
-        baseFetch as unknown as typeof fetch,
-        async () => TOKEN,
-        ORIGIN,
-        SESSION_TOKEN_TIMEOUT_MS,
-        unset,
-      );
+      const { baseFetch, wrapped } = setUp(async () => TOKEN, unset);
       await wrapped(`${API_ORIGIN}/api/x`);
       expect(sentHeaders(baseFetch).has("authorization")).toBe(false);
     },
   );
 
   it("throws at once for an invalid setting", () => {
-    expect(() => setUpWithApiOrigin(`${API_ORIGIN}/`)).toThrow(
+    expect(() => setUp(async () => TOKEN, `${API_ORIGIN}/`)).toThrow(
       "runtimeConfig.public.auth.apiOrigin",
     );
   });

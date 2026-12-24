@@ -193,7 +193,7 @@ These are auto-imported in `server/`.
 
 ### API origin for native shells
 
-A shell that loads the app from its own origin calls your API on another one. Name that origin and the client plugin adds the session token to its `/api` requests too:
+A shell that loads the app from its own origin calls your API on another one. Name that origin and the client plugin adds the session token to its `/api` requests too, so the native client does not have to send the `Authorization` header itself:
 
 ```ts
 export default defineNuxtConfig({
@@ -208,7 +208,7 @@ export default defineNuxtConfig({
 - Only `/api` and the paths under it on exactly that origin match. Another host, subdomain, scheme, or port gets nothing.
 - The layer does not rewrite URLs. A relative `/api/x` still goes to the shell's own origin, so call the full URL, for example `$fetch("/api/trips", { baseURL: "https://api.example.com" })`.
 - A redirect to another origin drops the header because `fetch` removes `Authorization` there, as the Fetch standard requires. The layer does not add its own check, so a webview too old to follow that rule, or a native HTTP bridge that replaces `fetch`, has to do the same.
-- The API also has to accept the shell's requests: list its origin in [native app origins](#native-app-origins). A web build that sends a `Content-Security-Policy` needs the API origin in `connect-src`.
+- The API also has to accept the shell's requests: list the shell's origin in [native app origins](#native-app-origins), and answer the webview's CORS preflight as that section describes. A web build that sends a `Content-Security-Policy` needs the API origin in `connect-src`.
 
 ### Native app origins
 

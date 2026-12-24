@@ -25,7 +25,7 @@ describe("resolveApiOrigin", () => {
     "https://api.example.com#x",
     "https://API.example.com",
     "https://api.example.com:443",
-    "https://user:password@api.example.com".replace("password", "x"),
+    "https://user@api.example.com",
     "https://*.example.com",
     "*",
     "null",
