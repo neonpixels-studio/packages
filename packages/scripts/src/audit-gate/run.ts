@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parseAllowlist, type AllowlistEntry } from "./allowlist.ts";
 import {
+  describeExpiringEntry,
   describeStaleEntry,
   evaluateAudit,
   formatSummary,
@@ -96,6 +97,9 @@ function printResult(result: GateResult, scope: AuditScope): void {
   console.log(`np-audit-gate: audited ${SCOPE_LABELS[scope]}`);
   for (const entry of result.staleEntries) {
     console.warn(`np-audit-gate: ${describeStaleEntry(entry, scope)}`);
+  }
+  for (const expiring of result.expiringEntries) {
+    console.warn(`np-audit-gate: ${describeExpiringEntry(expiring)}`);
   }
   for (const failure of result.failures) {
     console.error(`np-audit-gate: ${failure}`);

@@ -1,12 +1,26 @@
-import { entryCovers, isExpired, type AllowlistEntry } from "./allowlist.ts";
+import {
+  daysUntilExpiry,
+  entryCovers,
+  isExpired,
+  type AllowlistEntry,
+} from "./allowlist.ts";
 import { SCOPE_LABELS, type AuditScope } from "./package-manager.ts";
 import { isBlocking, type Advisory } from "./report.ts";
+
+export const EXPIRY_WARNING_DAYS = 14;
+
+export interface ExpiringEntry {
+  entry: AllowlistEntry;
+  daysLeft: number;
+}
 
 export interface GateResult {
   /** One line per reason the gate fails; empty means it passes. */
   failures: string[];
   /** Allowlist entries that no longer match any blocking advisory. */
   staleEntries: AllowlistEntry[];
+  /** Unexpired allowlist entries close enough to expiry to warn about. */
+  expiringEntries: ExpiringEntry[];
   /** Blocking advisories covered by an allowlist entry. */
   accepted: Advisory[];
   severityCounts: Record<string, number>;
@@ -32,6 +46,18 @@ function staleHeading(scope: AuditScope): string {
   return "Stale allowlist entries (safe to remove):";
 }
 
+function describeEntry(entry: AllowlistEntry): string {
+  return `${entry.id}${entry.package ? ` (${entry.package})` : ""}`;
+}
+
+export function describeExpiringEntry({
+  entry,
+  daysLeft,
+}: ExpiringEntry): string {
+  const unit = daysLeft === 1 ? "day" : "days";
+  return `allowlist entry ${describeEntry(entry)} expires on ${entry.expires}, ${daysLeft} ${unit} left`;
+}
+
 function describeAdvisory(advisory: Advisory): string {
   return `${advisory.id} [${advisory.severity}] ${advisory.packageName}`;
 }
@@ -51,8 +77,18 @@ function expiredFailures(entries: AllowlistEntry[], now: Date): string[] {
     .filter((entry) => isExpired(entry, now))
     .map(
       (entry) =>
-        `allowlist entry ${entry.id}${entry.package ? ` (${entry.package})` : ""} expired on ${entry.expires}, re-review it (reason was: ${entry.reason})`,
+        `allowlist entry ${describeEntry(entry)} expired on ${entry.expires}, re-review it (reason was: ${entry.reason})`,
     );
+}
+
+function findExpiringEntries(
+  entries: AllowlistEntry[],
+  now: Date,
+): ExpiringEntry[] {
+  return entries
+    .filter((entry) => !isExpired(entry, now))
+    .map((entry) => ({ entry, daysLeft: daysUntilExpiry(entry, now) }))
+    .filter(({ daysLeft }) => daysLeft <= EXPIRY_WARNING_DAYS);
 }
 
 /**
@@ -80,6 +116,7 @@ export function evaluateAudit(
       ),
     ],
     staleEntries,
+    expiringEntries: findExpiringEntries(allowlist, now),
     accepted: blocking.filter(isCovered),
     severityCounts: countBySeverity(advisories),
   };
@@ -89,6 +126,14 @@ function otherSeverityRows(counts: Record<string, number>): string[] {
   return Object.entries(counts)
     .filter(([severity]) => !REPORTED_SEVERITIES.includes(severity))
     .map(([severity, count]) => `| ${severity} | ${count} |`);
+}
+
+// An empty section is left out, heading included.
+function listSection(heading: string, items: string[]): string[] {
+  if (items.length === 0) {
+    return [];
+  }
+  return ["", heading, ...items.map((item) => `- ${item}`)];
 }
 
 /** Markdown for the GitHub step summary. */
@@ -107,20 +152,19 @@ export function formatSummary(
     `| Moderate | ${severityCounts["moderate"] ?? 0} |`,
     `| Low | ${severityCounts["low"] ?? 0} |`,
     ...otherSeverityRows(severityCounts),
+    ...listSection(
+      "Allowlisted high/critical advisories:",
+      result.accepted.map(describeAdvisory),
+    ),
+    ...listSection(
+      staleHeading(scope),
+      result.staleEntries.map((entry) => entry.id),
+    ),
+    ...listSection(
+      `Allowlist entries expiring within ${EXPIRY_WARNING_DAYS} days:`,
+      result.expiringEntries.map(describeExpiringEntry),
+    ),
+    ...listSection("Failures:", result.failures),
   ];
-  if (result.accepted.length > 0) {
-    lines.push("", "Allowlisted high/critical advisories:");
-    lines.push(
-      ...result.accepted.map((advisory) => `- ${describeAdvisory(advisory)}`),
-    );
-  }
-  if (result.staleEntries.length > 0) {
-    lines.push("", staleHeading(scope));
-    lines.push(...result.staleEntries.map((entry) => `- ${entry.id}`));
-  }
-  if (result.failures.length > 0) {
-    lines.push("", "Failures:");
-    lines.push(...result.failures.map((failure) => `- ${failure}`));
-  }
   return `${lines.join("\n")}\n`;
 }

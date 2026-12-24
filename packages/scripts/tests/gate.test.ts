@@ -77,6 +77,53 @@ describe("evaluateAudit", () => {
   });
 });
 
+describe("an entry close to expiry", () => {
+  const expiringOn = (expires: string) => ({ ...ENTRY, expires });
+
+  it.each([
+    ["2026-12-07", []],
+    ["2026-12-06", [14]],
+    ["2026-11-23", [1]],
+    ["2026-11-22", []],
+  ])("expiring on %s warns with days left %j", (expires, daysLeft) => {
+    const result = evaluateAudit([HIGH], [expiringOn(expires)], NOW);
+    expect(result.expiringEntries.map((expiring) => expiring.daysLeft)).toEqual(
+      daysLeft,
+    );
+  });
+
+  it("counts UTC calendar days at any time of day", () => {
+    const lateInDay = new Date("2026-11-22T23:59:59Z");
+    const result = evaluateAudit(
+      [],
+      [expiringOn("2026-11-23"), expiringOn("2026-12-07")],
+      lateInDay,
+    );
+    expect(result.expiringEntries).toEqual([
+      { entry: expiringOn("2026-11-23"), daysLeft: 1 },
+    ]);
+  });
+
+  it("does not fail the gate", () => {
+    const result = evaluateAudit([HIGH], [expiringOn("2026-11-23")], NOW);
+    expect(result.failures).toEqual([]);
+  });
+
+  it("fails an expired entry without listing it as expiring", () => {
+    const result = evaluateAudit([HIGH], [expiringOn("2026-11-22")], NOW);
+    expect(result.failures).toHaveLength(1);
+    expect(result.expiringEntries).toEqual([]);
+    expect(formatSummary(result)).not.toContain("expiring within");
+  });
+
+  it("adds a step summary line with the entry, date, and days left", () => {
+    const scoped = { ...expiringOn("2026-12-06"), package: "pkg" };
+    expect(formatSummary(evaluateAudit([HIGH], [scoped], NOW))).toContain(
+      "Allowlist entries expiring within 14 days:\n- allowlist entry GHSA-aaaa-bbbb-cccc (pkg) expires on 2026-12-06, 14 days left\n",
+    );
+  });
+});
+
 describe("formatSummary", () => {
   it("lists severities outside the usual four in the table", () => {
     const unknown = { ...HIGH, severity: "unknown" };
