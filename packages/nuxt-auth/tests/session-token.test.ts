@@ -346,6 +346,9 @@ describe("createSessionTokenFetch with an API origin", () => {
     `${API_ORIGIN}/api/%2e%2e/admin`,
     `${API_ORIGIN}/files/100%`,
     `${API_ORIGIN}/files/a%2Fb/api`,
+    `${API_ORIGIN}/api/..%2Fadmin`,
+    `${API_ORIGIN}/api%2F..%2Fadmin`,
+    `${API_ORIGIN}/api/..%5Cadmin`,
   ])("never adds the token to %s", async (url) => {
     const { baseFetch, wrapped } = setUp(async () => TOKEN, API_ORIGIN);
     await wrapped(url);

@@ -101,7 +101,8 @@ export function normalizeRequestPath(path: string): NormalizedRequestPath {
  * `isApiPath` is for deciding what to guard.
  */
 export function startsWithApiPath(path: string): boolean {
-  return hasApiPrefix(normalizeRequestPath(path).pathname);
+  const { pathname } = normalizeRequestPath(path);
+  return hasApiPrefix(pathname) && !hasDotSegment(pathname);
 }
 
 /** `/api` itself counts, because Nitro serves `server/api/index.ts` there. */
