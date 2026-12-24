@@ -210,7 +210,16 @@ A `/api` request's token without `azp` is accepted only when it has a session id
 
 **The trade-off.** `azp` stops a token minted for one web origin from being replayed against your API, and that still applies to every token that has an `azp`: it is checked against the authorized parties whatever `Origin` the request sends. A token without `azp` has no such binding. A web page cannot set its own `Origin` to a native one, but a non-browser client can send any header, so what protects this path is that the token verifies, not the `Origin`. Anyone holding a valid `azp`-less session token from your Clerk instance can use it here. Prefer a custom scheme: a web server on the visitor's machine can have an origin such as `http://localhost` or `https://localhost`.
 
-The layer has no CSRF or origin check of its own to configure (`/api` never reads a cookie) and sets no CORS headers. If the shell calls your API cross-origin from its webview, the browser's `OPTIONS` preflight has no token: return `true` from `isPublicApiPath` for the `OPTIONS` method and answer it with your own CORS handling. The layer's client side only attaches the token to same-origin requests, so the native client has to send the `Authorization` header itself.
+**CORS.** The shell calls your API cross-origin from its webview, and the layer handles that for an `Origin` that is exactly one of `nativeOrigins`:
+
+- A preflight (`OPTIONS` with `Access-Control-Request-Method`) on `/api` is answered with a 204 before the token check, and reaches no handler or later middleware. It allows the method and headers the browser asked for, and grants nothing else: the real request still needs a valid token.
+- Every other `/api` response, including a 401 or another error, carries `Access-Control-Allow-Origin` with that origin and `Vary: Origin`.
+
+The layer never sends a wildcard origin (a `*` entry gets no CORS headers) or `Access-Control-Allow-Credentials`, and sends no `Access-Control-Expose-Headers` or `Access-Control-Max-Age`. Set `Access-Control-Expose-Headers` yourself if the shell has to read custom response headers. A route that sets its own `Vary` should append to it, not replace it. Requests from any other origin, and apps that leave the list empty, get no CORS headers from the layer. `/api` never reads a cookie, so there is no CSRF or origin check to configure.
+
+If you wrote your own CORS handling for these origins, delete it: the `OPTIONS` exemption in `isPublicApiPath`, your preflight response, and the code that sets `Access-Control-Allow-Origin` and `Vary: Origin` (appending a second `Access-Control-Allow-Origin` makes the browser reject the response). Keep whatever serves other origins, including their `OPTIONS` exemption.
+
+The layer's client side only attaches the token to same-origin requests, so the native client has to send the `Authorization` header itself.
 
 ## The client side
 
