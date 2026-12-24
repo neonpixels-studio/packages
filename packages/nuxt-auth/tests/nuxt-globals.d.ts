@@ -18,6 +18,13 @@ declare global {
   }
   function useRuntimeConfig(event?: H3Event): RuntimeConfig;
   function getHeader(event: H3Event, name: string): string | undefined;
+  function setResponseHeader(event: H3Event, name: string, value: string): void;
+  function appendResponseHeader(
+    event: H3Event,
+    name: string,
+    value: string,
+  ): void;
+  function sendNoContent(event: H3Event, code?: number): void;
   function readRawBody(event: H3Event): Promise<string | undefined>;
   function useNitroApp(): {
     hooks: {

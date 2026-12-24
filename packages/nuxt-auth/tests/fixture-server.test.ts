@@ -26,6 +26,7 @@ const keys = generateTestKeys();
 const servers: { process: ChildProcess; origin: string }[] = [];
 let origin = "";
 let signupsDisabledOrigin = "";
+let noNativeOriginsOrigin = "";
 
 function withoutLayerEnvironment(): NodeJS.ProcessEnv {
   const remaining = { ...process.env };
@@ -108,6 +109,7 @@ beforeAll(async () => {
   buildFixture();
   origin = await startServer({});
   signupsDisabledOrigin = await startServer({ NUXT_DISABLE_SIGNUPS: "true" });
+  noNativeOriginsOrigin = await startServer({ NUXT_AUTH_NATIVE_ORIGINS: "[]" });
 }, BUILD_TIMEOUT_MS);
 
 afterAll(() => {
@@ -306,6 +308,154 @@ describe("the API middleware", () => {
   it("runs before the app's own middleware", async () => {
     const response = await get("/api/me", sessionToken("user_order"));
     expect((await response.json()).sawAuthFirst).toBe(true);
+  });
+});
+
+const NATIVE_ORIGIN = "capacitor://localhost";
+
+function corsHeadersOf(response: Response): Record<string, string> {
+  return Object.fromEntries(
+    [...response.headers].filter(
+      ([name]) => name.startsWith("access-control-") || name === "vary",
+    ),
+  );
+}
+
+function preflight(
+  path: string,
+  requestOrigin: string,
+  base = origin,
+): Promise<Response> {
+  return fetch(`${base}${path}`, {
+    method: "OPTIONS",
+    headers: {
+      origin: requestOrigin,
+      "access-control-request-method": "PATCH",
+      "access-control-request-headers": "authorization,content-type",
+    },
+  });
+}
+
+function getFrom(
+  path: string,
+  requestOrigin: string,
+  token?: string,
+  base = origin,
+): Promise<Response> {
+  return fetch(`${base}${path}`, {
+    headers: {
+      origin: requestOrigin,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+  });
+}
+
+const ALLOWED_HEADERS = {
+  "access-control-allow-origin": NATIVE_ORIGIN,
+  vary: "Origin",
+};
+
+describe("CORS for native app origins", () => {
+  it("answers a preflight without a token, with exactly these headers", async () => {
+    const response = await preflight("/api/me", NATIVE_ORIGIN);
+    expect(response.status).toBe(204);
+    expect(corsHeadersOf(response)).toEqual({
+      "access-control-allow-origin": NATIVE_ORIGIN,
+      "access-control-allow-methods": "PATCH",
+      "access-control-allow-headers": "authorization,content-type",
+      vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+    });
+  });
+
+  it("never lets a preflight reach the store or a route", async () => {
+    const before = await stats();
+    const response = await fetch(`${origin}/api/forget`, {
+      method: "OPTIONS",
+      headers: {
+        origin: NATIVE_ORIGIN,
+        "access-control-request-method": "POST",
+        authorization: `Bearer ${sessionToken("user_preflight")}`,
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(await stats()).toEqual(before);
+  });
+
+  it("still requires a token for the request after the preflight", async () => {
+    const response = await getFrom("/api/me", NATIVE_ORIGIN);
+    expect(response.status).toBe(401);
+    expect(corsHeadersOf(response)).toEqual(ALLOWED_HEADERS);
+  });
+
+  it("does not treat an OPTIONS request that is no preflight as one", async () => {
+    const response = await fetch(`${origin}/api/me`, {
+      method: "OPTIONS",
+      headers: { origin: NATIVE_ORIGIN },
+    });
+    expect(response.status).toBe(401);
+    expect(corsHeadersOf(response)).toEqual(ALLOWED_HEADERS);
+  });
+
+  it.each([
+    ["a successful response", "/api/me", "key_good", 200],
+    ["a public path", "/api/public", undefined, 200],
+    ["a 403", "/api/me", sessionToken("user_deleted"), 403],
+    ["a missing route", "/api/missing", "key_good", 404],
+    ["a 500", "/api/me", sessionToken("user_broken"), 500],
+  ])("sets the headers on %s", async (_label, path, token, status) => {
+    const response = await getFrom(path, NATIVE_ORIGIN, token);
+    expect(response.status).toBe(status);
+    expect(corsHeadersOf(response)).toEqual(ALLOWED_HEADERS);
+  });
+
+  it.each([
+    "capacitor://localhost:8080",
+    "http://localhost",
+    "capacitor://localhost.evil.example",
+    "evil-capacitor://localhost",
+    "CAPACITOR://localhost",
+    "*",
+    "null",
+  ])("sends no CORS headers to %s", async (requestOrigin) => {
+    const rejected = await preflight("/api/me", requestOrigin);
+    expect(rejected.status).toBe(401);
+    expect(corsHeadersOf(rejected)).toEqual({});
+    const response = await getFrom("/api/me", requestOrigin, "key_good");
+    expect(corsHeadersOf(response)).toEqual({});
+  });
+
+  it("sends no CORS headers to a request with no origin", async () => {
+    const response = await fetch(`${origin}/api/me`, {
+      method: "OPTIONS",
+      headers: { "access-control-request-method": "GET" },
+    });
+    expect(response.status).toBe(401);
+    expect(corsHeadersOf(response)).toEqual({});
+    expect(corsHeadersOf(await get("/api/me", "key_good"))).toEqual({});
+  });
+
+  it("changes nothing when the app lists no native origin", async () => {
+    const rejected = await preflight(
+      "/api/me",
+      NATIVE_ORIGIN,
+      noNativeOriginsOrigin,
+    );
+    expect(rejected.status).toBe(401);
+    expect(corsHeadersOf(rejected)).toEqual({});
+    const response = await getFrom(
+      "/api/me",
+      NATIVE_ORIGIN,
+      "key_good",
+      noNativeOriginsOrigin,
+    );
+    expect(response.status).toBe(200);
+    expect(corsHeadersOf(response)).toEqual({});
+  });
+
+  it("leaves a page request alone", async () => {
+    const response = await getFrom("/whoami", NATIVE_ORIGIN);
+    expect(corsHeadersOf(response)).toEqual({});
   });
 });
 

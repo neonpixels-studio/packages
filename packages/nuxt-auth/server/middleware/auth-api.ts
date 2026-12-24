@@ -10,6 +10,7 @@ import {
   type AppAuthUsersStore,
 } from "../lib/auth-users.ts";
 import { toNitroError, withNitroErrors } from "../lib/http-errors.ts";
+import { applyNativeCors } from "../lib/native-cors.ts";
 import { readBearerToken } from "../utils/readBearerToken.ts";
 import { resolveAuthUser } from "../utils/resolveAuthUser.ts";
 import { verifySessionToken } from "../utils/verifySessionToken.ts";
@@ -54,6 +55,11 @@ async function authenticateOther(
 export default defineEventHandler(async (event) => {
   const { pathname, isApi, isAmbiguous } = normalizeRequestPath(event.path);
   if (!isApi) {
+    return;
+  }
+  // Before the token check: a preflight carries no token, and a rejected
+  // request still needs the headers for the app to read it.
+  if (applyNativeCors(event)) {
     return;
   }
   // The webhook route verifies its own signature.

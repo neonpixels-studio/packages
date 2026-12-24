@@ -134,7 +134,7 @@ The hook's payload is typed by the layer (`ClerkWebhookPayload`, narrowed by `ty
 
 `/api` and the paths under it are the API. Everything else is a page. A request is classified on a normalized pathname: percent-decoded once, repeated slashes collapsed, and the `/api` prefix matched case-insensitively, so `/API/x`, `/%61pi/x`, and `//api/x` are API requests. A path with a malformed escape is treated as an API path. So is any path with an `api` segment anywhere and an encoded slash, a backslash, or a `.` or `..` segment, because the router may read those differently; such a path is never exempted: `isPublicApiPath` is not asked about it and it is not the webhook. The page middleware, `isPublicApiPath`, and the webhook check all use that same normalized value. The layer's two middleware files run before the app's own server middleware and route handlers.
 
-**API requests** (`server/middleware/auth-api.ts`). It does nothing when `isPublicApiPath` returns `true`. Otherwise it reads the `Authorization: Bearer` header and never reads a cookie.
+**API requests** (`server/middleware/auth-api.ts`). It first handles CORS for [native app origins](#native-app-origins), including their preflights. It then skips authentication when `isPublicApiPath` returns `true`. Otherwise it reads the `Authorization: Bearer` header and never reads a cookie.
 
 - No token: 401.
 - A token shaped like a JWT (three dot-separated parts): `verifySessionToken`. A rejected token is a 401. Otherwise `resolveAuthUser`, and `event.context.auth` becomes the session context below.
@@ -210,7 +210,18 @@ A `/api` request's token without `azp` is accepted only when it has a session id
 
 **The trade-off.** `azp` stops a token minted for one web origin from being replayed against your API, and that still applies to every token that has an `azp`: it is checked against the authorized parties whatever `Origin` the request sends. A token without `azp` has no such binding. A web page cannot set its own `Origin` to a native one, but a non-browser client can send any header, so what protects this path is that the token verifies, not the `Origin`. Anyone holding a valid `azp`-less session token from your Clerk instance can use it here. Prefer a custom scheme: a web server on the visitor's machine can have an origin such as `http://localhost` or `https://localhost`.
 
-The layer has no CSRF or origin check of its own to configure (`/api` never reads a cookie) and sets no CORS headers. If the shell calls your API cross-origin from its webview, the browser's `OPTIONS` preflight has no token: return `true` from `isPublicApiPath` for the `OPTIONS` method and answer it with your own CORS handling. The layer's client side only attaches the token to same-origin requests, so the native client has to send the `Authorization` header itself.
+**CORS.** The shell calls your API cross-origin from its webview, and the layer handles that for an `Origin` that is exactly one of `nativeOrigins`:
+
+- A preflight (`OPTIONS` with `Access-Control-Request-Method`) on `/api` is answered with a 204 before the token check, and reaches no handler or later middleware. It allows the method and headers the browser asked for, and grants nothing else: the real request still needs a valid token.
+- Every other `/api` response, including a 401 or another error, carries `Access-Control-Allow-Origin` with that origin and `Vary: Origin`.
+
+The layer never sends a wildcard origin (a `*` entry gets no CORS headers) or `Access-Control-Allow-Credentials`, and sends no `Access-Control-Expose-Headers` or `Access-Control-Max-Age`. Set `Access-Control-Expose-Headers` yourself if the shell has to read custom response headers. A route that sets its own `Vary` should append to it, not replace it. Requests from any other origin, and apps that leave the list empty, get no CORS headers from the layer. `/api` never reads a cookie, so there is no CSRF or origin check to configure.
+
+Because other origins' responses are unchanged, they carry no `Vary: Origin`. If a CDN or other shared cache stores an `/api` response that a shell also reads, send `Vary: Origin` on that route yourself (a `routeRules` header), or a copy cached for the web can reach the shell without its CORS headers.
+
+If you wrote your own CORS handling for these origins, delete it: the `OPTIONS` exemption in `isPublicApiPath`, your preflight response, and the code that sets `Access-Control-Allow-Origin` and `Vary: Origin` (appending a second `Access-Control-Allow-Origin` makes the browser reject the response). Keep whatever serves other origins, including their `OPTIONS` exemption.
+
+The layer's client side only attaches the token to same-origin requests, so the native client has to send the `Authorization` header itself.
 
 ## The client side
 
