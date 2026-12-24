@@ -8,7 +8,7 @@ export type AuthRuntimeConfig = {
   auth: { authorizedParties: string[] };
   public: {
     clerk: { publishableKey: string };
-    auth: { deferredPaths: string[] };
+    auth: { deferredPaths: string[]; apiOrigin: string };
   };
 };
 
@@ -67,7 +67,11 @@ export function buildAuthRuntimeConfig(
         publishableKey: environment.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY || "",
       },
       // An app lists its public pages here; with none, Clerk loads everywhere.
-      auth: { deferredPaths: [] },
+      auth: {
+        deferredPaths: [],
+        // Another origin whose `/api` requests also get the session token.
+        apiOrigin: environment.NUXT_PUBLIC_AUTH_API_ORIGIN || "",
+      },
     },
   };
 }

@@ -253,6 +253,9 @@ describe("the fetch plugin", () => {
     clerkAuth.useClerkAuth.mockReturnValue({
       getToken: { value: async () => "abc.def.ghi" },
     });
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      public: { auth: { apiOrigin: "" } },
+    }));
     const plugin = await loadFetchPlugin();
     const original = (window as unknown as { fetch: unknown }).fetch;
     plugin.setup({});
@@ -266,5 +269,40 @@ describe("the fetch plugin", () => {
       return init?.headers?.get("authorization") ?? null;
     });
     expect(sent).toEqual(["Bearer abc.def.ghi", null]);
+  });
+
+  function setUpWithApiOrigin(apiOrigin: string) {
+    const baseFetch = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("window", {
+      location: { origin: ORIGIN },
+      fetch: baseFetch,
+    });
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      public: { auth: { apiOrigin } },
+    }));
+    clerkAuth.useClerkAuth.mockReturnValue({
+      getToken: { value: async () => "abc.def.ghi" },
+    });
+    return baseFetch;
+  }
+
+  it("also adds the token to API requests to the configured API origin", async () => {
+    const baseFetch = setUpWithApiOrigin("https://api.example.com");
+    const plugin = await loadFetchPlugin();
+    plugin.setup({});
+    await window.fetch("https://api.example.com/api/trips");
+    const init = (baseFetch.mock.calls[0] as unknown[])[1] as {
+      headers: Headers;
+    };
+    expect(init.headers.get("authorization")).toBe("Bearer abc.def.ghi");
+  });
+
+  it("fails at app startup for an invalid API origin, leaving fetch alone", async () => {
+    const baseFetch = setUpWithApiOrigin("api.example.com");
+    const plugin = await loadFetchPlugin();
+    expect(() => plugin.setup({})).toThrow(
+      "runtimeConfig.public.auth.apiOrigin",
+    );
+    expect(window.fetch).toBe(baseFetch);
   });
 });

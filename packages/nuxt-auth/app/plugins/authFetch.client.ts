@@ -1,4 +1,7 @@
-import { createSessionTokenFetch } from "../../shared/lib/session-token.ts";
+import {
+  SESSION_TOKEN_TIMEOUT_MS,
+  createSessionTokenFetch,
+} from "../../shared/lib/session-token.ts";
 import { useClerkAuth } from "../composables/useClerkAuth.ts";
 
 // Wraps `fetch` itself. ofetch, and so every `$fetch` and `useFetch` call,
@@ -15,6 +18,8 @@ export default defineNuxtPlugin({
       window.fetch.bind(window),
       () => getToken.value(),
       window.location.origin,
+      SESSION_TOKEN_TIMEOUT_MS,
+      useRuntimeConfig().public.auth.apiOrigin,
     );
   },
 });

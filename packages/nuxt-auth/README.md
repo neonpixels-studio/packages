@@ -2,7 +2,7 @@
 
 A Nuxt layer for Clerk authentication. `/api` requests are authenticated by a bearer session token, pages get Clerk's state for server rendering, and the first authenticated request creates the user row. On the client it installs Clerk (skipping it on public pages for signed-out visitors), attaches the session token to API requests, and provides the composables, route guard, and reverification prompt.
 
-The layer never owns a database table. Each app keeps its own `users` table and tells the layer how to read and create a user. Its one option is the list of pages that may skip Clerk (`runtimeConfig.public.auth.deferredPaths`, below), and its one extension point is `defineAuthUsers()`.
+The layer never owns a database table. Each app keeps its own `users` table and tells the layer how to read and create a user. Its options are the list of pages that may skip Clerk (`runtimeConfig.public.auth.deferredPaths`, below) and an [API origin](#api-origin-for-native-shells) for native shells, and its one extension point is `defineAuthUsers()`.
 
 The layer is consumed as source, not built. `main` points at `nuxt.config.ts`, and the package ships the config and the `server` and `shared` directories. There is no `dist`.
 
@@ -191,6 +191,25 @@ These are auto-imported in `server/`.
 - `factorVerificationAges` is `[first factor, second factor]` in minutes, with `-1` for a factor that was not used (Clerk's `fva` claim). When the second-factor age is not `-1`, it must be inside the window. Otherwise the first-factor age must be. A missing or malformed claim fails.
 - Every failure is a 403 with `data.code` set to `"reverification_required"`. Import `REVERIFICATION_REQUIRED_CODE` from `@neon-pixels/nuxt-auth/build` to match on it.
 
+### API origin for native shells
+
+A shell that loads the app from its own origin calls your API on another one. Name that origin and the client plugin adds the session token to its `/api` requests too:
+
+```ts
+export default defineNuxtConfig({
+  extends: ["@neon-pixels/nuxt-auth"],
+  runtimeConfig: {
+    public: { auth: { apiOrigin: "https://api.example.com" } },
+  },
+});
+```
+
+- It is one `http` or `https` origin, written exactly as a browser reports it: lowercase, with no path, trailing slash, wildcard, or default port. Anything else fails the build, or app startup for a value set only at run time. Unset or empty, only same-origin requests get the token. Use `https` outside local development, because the token is sent in clear text over `http`.
+- Only `/api` and the paths under it on exactly that origin match. Another host, subdomain, scheme, or port gets nothing.
+- The layer does not rewrite URLs. A relative `/api/x` still goes to the shell's own origin, so call the full URL, for example `$fetch("/api/trips", { baseURL: "https://api.example.com" })`.
+- A redirect to another origin drops the header because `fetch` removes `Authorization` there, as the Fetch standard requires. The layer does not add its own check, so a webview too old to follow that rule, or a native HTTP bridge that replaces `fetch`, has to do the same.
+- The API also has to accept the shell's requests: list its origin in [native app origins](#native-app-origins). A web build that sends a `Content-Security-Policy` needs the API origin in `connect-src`.
+
 ### Native app origins
 
 A native shell around your client-only build (Capacitor, Tauri) serves it from an origin such as `capacitor://localhost` or `tauri://localhost`. Cookie sessions do not work there, so the app uses Clerk's native (header) mode, whose session tokens carry no `azp` claim. With authorized parties configured, those are rejected unless you list the shell's origins. The list is empty by default:
@@ -293,7 +312,7 @@ Where an app sends a visitor after sign-in when there is no return path, and red
 
 ### The session token on API requests
 
-On the client, every same-origin request to `/api` or a path under `/api/` carries `Authorization: Bearer <session token>` when the visitor is signed in. It holds for `$fetch`, `useFetch`, and plain `fetch`, because the plugin wraps `fetch` itself and ofetch reads it on every call.
+On the client, every same-origin request (and every request to the configured [API origin](#api-origin-for-native-shells)) to `/api` or a path under `/api/` carries `Authorization: Bearer <session token>` when the visitor is signed in. It holds for `$fetch`, `useFetch`, and plain `fetch`, because the plugin wraps `fetch` itself and ofetch reads it on every call.
 
 - A request to any other origin never gets the header, and a request that already has an `Authorization` header is left alone.
 - Getting the token is raced against a 10-second timeout (`SESSION_TOKEN_TIMEOUT_MS`). On timeout, on a deferred page, or when there is no session, the request goes out with no header.
@@ -345,6 +364,7 @@ Values are read from `process.env` when the config loads, so they are fixed at b
 | Variable                            | Runtime config                | What it is                                                                                                                                                                                                       |
 | ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `public.clerk.publishableKey` | Clerk publishable key (Clerk dashboard, API keys). Empty by default.                                                                                                                                             |
+| `NUXT_PUBLIC_AUTH_API_ORIGIN`       | `public.auth.apiOrigin`       | Optional. The origin of your API when a native shell loads the app from another one, for example `https://api.example.com` ([API origin](#api-origin-for-native-shells)). Empty by default.                      |
 | `NUXT_CLERK_SECRET_KEY`             | `clerk.secretKey`             | Clerk secret key (Clerk dashboard, API keys). An empty key does not fail the build, because some apps have none in preview builds; the first request to verify a token fails with a 500 that names the variable. |
 | `NUXT_CLERK_JWT_KEY`                | `clerk.jwtKey`                | Clerk's JWKS public key (Clerk dashboard, API keys, "Show JWT public key"). Optional. When set, tokens are verified without a network request.                                                                   |
 | `CLERK_WEBHOOK_SIGNING_SECRET`      | `clerk.webhookSigningSecret`  | Signing secret of a Clerk webhook endpoint (Clerk dashboard, Webhooks, the endpoint's signing secret). The webhook route verifies every delivery with it. Empty by default, which makes the route answer 503.    |

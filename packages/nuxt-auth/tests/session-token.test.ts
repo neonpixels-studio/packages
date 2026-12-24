@@ -296,3 +296,98 @@ describe("through the callers app code uses", () => {
     expect(sentHeaders(baseFetch).get("authorization")).toBeNull();
   });
 });
+
+const API_ORIGIN = "https://api.example.com";
+
+function setUpWithApiOrigin(apiOrigin: string | undefined = API_ORIGIN) {
+  const baseFetch = vi.fn(async (_input: unknown, _init?: unknown) =>
+    jsonResponse(),
+  );
+  const wrapped = createSessionTokenFetch(
+    baseFetch as unknown as typeof fetch,
+    async () => TOKEN,
+    ORIGIN,
+    SESSION_TOKEN_TIMEOUT_MS,
+    apiOrigin,
+  );
+  return { baseFetch, wrapped };
+}
+
+describe("createSessionTokenFetch with an API origin", () => {
+  it.each([
+    `${API_ORIGIN}/api`,
+    `${API_ORIGIN}/api/trips?page=2`,
+    "https://API.EXAMPLE.COM:443/api/trips",
+    "/api/trips",
+  ])("adds the token to %s", async (url) => {
+    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    await wrapped(url);
+    expect(sentHeaders(baseFetch).get("authorization")).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("adds it to a URL and to a Request for that origin", async () => {
+    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    await wrapped(new URL("/api/x", API_ORIGIN));
+    await wrapped(new Request(`${API_ORIGIN}/api/x`));
+    expect(sentHeaders(baseFetch, 0).get("authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+    expect(sentHeaders(baseFetch, 1).get("authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+  });
+
+  it.each([
+    "https://api.example.com.evil.example/api/x",
+    "https://evil-api.example.com/api/x",
+    "https://sub.api.example.com/api/x",
+    "https://api.example.co/api/x",
+    "https://api.example.com@evil.example/api/x",
+    "https://evil.example/https://api.example.com/api/x",
+    "//evil.example/api/x",
+    "http://api.example.com/api/x",
+    "https://api.example.com:8443/api/x",
+    `${API_ORIGIN}/`,
+    `${API_ORIGIN}/apix`,
+    `${API_ORIGIN}/v1/api/x`,
+    `${API_ORIGIN}/api/../admin`,
+    `${API_ORIGIN}/api/%2e%2e/admin`,
+  ])("never adds the token to %s", async (url) => {
+    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    await wrapped(url);
+    expect(sentHeaders(baseFetch).has("authorization")).toBe(false);
+  });
+
+  it("keeps an Authorization header the request already has", async () => {
+    const { baseFetch, wrapped } = setUpWithApiOrigin();
+    const headers = { authorization: "Bearer own" };
+    await wrapped(`${API_ORIGIN}/api/x`, { headers });
+    await wrapped(new Request(`${API_ORIGIN}/api/x`, { headers }));
+    expect(sentHeaders(baseFetch, 0).get("authorization")).toBe("Bearer own");
+    expect(sentHeaders(baseFetch, 1).get("authorization")).toBe("Bearer own");
+  });
+
+  it.each([undefined, ""])(
+    "adds nothing for another origin when the setting is %j",
+    async (unset) => {
+      const baseFetch = vi.fn(async (_input: unknown, _init?: unknown) =>
+        jsonResponse(),
+      );
+      const wrapped = createSessionTokenFetch(
+        baseFetch as unknown as typeof fetch,
+        async () => TOKEN,
+        ORIGIN,
+        SESSION_TOKEN_TIMEOUT_MS,
+        unset,
+      );
+      await wrapped(`${API_ORIGIN}/api/x`);
+      expect(sentHeaders(baseFetch).has("authorization")).toBe(false);
+    },
+  );
+
+  it("throws at once for an invalid setting", () => {
+    expect(() => setUpWithApiOrigin(`${API_ORIGIN}/`)).toThrow(
+      "runtimeConfig.public.auth.apiOrigin",
+    );
+  });
+});
