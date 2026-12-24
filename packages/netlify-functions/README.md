@@ -59,6 +59,28 @@ Wire the scrubber to `beforeSend`, `beforeSendTransaction`, and `beforeSendSpan`
 
 `scheduledFunction` runs, in order: resolve the deploy context, load env (awaited), start Sentry, run the job (inside the monitor when `monitor` is given), capture any error, flush, rethrow. The Sentry DSN is read from `SENTRY_DSN` after env is loaded. The job receives `{ request, context, deployContext }`. Sentry starts after env is loaded (the DSN normally lives there), so a failure to resolve the context or load env is rethrown and logged, and reaches Sentry only if a client is already running.
 
+### Cron monitor settings
+
+Besides `slug`, `schedule`, `checkinMargin`, and `maxRuntime`, the `monitor` option (and `withCronMonitor`) accepts three optional settings:
+
+- `failureIssueThreshold`: how many consecutive failed check-ins it takes before Sentry opens an issue.
+- `recoveryThreshold`: how many consecutive successful check-ins it takes before Sentry resolves it.
+- `timezone`: the tz database name Sentry reads `schedule` in, for example `"America/New_York"`. It does not change when Netlify runs the function (Netlify schedules are in UTC), so set it only to a zone that matches.
+
+```ts
+monitor: {
+  slug: "sync-feeds",
+  schedule: "*/15 * * * *",
+  checkinMargin: 5,
+  maxRuntime: 5,
+  failureIssueThreshold: 3,
+  recoveryThreshold: 1,
+  timezone: "UTC",
+},
+```
+
+The monitor settings are sent to Sentry with the check-ins, so every value you pass here overwrites what was set by hand for that monitor in Sentry. A setting you leave out is not sent.
+
 ### Env loading
 
 By default `scheduledFunction` decrypts `.env.production` (production) or `.env.dev` (every other context) with dotenvx in strict mode, once per instance. The `env` option changes that. Env loading finishes before Sentry starts, so a failure (a missing key, a missing file, a loader that throws) is rethrown to the caller and logged by the runtime. It is not sent to Sentry unless a client is already running in the process: the DSN usually lives in the env that failed to load. Env loads once per instance and the first call's `env` option wins, so give every `scheduledFunction` in one function the same `env`. The package never logs variable values.
@@ -181,5 +203,5 @@ The file is gitignored, so run the script once locally (`node scripts/write-rele
 - `loadFunctionEnv(deployContext, options?)` returns a promise. It decrypts `.env.production` (production) or `.env.dev` (everything else) with dotenvx in strict mode, once per instance, or runs `options.load`, or uses the file chosen by `options.file` (see "Env loading"). It rejects when loading fails, and with an error naming `@dotenvx/dotenvx` when it is needed but not installed. `scheduledFunction` calls it for you; you only need it to load env outside a scheduled function, and you must now `await` it. Bundle both files with the function (`included_files` in `netlify.toml`) and set the matching `DOTENV_PRIVATE_KEY_*` variables in the Functions scope.
 - `initFunctionSentry({ dsn, environment, release, beforeSend, beforeSendTransaction, beforeSendSpan, traceLifecycle, maxValueLength, tracesSampleRate })` starts the Sentry Node SDK once and never throws. `release` is a string; an empty or missing value passes no `release` to the SDK, which then falls back to its own detection (`SENTRY_RELEASE`, then known CI variables). Without a DSN it logs once and does nothing. It logs one error, and still starts, when `tracesSampleRate` is above 0 and `beforeSend` is given without the trace hook for the active lifecycle (`beforeSendSpan` for the default `"stream"`, `beforeSendTransaction` for `"static"`).
 - `flushFunctionSentry(timeoutMs = 2000)` waits for queued events and never throws. A timeout is logged.
-- `withCronMonitor({ slug, schedule, checkinMargin, maxRuntime }, job)` sends an `in_progress` check-in, runs the job, then sends `ok` or `error`. A throw or a non-2xx response counts as `error`; the original response or error passes through. Without a DSN it runs the job with no check-ins. `schedule` is a crontab expression; the margin and runtime are in minutes.
+- `withCronMonitor({ slug, schedule, checkinMargin, maxRuntime, failureIssueThreshold?, recoveryThreshold?, timezone? }, job)` sends an `in_progress` check-in, runs the job, then sends `ok` or `error`. A throw or a non-2xx response counts as `error`; the original response or error passes through. Without a DSN it runs the job with no check-ins. `schedule` is a crontab expression; the margin and runtime are in minutes. The last three are optional and are also accepted by `scheduledFunction`'s `monitor` (see "Cron monitor settings").
 - `runInBatches({ loadBatch, handle, batchSize, timeBudgetMs })` loads up to `batchSize` items at a time until `loadBatch` returns none or the budget is spent (checked between batches). It returns `{ processed, failures, hasMore }`. One failed item does not stop its batch; a batch with failures ends the run with `hasMore: true`, so make `loadBatch` skip items that failed or were already handled. Failures are not reported automatically, and an error thrown by `loadBatch` propagates without the partial counts.
