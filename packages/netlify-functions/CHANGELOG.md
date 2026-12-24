@@ -1,5 +1,11 @@
 # @neon-pixels/netlify-functions
 
+## 1.1.0
+
+### Minor Changes
+
+- e3ff4f9: Cron monitor options accept `failureIssueThreshold`, `recoveryThreshold`, and `timezone`. Values you set are sent with the check-ins and overwrite what was set by hand in Sentry.
+
 ## 1.0.1
 
 ### Patch Changes

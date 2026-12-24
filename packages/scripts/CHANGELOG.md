@@ -1,5 +1,12 @@
 # @neon-pixels/scripts
 
+## 1.2.0
+
+### Minor Changes
+
+- 8826f1a: `np-audit-gate` now warns, and adds a step summary line, for each allowlist entry that expires within 14 days. The warning does not change the exit code.
+- 77f7b63: `np-should-deploy` deploys a commit that is already live when `FORCE_DEPLOY` is `true`, for a scheduled rebuild.
+
 ## 1.1.0
 
 ### Minor Changes

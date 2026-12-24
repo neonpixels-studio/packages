@@ -1,5 +1,13 @@
 # @neon-pixels/nuxt-auth
 
+## 1.1.0
+
+### Minor Changes
+
+- 122b409: Add `runtimeConfig.public.auth.apiOrigin` (or `NUXT_PUBLIC_AUTH_API_ORIGIN`): the client also adds the session token to `/api` requests to that one origin, for native shells that call the API cross-origin. An invalid value fails the build or app startup. Unset, only same-origin requests get the token, as before.
+- 6b21de0: Answer CORS preflights on `/api` and set CORS headers, including on error responses, for origins listed in `runtimeConfig.auth.nativeOrigins`. If your app has its own CORS handling for these origins, remove it.
+- c187e3f: Add the opt-in `runtimeConfig.auth.nativeOrigins` option, so a native app shell can authenticate `/api` requests with Clerk native-mode session tokens, which have no `azp` claim. `verifySessionToken` takes the request's `Origin` as an optional second argument.
+
 ## 1.0.2
 
 ### Patch Changes
