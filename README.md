@@ -57,11 +57,12 @@ Five workflows are callable from other repositories with `workflow_call`. All de
 - `production-deploy-decide.yml` and `production-deploy-trigger.yml`: the two halves of `production-deploy.yml`, for a site that must run its own job between the decision and the deploy (database migrations, for example). The decide workflow runs `np-should-deploy` and, when `require-ci-workflow` is set and the commit will deploy, requires the newest `push` or `workflow_dispatch` run of that workflow file for the commit to have succeeded (a missing run, a run still in progress, and an API error all fail; `pull_request` runs never count). A commit that CI never runs on (path filters, `[skip ci]`, or a push event GitHub never delivered) has no run, so it blocks the deploy until a later commit does, or until you run CI by hand on `main` when the CI workflow has a `workflow_dispatch` trigger. It outputs `skip` (`true` or `false`) and `sha`; from any ref other than `main` the job does not run and both outputs are empty. The trigger workflow refuses to run unless `main` still points at `expected-sha`, fires the build hook with a title unique to the run, verifies the deploy against `expected-sha`, and manages the failure issue as above. When `pre-deploy-result` is anything but `success` it triggers nothing and counts as a failed deploy: the failure issue says the pre-deploy job did not succeed.
 - `lighthouse.yml`: installs and builds the caller's project, then runs `lhci autorun` with the caller's own config file, using the caller's own installed `@lhci/cli` (found at the repository root's `node_modules/.bin/lhci`; so the Lighthouse version is the one in the caller's lockfile, and bumping that dependency moves the audit). A caller with no `@lhci/cli` installed gets a pinned fallback version (its dependencies are not locked, so installing `@lhci/cli` yourself is the reproducible choice), and the run logs which version ran. Thresholds, URLs, and how the build is served live in that file (the workflow has no threshold inputs). On a scheduled run, or a non-pull-request run on the default branch, a failing audit files one `lighthouse-regression` issue per site and a passing audit closes the open ones (`np-report-lighthouse-failure`).
 
-| Input (`production-deploy.yml`) | Required | Meaning                                                            |
-| ------------------------------- | -------- | ------------------------------------------------------------------ |
-| `scripts-version`               | yes      | Exact `@neon-pixels/scripts` version the bins run from             |
-| `node-version-file`             | no       | File naming the Node version, default `.nvmrc`                     |
-| `failure-assignee`              | no       | GitHub login to assign the `deploy-failure` issue to, default none |
+| Input (`production-deploy.yml`) | Required | Meaning                                                              |
+| ------------------------------- | -------- | -------------------------------------------------------------------- |
+| `scripts-version`               | yes      | Exact `@neon-pixels/scripts` version the bins run from               |
+| `node-version-file`             | no       | File naming the Node version, default `.nvmrc`                       |
+| `failure-assignee`              | no       | GitHub login to assign the `deploy-failure` issue to, default none   |
+| `force-deploy`                  | no       | `true` deploys even when the commit is already live, default `false` |
 
 | Secret (`production-deploy.yml`) | Meaning                                              |
 | -------------------------------- | ---------------------------------------------------- |
@@ -74,6 +75,7 @@ Five workflows are callable from other repositories with `workflow_call`. All de
 | `scripts-version`                      | yes      | Exact `@neon-pixels/scripts` version the bins run from                                                           |
 | `node-version-file`                    | no       | File naming the Node version, default `.nvmrc`                                                                   |
 | `require-ci-workflow`                  | no       | Bare file name (`ci.yml`) of a workflow whose newest push or `workflow_dispatch` run for the commit must succeed |
+| `force-deploy`                         | no       | `true` deploys even when the commit is already live, default `false`. Needs `scripts-version` 1.2.0 or later     |
 
 The decide workflow takes the secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`. Its `skip` and `sha` outputs feed the trigger workflow.
 
@@ -88,6 +90,8 @@ The decide workflow takes the secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`
 `failure-assignee` takes one login. A value that is not a valid login, or one GitHub rejects, is skipped with a warning and the issue is still filed unassigned. When a failure issue is already open, it is assigned only if nobody is assigned yet, so a person's choice is never replaced. `production-deploy.yml` passes it through to the trigger workflow unchanged.
 
 The trigger workflow takes all three secrets above.
+
+`force-deploy` is for a caller whose own check knows the live commit must be rebuilt, for example because future-dated content has come due. Pass it from a job output, such as `force-deploy: ${{ needs.check.outputs.due == 'true' }}`. The `require-ci-workflow` check still runs on a forced deploy. In `production-deploy-decide.yml` it sets `FORCE_DEPLOY` for `np-should-deploy`, so `skip` is `false`; a `scripts-version` older than 1.2.0 ignores it without failing. `production-deploy.yml` applies it to its own deploy job instead, so it works with any `scripts-version`, and its decide log still says the commit is already live.
 
 | Input (`lighthouse.yml`) | Required | Meaning                                                              |
 | ------------------------ | -------- | -------------------------------------------------------------------- |

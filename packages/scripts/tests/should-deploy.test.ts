@@ -103,6 +103,66 @@ describe("runShouldDeploy", () => {
     },
   );
 
+  const loggedText = () => JSON.stringify(vi.mocked(console.log).mock.calls);
+
+  it("writes skip=false on a forced run without asking Netlify", async () => {
+    const getPublishedCommitRef = vi.fn(async () => "abc");
+    const testEnvironment = environment(
+      { ...full, GITHUB_EVENT_NAME: "schedule", FORCE_DEPLOY: "true" },
+      getPublishedCommitRef,
+    );
+    expect(await runShouldDeploy([], testEnvironment)).toBe(0);
+    expect(testEnvironment.output).toEqual(["skip=false\n"]);
+    expect(getPublishedCommitRef).not.toHaveBeenCalled();
+    expect(loggedText()).toContain("A forced deploy was asked for");
+  });
+
+  it("reports the forced deploy rather than the manual run when both apply", async () => {
+    const testEnvironment = environment(
+      { ...full, GITHUB_EVENT_NAME: "workflow_dispatch", FORCE_DEPLOY: "true" },
+      async () => "abc",
+    );
+    await runShouldDeploy([], testEnvironment);
+    expect(testEnvironment.output).toEqual(["skip=false\n"]);
+    expect(loggedText()).toContain("A forced deploy was asked for");
+    expect(loggedText()).not.toContain("A manual run always deploys.");
+  });
+
+  it.each(["", "false"])(
+    "decides as usual, without a report, when FORCE_DEPLOY is %j",
+    async (value) => {
+      const testEnvironment = environment(
+        { ...full, FORCE_DEPLOY: value },
+        async () => "abc",
+      );
+      await runShouldDeploy([], testEnvironment);
+      expect(testEnvironment.output).toEqual(["skip=true\n"]);
+      expect(loggedText()).not.toContain("FORCE_DEPLOY");
+    },
+  );
+
+  it.each(["TRUE", "1", "yes", " true", "true\n"])(
+    "reports the unclear FORCE_DEPLOY value %j and decides as usual",
+    async (value) => {
+      const testEnvironment = environment(
+        { ...full, FORCE_DEPLOY: value },
+        async () => "abc",
+      );
+      expect(await runShouldDeploy([], testEnvironment)).toBe(0);
+      expect(testEnvironment.output).toEqual(["skip=true\n"]);
+      expect(loggedText()).toContain("so no deploy is forced");
+    },
+  );
+
+  it("does not print the unclear value", async () => {
+    const testEnvironment = environment(
+      { ...full, FORCE_DEPLOY: "pasted-by-mistake" },
+      async () => "abc",
+    );
+    await runShouldDeploy([], testEnvironment);
+    expect(loggedText()).not.toContain("pasted-by-mistake");
+  });
+
   it("writes skip=false on a rolled-back site, where the published deploy is older than main", async () => {
     const testEnvironment = environment(full, async () => "old");
     await runShouldDeploy([], testEnvironment);

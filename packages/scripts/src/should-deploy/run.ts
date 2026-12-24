@@ -22,6 +22,11 @@ export const systemEnvironment: ShouldDeployEnvironment = {
 
 const MANUAL_RUN_EVENT = "workflow_dispatch";
 const MANUAL_RUN_REASON = "A manual run always deploys.";
+const FORCE_VARIABLE = "FORCE_DEPLOY";
+const FORCE_ON = "true";
+// Empty is what an unset workflow expression leaves behind, so it is not a typo.
+const FORCE_OFF = ["", "false"];
+const FORCED_REASON = `A forced deploy was asked for (${FORCE_VARIABLE}=${FORCE_ON}).`;
 
 function log(message: string): void {
   console.log(`np-should-deploy: ${escapeWorkflowCommand(message)}`);
@@ -51,6 +56,33 @@ function isManualRun(environment: ShouldDeployEnvironment): boolean {
   return environment.variables["GITHUB_EVENT_NAME"] === MANUAL_RUN_EVENT;
 }
 
+// The value is never logged: no bin prints environment variables.
+function isForcedDeploy(environment: ShouldDeployEnvironment): boolean {
+  const value = environment.variables[FORCE_VARIABLE] ?? "";
+  if (value === FORCE_ON) {
+    return true;
+  }
+  if (!FORCE_OFF.includes(value)) {
+    log(
+      `${FORCE_VARIABLE} is neither "true" nor "false", so no deploy is forced.`,
+    );
+  }
+  return false;
+}
+
+/** Why this run deploys without looking at the live commit, or null when it must look. */
+function unconditionalDeployReason(
+  environment: ShouldDeployEnvironment,
+): string | null {
+  if (isForcedDeploy(environment)) {
+    return FORCED_REASON;
+  }
+  if (isManualRun(environment)) {
+    return MANUAL_RUN_REASON;
+  }
+  return null;
+}
+
 function writeDecision(
   environment: ShouldDeployEnvironment,
   deploy: boolean,
@@ -70,8 +102,9 @@ export async function runShouldDeploy(
 ): Promise<number> {
   try {
     parseArgs({ args: argv, options: {} });
-    if (isManualRun(environment)) {
-      log(MANUAL_RUN_REASON);
+    const unconditionalReason = unconditionalDeployReason(environment);
+    if (unconditionalReason !== null) {
+      log(unconditionalReason);
       writeDecision(environment, true);
       return 0;
     }

@@ -11,6 +11,10 @@
 # reads GITHUB_EVENT_NAME, which inside a reusable workflow holds the caller's
 # event, so no input is needed. The require-ci-workflow check still runs then.
 # Needs a scripts-version that includes this change; older versions still skip.
+#
+# `force-deploy` does the same for a scheduled run, for a caller whose own check
+# knows the live commit must be rebuilt. It needs scripts-version 1.2.0 or
+# later; older versions ignore it.
 name: Production deploy decide
 
 on:
@@ -28,6 +32,10 @@ on:
         description: "Bare file name of a workflow (for example ci.yml) whose newest push or workflow_dispatch run for this commit must have succeeded. Leave empty to skip the check. Needs actions: read on the calling job."
         type: string
         default: ""
+      force-deploy:
+        description: "Deploy even when this commit is already live. The require-ci-workflow check still runs. Needs scripts-version 1.2.0 or later; older versions ignore it."
+        type: boolean
+        default: false
     secrets:
       NETLIFY_AUTH_TOKEN:
         description: "Netlify personal access token that can read the site's deploys."
@@ -37,7 +45,7 @@ on:
         required: true
     outputs:
       skip:
-        description: "true when this commit is already live, otherwise false. Empty when the job did not run."
+        description: "true when this commit is already live, otherwise false. False on a manual or forced run. Empty when the job did not run."
         value: ${{ jobs.decide.outputs.skip }}
       sha:
         description: "The commit that was checked. Empty when the job did not run."
@@ -104,6 +112,7 @@ jobs:
         id: decide
         env:
           CURRENT_SHA: ${{ github.sha }}
+          FORCE_DEPLOY: ${{ inputs.force-deploy }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: np-should-deploy

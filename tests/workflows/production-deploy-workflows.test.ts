@@ -74,7 +74,10 @@ describe("production-deploy-decide workflow", () => {
       "scripts-version",
       "node-version-file",
       "require-ci-workflow",
+      "force-deploy",
     ]);
+    expect(DECIDE).toMatch(/force-deploy:\n(?: {8}.*\n)*? {8}type: boolean/);
+    expect(DECIDE).toMatch(/force-deploy:\n(?: {8}.*\n)*? {8}default: false/);
     expect(DECIDE).toMatch(
       /node-version-file:\n(?: {8}.*\n)*? {8}default: \.nvmrc/,
     );
@@ -97,6 +100,12 @@ describe("production-deploy-decide workflow", () => {
 
   it("decides with np-should-deploy", () => {
     expect(DECIDE).toContain("run: np-should-deploy");
+  });
+
+  it("passes force-deploy to np-should-deploy through an environment variable", () => {
+    expect(jobBlock(DECIDE, "decide")).toMatch(
+      /FORCE_DEPLOY: \$\{\{ inputs\.force-deploy \}\}\n(?: {10}.*\n)*? {8}run: np-should-deploy/,
+    );
   });
 
   it("only runs on main, so other refs leave both outputs empty", () => {
@@ -834,8 +843,11 @@ describe("production-deploy workflow (one-call version)", () => {
       "scripts-version",
       "node-version-file",
       "failure-assignee",
+      "force-deploy",
     ]);
     expect(DEPLOY).toMatch(/failure-assignee:\n(?: {8}.*\n)*? {8}default: ""/);
+    expect(DEPLOY).toMatch(/force-deploy:\n(?: {8}.*\n)*? {8}type: boolean/);
+    expect(DEPLOY).toMatch(/force-deploy:\n(?: {8}.*\n)*? {8}default: false/);
     expect(secretNames(DEPLOY)).toEqual([
       "NETLIFY_BUILD_HOOK_URL",
       "NETLIFY_AUTH_TOKEN",
@@ -882,9 +894,9 @@ describe("production-deploy workflow (one-call version)", () => {
     }
   });
 
-  it("deploys nothing when the commit is already live", () => {
+  it("deploys nothing when the commit is already live, unless forced", () => {
     expect(jobBlock(DEPLOY, "deploy")).toContain(
-      "if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false') }}",
+      "if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false' || inputs.force-deploy) }}",
     );
   });
 
