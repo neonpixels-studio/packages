@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineNuxtConfig } from "nuxt/config";
+import { resolveApiOrigin } from "./shared/lib/api-origin.ts";
 import {
   assertSingleClerkVue,
   removeClerkAutoImports,
@@ -34,6 +35,7 @@ interface BuildInfo {
     dev: boolean;
     _prepare: boolean;
     _installedModules?: { meta?: { name?: string; version?: string } }[];
+    runtimeConfig: { public: { auth?: { apiOrigin?: unknown } } };
   };
   hook(name: "nitro:init", handler: (nitro: NitroInfo) => void): void;
   hook(
@@ -149,6 +151,8 @@ function replaceClerkClientSide(nuxt: BuildInfo): void {
 // only a real build requires the site URL. This is a module rather than a
 // `hooks` entry, so it never competes with the base layer's hooks.
 function setUpAuthBuild(_options: unknown, nuxt: BuildInfo) {
+  // Throws for an invalid value, so the mistake never reaches a deploy.
+  resolveApiOrigin(nuxt.options.runtimeConfig.public.auth?.apiOrigin);
   nuxt.hook("nitro:init", runLayerMiddlewareFirst);
   replaceClerkClientSide(nuxt);
   if (nuxt.options.dev || nuxt.options._prepare) {

@@ -10,7 +10,10 @@ describe("buildAuthRuntimeConfig", () => {
       clerk: { secretKey: "", jwtKey: "", webhookSigningSecret: "" },
       disableSignups: false,
       auth: { authorizedParties: [] },
-      public: { clerk: { publishableKey: "" }, auth: { deferredPaths: [] } },
+      public: {
+        clerk: { publishableKey: "" },
+        auth: { deferredPaths: [], apiOrigin: "" },
+      },
     });
   });
 

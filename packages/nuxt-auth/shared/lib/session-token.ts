@@ -1,4 +1,5 @@
-import { isApiPath } from "./bearer.ts";
+import { resolveApiOrigin } from "./api-origin.ts";
+import { isApiPath, startsWithApiPath } from "./bearer.ts";
 
 export const AUTHORIZATION_HEADER = "Authorization";
 // getToken waits for Clerk to load, so a blocked Clerk script would otherwise
@@ -50,13 +51,21 @@ function requestUrl(input: FetchInput, origin: string): URL | null {
   }
 }
 
-// Same origin only: the token must never reach another host.
-function isAppApiRequest(input: FetchInput, origin: string): boolean {
+// The page's own origin and the one configured API origin only: the token must
+// never reach another host.
+function isAppApiRequest(
+  input: FetchInput,
+  origin: string,
+  apiOrigin: string | undefined,
+): boolean {
   const url = requestUrl(input, origin);
   if (!url) {
     return false;
   }
-  return url.origin === origin && isApiPath(url.pathname);
+  if (url.origin === origin) {
+    return isApiPath(url.pathname);
+  }
+  return url.origin === apiOrigin && startsWithApiPath(url.pathname);
 }
 
 // A fetch init's headers replace the Request's own, so they win when given.
@@ -68,18 +77,21 @@ function presentedHeaders(input: FetchInput, init?: FetchInit): Headers {
 }
 
 /**
- * Wraps `fetch` so a same-origin request to the app's API carries the session
- * token. The token is read when each request is sent, never earlier, so a
- * request queued for later still carries a fresh one.
+ * Wraps `fetch` so a request to the app's API carries the session token: a
+ * same-origin one, or one to `apiOrigin` when given (an invalid value throws).
+ * The token is read when each request is sent, never earlier, so a request
+ * queued for later still carries a fresh one.
  */
 export function createSessionTokenFetch(
   baseFetch: FetchFunction,
   getSessionToken: SessionTokenGetter,
   origin: string,
   timeoutMs: number = SESSION_TOKEN_TIMEOUT_MS,
+  apiOrigin?: string,
 ): FetchFunction {
+  const allowedApiOrigin = resolveApiOrigin(apiOrigin);
   return async (input, init) => {
-    if (!isAppApiRequest(input, origin)) {
+    if (!isAppApiRequest(input, origin, allowedApiOrigin)) {
       return baseFetch(input, init);
     }
     const headers = presentedHeaders(input, init);

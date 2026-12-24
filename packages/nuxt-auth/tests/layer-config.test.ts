@@ -155,3 +155,32 @@ describe("the site URL requirement", () => {
     CONFIG_LOAD_TIMEOUT_MS,
   );
 });
+
+describe("the API origin setting", () => {
+  it(
+    "fails nuxt for a value that is not an origin",
+    async () => {
+      vi.stubEnv("NUXT_PUBLIC_AUTH_API_ORIGIN", "https://api.example.com/");
+      await expect(
+        loadNuxtReady({ dev: false, _prepare: true }),
+      ).rejects.toThrow("runtimeConfig.public.auth.apiOrigin");
+    },
+    CONFIG_LOAD_TIMEOUT_MS,
+  );
+
+  it(
+    "accepts one origin and passes it to the client",
+    async () => {
+      vi.stubEnv("NUXT_PUBLIC_AUTH_API_ORIGIN", "https://api.example.com");
+      const { runtimeConfig } = await loadFixtureConfig();
+      expect(runtimeConfig.public.auth).toHaveProperty(
+        "apiOrigin",
+        "https://api.example.com",
+      );
+      await expect(
+        loadNuxtReady({ dev: false, _prepare: true }),
+      ).resolves.toBeUndefined();
+    },
+    CONFIG_LOAD_TIMEOUT_MS,
+  );
+});
