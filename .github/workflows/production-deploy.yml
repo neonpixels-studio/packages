@@ -16,6 +16,11 @@
 # commit is already live, with no input needed: the decide step reads the
 # caller's event name from GITHUB_EVENT_NAME.
 # Needs a scripts-version that includes this change; older versions still skip.
+#
+# `force-deploy` also deploys a commit that is already live. It is applied to
+# the deploy job's condition here, so it works with any scripts-version. The
+# decide job does not receive it (its pin predates the input) and still logs
+# that it would skip.
 name: Production deploy
 
 on:
@@ -33,6 +38,10 @@ on:
         description: "GitHub login to assign the deploy failure issue to. Optional; empty leaves it unassigned. An existing assignee is never replaced."
         type: string
         default: ""
+      force-deploy:
+        description: "Deploy even when this commit is already live. Optional."
+        type: boolean
+        default: false
     secrets:
       NETLIFY_BUILD_HOOK_URL:
         description: "Netlify build hook URL for branch main."
@@ -65,8 +74,9 @@ jobs:
     # A decide job that failed still runs the deploy call, which files the
     # failure issue instead of leaving a red run nobody reads. A skipped decide
     # job (a ref other than main) runs it too; the trigger workflow does
-    # nothing there. A commit that is already live (skip == 'true') deploys nothing.
-    if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false') }}
+    # nothing there. A commit that is already live (skip == 'true') deploys nothing
+    # unless the caller set force-deploy.
+    if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false' || inputs.force-deploy) }}
     uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@394b4922ed3e322464d95ad627bdb8412ce86f4f # 2026-12-20 main
     permissions:
       contents: read
