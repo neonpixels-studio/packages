@@ -61,10 +61,10 @@
     }
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "happy-dom": "^21.0.4",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   }
 }

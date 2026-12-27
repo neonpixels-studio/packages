@@ -28,16 +28,16 @@
     "@neon-pixels/tsconfig": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/semver": "^7.8.0",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "husky": "^9.1.7",
-    "pkg-pr-new": "^0.0.95",
+    "pkg-pr-new": "^0.0.96",
     "prettier": "^3.10.3",
     "semver": "^7.8.6",
-    "tsdown": "^0.23.10",
+    "tsdown": "^0.23.12",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }
