@@ -45,6 +45,10 @@ export default defineConfig({
 
 The config reuses a running server locally, always starts a fresh one when `CI` is set, retries failed tests twice in CI, and records a trace on the first retry.
 
+### HTML report
+
+The preset sets no `outputFolder` for the HTML reporter, so the report goes to Playwright's default, `playwright-report/`. Add it to `.gitignore`. The [`e2e-neon.yml` workflow](../../README.md#end-to-end-tests-on-a-neon-branch) uploads `playwright-report/` and `e2e/report/` when the tests fail, so the default needs no override there.
+
 ### Overriding the web server and base URL
 
 Both `createPlaywrightConfig` and `createClerkPlaywrightConfig` return a config where `webServer` is a single object and `use` is always defined, so you can spread either one to change a single key without restating the rest:

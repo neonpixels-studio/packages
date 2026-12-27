@@ -325,7 +325,12 @@ describe("reusable e2e-neon workflow", () => {
     expect(step).toContain("steps.e2e.outcome == 'failure'");
     expect(step).toContain("steps.e2e.outcome == 'cancelled'");
     expect(step).toContain("name: playwright-report-${{ github.run_attempt }}");
-    expect(step).toContain("path: e2e/report/");
+    expect(step).toMatch(
+      /^ {10}path: \|\n {12}playwright-report\/\n {12}e2e\/report\/$/m,
+    );
+    // Only one of the two folders normally exists, so a missing one must not
+    // fail the step.
+    expect(step).not.toContain("if-no-files-found: error");
     expect(step).toContain("retention-days: 7");
   });
 
