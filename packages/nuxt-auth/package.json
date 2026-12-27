@@ -46,17 +46,17 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@clerk/backend": "3.39.1",
-    "@clerk/nuxt": "3.1.45",
-    "@clerk/vue": "2.5.36",
+    "@clerk/backend": "3.41.0",
+    "@clerk/nuxt": "3.2.1",
+    "@clerk/vue": "2.5.37",
     "@nuxt/kit": "^4.7.1",
-    "@sentry/nuxt": "11.27.0",
+    "@sentry/nuxt": "11.29.0",
     "h3": "^1.15.4",
     "happy-dom": "^21.0.4",
     "nitropack": "^2.14.0",
     "nuxt": "^4.7.1",
     "ofetch": "^1.5.1",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "peerDependenciesMeta": {
     "nitropack": {

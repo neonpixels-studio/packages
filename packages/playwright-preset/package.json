@@ -55,8 +55,8 @@
     }
   },
   "devDependencies": {
-    "@clerk/testing": "^2.3.20",
+    "@clerk/testing": "^2.3.22",
     "@neon-pixels/consent": "workspace:*",
-    "@playwright/test": "^1.66.0"
+    "@playwright/test": "^1.66.1"
   }
 }
