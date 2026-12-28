@@ -350,7 +350,13 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ github.run_attempt }}
-          path: e2e/report/
+          # Both report folders: `playwright-report/` is Playwright's default
+          # (and what @neon-pixels/playwright-preset leaves in place). A folder
+          # that does not exist is skipped. With two paths, the artifact keeps
+          # each folder's path from the repository root.
+          path: |
+            playwright-report/
+            e2e/report/
           retention-days: 7
       - name: Delete Neon branch
         if: always()
