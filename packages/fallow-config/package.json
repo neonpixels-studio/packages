@@ -33,6 +33,7 @@
   "devDependencies": {
     "fallow": "^3.59.1",
     "fallow-4": "npm:fallow@4.1.0",
+    "fallow-4-floor": "npm:fallow@4.0.0",
     "fallow-floor": "npm:fallow@3.45.0"
   }
 }

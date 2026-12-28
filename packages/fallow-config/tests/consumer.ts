@@ -6,32 +6,43 @@ import { fileURLToPath } from "node:url";
 import packageJson from "../package.json" with { type: "json" };
 
 export const PACKAGE_DIR = resolve(fileURLToPath(import.meta.url), "../..");
-const PACKAGE_NAME = "@neon-pixels/fallow-config";
+export const PACKAGE_NAME = "@neon-pixels/fallow-config";
 const FALLOW_TIMEOUT_MS = 30_000;
+// Covers a test that launches fallow twice; vitest's default is shorter than one launch may take.
+export const FALLOW_TEST_TIMEOUT_MS = 2 * FALLOW_TIMEOUT_MS;
 const PUBLISHED_FILES = ["package.json", ...packageJson.files];
 
 // Each version is its own aliased devDependency. All three ship a `fallow` bin,
 // so node_modules/.bin cannot be used to choose between them.
-function createMajor(dependency: string, presetExtends: string) {
+function createVersion(
+  major: 3 | 4,
+  dependency: string,
+  presetExtends: string,
+) {
   return {
+    major,
     dependency,
     bin: join(PACKAGE_DIR, "node_modules", dependency, "bin/fallow"),
     presetExtends,
   };
 }
 
-export type Fallow = ReturnType<typeof createMajor>;
+export type Fallow = ReturnType<typeof createVersion>;
 
-export const FALLOW_FLOOR = createMajor("fallow-floor", `npm:${PACKAGE_NAME}`);
+const PRESET_3 = `npm:${PACKAGE_NAME}`;
+const PRESET_4 = `npm:${PACKAGE_NAME}/fallow-4.json`;
+
+export const FALLOW_FLOOR = createVersion(3, "fallow-floor", PRESET_3);
 export const FALLOW_3_VERSIONS = [
   FALLOW_FLOOR,
-  createMajor("fallow", `npm:${PACKAGE_NAME}`),
+  createVersion(3, "fallow", PRESET_3),
 ];
-export const FALLOW_4 = createMajor(
-  "fallow-4",
-  `npm:${PACKAGE_NAME}/fallow-4.json`,
-);
-export const ALL_VERSIONS = [...FALLOW_3_VERSIONS, FALLOW_4];
+export const FALLOW_4 = createVersion(4, "fallow-4", PRESET_4);
+export const FALLOW_4_VERSIONS = [
+  createVersion(4, "fallow-4-floor", PRESET_4),
+  FALLOW_4,
+];
+export const ALL_VERSIONS = [...FALLOW_3_VERSIONS, ...FALLOW_4_VERSIONS];
 
 const projectDirs: string[] = [];
 
@@ -84,7 +95,7 @@ export function runFallow(fallow: Fallow, projectDir: string, args: string[]) {
 }
 
 export function resolveConfig(fallow: Fallow, projectDir: string) {
-  const args = fallow === FALLOW_4 ? ["config", "show"] : ["config"];
+  const args = fallow.major === 4 ? ["config", "show"] : ["config"];
   const result = runFallow(fallow, projectDir, args);
   if (result.status !== 0) {
     throw new Error(`fallow config failed: ${result.stderr}`);

@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import baseConfig from "../fallow.json" with { type: "json" };
 import packageJson from "../package.json" with { type: "json" };
 import {
   createProject,
   FALLOW_3_VERSIONS,
+  FALLOW_TEST_TIMEOUT_MS,
   removeProjects,
   resolveConfig,
   runFallow,
@@ -13,6 +14,7 @@ import {
 
 const FALLOW_SCHEMA_URL = "https://fallow.tools/schema.json";
 
+vi.setConfig({ testTimeout: FALLOW_TEST_TIMEOUT_MS });
 afterEach(removeProjects);
 
 // Run only from GitHub workflows (a reusable workflow's scripts-version input), which fallow does not trace to a dependency.

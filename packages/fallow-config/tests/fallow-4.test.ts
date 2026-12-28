@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fallow3Config from "../fallow.json" with { type: "json" };
 import fallow4Config from "../fallow-4.json" with { type: "json" };
 import packageJson from "../package.json" with { type: "json" };
 import {
   createProject,
   FALLOW_3_VERSIONS,
-  FALLOW_4,
+  FALLOW_4_VERSIONS,
   FALLOW_FLOOR,
+  FALLOW_TEST_TIMEOUT_MS,
   removeProjects,
   resolveConfig,
   runFallow,
@@ -36,6 +37,7 @@ const RENAMED_RULES: Record<string, string> = {
 };
 const CONFIG_ERROR_STATUS = 2;
 
+vi.setConfig({ testTimeout: FALLOW_TEST_TIMEOUT_MS });
 afterEach(removeProjects);
 
 function errorRules(rules: Record<string, string>): string[] {
@@ -62,61 +64,68 @@ describe("the two preset files", () => {
     expect(packageJson.devDependencies["fallow-floor"]).toBe(
       "npm:fallow@3.45.0",
     );
+    expect(packageJson.devDependencies["fallow-4-floor"]).toBe(
+      "npm:fallow@4.0.0",
+    );
   });
 });
 
-describe("fallow-4.json extended by a consumer on fallow 4", () => {
-  it("applies the shared settings", () => {
-    const projectDir = createProject({ extends: FALLOW_4.presetExtends });
-    const resolved = resolveConfig(FALLOW_4, projectDir);
+describe.each(FALLOW_4_VERSIONS)(
+  "fallow-4.json extended by a consumer on $dependency",
+  (fallow4) => {
+    it("applies the shared settings", () => {
+      const projectDir = createProject({ extends: fallow4.presetExtends });
+      const resolved = resolveConfig(fallow4, projectDir);
 
-    expect(resolved.duplication.minOccurrences).toBe(3);
-    expect(resolved.health.maxCyclomatic).toBe(20);
-    expect(resolved.health.maxCognitive).toBe(15);
-    expect(resolved.ignoreDependencies).toEqual(
-      fallow4Config.ignoreDependencies,
-    );
-  });
-
-  it("keeps the other severities when a consumer overrides one", () => {
-    const projectDir = createProject({
-      extends: FALLOW_4.presetExtends,
-      rules: { "unused-file": "warn" },
-    });
-    const { rules } = resolveConfig(FALLOW_4, projectDir);
-
-    expect(rules["unused-file"]).toBe("warn");
-    expect(rules["high-cyclomatic-complexity"]).toBe("error");
-  });
-
-  it.each(FALLOW_3_VERSIONS)(
-    "keeps every rule that fails on $dependency as an error",
-    (fallow3) => {
-      const rules3 = resolveConfig(
-        fallow3,
-        createProject({ extends: fallow3.presetExtends }),
-      ).rules;
-      const rules4 = resolveConfig(
-        FALLOW_4,
-        createProject({ extends: FALLOW_4.presetExtends }),
-      ).rules;
-      const expected = errorRules(rules3).map(
-        (rule) => RENAMED_RULES[rule] ?? `no fallow 4 name for ${rule}`,
+      expect(resolved.duplication.minOccurrences).toBe(3);
+      expect(resolved.health.maxCyclomatic).toBe(20);
+      expect(resolved.health.maxCognitive).toBe(15);
+      expect(resolved.ignoreDependencies).toEqual(
+        fallow4Config.ignoreDependencies,
       );
-
-      expect(errorRules(rules4)).toEqual(expect.arrayContaining(expected));
-    },
-  );
-
-  it("is needed because fallow 4 rejects the fallow 3 file", () => {
-    const projectDir = createProject({
-      extends: FALLOW_FLOOR.presetExtends,
     });
-    const result = runFallow(FALLOW_4, projectDir, ["config", "show"]);
 
-    expect(result.status).toBe(CONFIG_ERROR_STATUS);
-    expect(result.stdout + result.stderr).toContain(
-      "duplicates was removed in v4",
+    it("keeps the other severities when a consumer overrides one", () => {
+      const projectDir = createProject({
+        extends: fallow4.presetExtends,
+        rules: { "unused-file": "warn" },
+      });
+      const { rules } = resolveConfig(fallow4, projectDir);
+
+      expect(rules["unused-file"]).toBe("warn");
+      expect(rules["high-cyclomatic-complexity"]).toBe("error");
+    });
+
+    it.each(FALLOW_3_VERSIONS)(
+      "keeps every rule that fails on $dependency as an error",
+      (fallow3) => {
+        const rules3 = resolveConfig(
+          fallow3,
+          createProject({ extends: fallow3.presetExtends }),
+        ).rules;
+        const rules4 = resolveConfig(
+          fallow4,
+          createProject({ extends: fallow4.presetExtends }),
+        ).rules;
+        const expected = errorRules(rules3).map(
+          (rule) => RENAMED_RULES[rule] ?? `no fallow 4 name for ${rule}`,
+        );
+
+        expect(expected).toContain("unused-file");
+        expect(errorRules(rules4)).toEqual(expect.arrayContaining(expected));
+      },
     );
-  });
-});
+
+    it("is needed because fallow 4 rejects the fallow 3 file", () => {
+      const projectDir = createProject({
+        extends: FALLOW_FLOOR.presetExtends,
+      });
+      const result = runFallow(fallow4, projectDir, ["config", "show"]);
+
+      expect(result.status).toBe(CONFIG_ERROR_STATUS);
+      expect(result.stdout + result.stderr).toContain(
+        "duplicates was removed in v4",
+      );
+    });
+  },
+);

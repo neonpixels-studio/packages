@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import baseConfig from "../fallow.json" with { type: "json" };
 import {
   ALL_VERSIONS,
   createProject,
-  FALLOW_4,
+  FALLOW_4_VERSIONS,
+  FALLOW_TEST_TIMEOUT_MS,
+  PACKAGE_NAME,
   removeProjects,
   runFallow,
   writeProjectFile,
@@ -130,6 +132,7 @@ const BROKEN_LIMITS = [
   },
 ];
 
+vi.setConfig({ testTimeout: FALLOW_TEST_TIMEOUT_MS });
 afterEach(removeProjects);
 
 function installManifest(projectDir: string, name: string): void {
@@ -166,7 +169,7 @@ function runGates(fallow: Fallow, projectDir: string) {
 
 // fallow 4 applies an unattended fix only from a saved preview.
 function runFix(fallow: Fallow, projectDir: string) {
-  if (fallow !== FALLOW_4) {
+  if (fallow.major === 3) {
     return runFallow(fallow, projectDir, ["fix", "--yes"]);
   }
   const preview = runFallow(fallow, projectDir, [
@@ -176,6 +179,9 @@ function runFix(fallow: Fallow, projectDir: string) {
     "json",
     "--quiet",
   ]);
+  if (preview.status !== 0) {
+    throw new Error(`fallow fix preview failed: ${preview.stderr}`);
+  }
   writeProjectFile(projectDir, "plan.json", preview.stdout);
   return runFallow(fallow, projectDir, ["fix", "--plan", "plan.json"]);
 }
@@ -184,7 +190,8 @@ function fixDependencies(fallow: Fallow, consumerConfig: object): string[] {
   const dependencies = [...baseConfig.ignoreDependencies, UNUSED_PACKAGE];
   const projectDir = createFixture(consumerConfig, CLEAN_FIXTURE, dependencies);
   // fallow 4 keeps a dependency when installed manifests are missing.
-  for (const name of dependencies.slice(1)) {
+  // The preset's own package is already installed.
+  for (const name of dependencies.filter((name) => name !== PACKAGE_NAME)) {
     installManifest(projectDir, name);
   }
   const result = runFix(fallow, projectDir);
@@ -241,19 +248,22 @@ describe.each(ALL_VERSIONS)("$dependency gates with the preset", (fallow) => {
   });
 });
 
-describe("circular dependencies on fallow 4", () => {
-  const presetConfig = { extends: FALLOW_4.presetExtends };
+describe.each(FALLOW_4_VERSIONS)(
+  "circular dependencies on $dependency",
+  (fallow) => {
+    const presetConfig = { extends: fallow.presetExtends };
 
-  it("are no longer part of dead-code", () => {
-    const projectDir = createFixture(presetConfig, CIRCULAR_FIXTURE);
+    it("are no longer part of dead-code", () => {
+      const projectDir = createFixture(presetConfig, CIRCULAR_FIXTURE);
 
-    expect(runFallow(FALLOW_4, projectDir, ["dead-code"]).status).toBe(0);
-  });
+      expect(runFallow(fallow, projectDir, ["dead-code"]).status).toBe(0);
+    });
 
-  it("fail the architecture command", () => {
-    const projectDir = createFixture(presetConfig, CIRCULAR_FIXTURE);
-    const result = runFallow(FALLOW_4, projectDir, ["architecture"]);
+    it("fail the architecture command", () => {
+      const projectDir = createFixture(presetConfig, CIRCULAR_FIXTURE);
+      const result = runFallow(fallow, projectDir, ["architecture"]);
 
-    expect(result.status).toBe(FAILED_GATE_STATUS);
-  });
-});
+      expect(result.status).toBe(FAILED_GATE_STATUS);
+    });
+  },
+);

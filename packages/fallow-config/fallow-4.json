@@ -8,6 +8,10 @@
     "maxCognitive": 15
   },
   "rules": {
+    "boundary-call-violation": "error",
+    "boundary-coverage": "error",
+    "boundary-violation": "error",
+    "circular-dependency": "error",
     "duplicate-export": "error",
     "dynamic-segment-name-conflict": "error",
     "high-cognitive-complexity": "error",
@@ -16,11 +20,15 @@
     "long-file": "error",
     "misconfigured-dependency-override": "error",
     "route-collision": "error",
+    "unlisted-dependency": "error",
     "unresolved-catalog-reference": "error",
     "unresolved-import": "error",
     "unused-class-member": "error",
+    "unused-dependency": "error",
     "unused-enum-member": "error",
-    "unused-file": "error"
+    "unused-export": "error",
+    "unused-file": "error",
+    "unused-type": "error"
   },
   "ignoreDependencies": [
     "@neon-pixels/fallow-config",
