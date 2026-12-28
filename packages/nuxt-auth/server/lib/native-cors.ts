@@ -4,6 +4,8 @@ import type { H3Event } from "h3";
 const PREFLIGHT_METHOD = "OPTIONS";
 const PREFLIGHT_STATUS = 204;
 const WILDCARD_ORIGIN = "*";
+// Two hours, the longest a Chromium webview keeps a preflight. Others cap it lower.
+const PREFLIGHT_MAX_AGE_SECONDS = "7200";
 const PREFLIGHT_VARY =
   "Access-Control-Request-Method, Access-Control-Request-Headers";
 
@@ -17,6 +19,14 @@ function nativeRequestOrigin(event: H3Event): string | undefined {
   return origin;
 }
 
+// A max age the app already set on the path, such as by a route rule, wins.
+function setPreflightMaxAge(event: H3Event): void {
+  if (getResponseHeader(event, "access-control-max-age") !== undefined) {
+    return;
+  }
+  setResponseHeader(event, "access-control-max-age", PREFLIGHT_MAX_AGE_SECONDS);
+}
+
 // The browser names the method and headers it wants to send. A listed origin
 // may send any of them, because the real request is still authenticated.
 function answerPreflight(event: H3Event, requestedMethod: string): void {
@@ -25,6 +35,7 @@ function answerPreflight(event: H3Event, requestedMethod: string): void {
   if (requestedHeaders) {
     setResponseHeader(event, "access-control-allow-headers", requestedHeaders);
   }
+  setPreflightMaxAge(event);
   appendResponseHeader(event, "vary", PREFLIGHT_VARY);
   sendNoContent(event, PREFLIGHT_STATUS);
 }

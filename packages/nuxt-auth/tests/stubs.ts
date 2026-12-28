@@ -33,6 +33,7 @@ export function stubNitro(config: StubConfig = {}): void {
     (event: { headers: Record<string, string> }, name: string) =>
       event.headers[name],
   );
+  vi.stubGlobal("getResponseHeader", vi.fn());
   vi.stubGlobal("setResponseHeader", vi.fn());
   vi.stubGlobal("appendResponseHeader", vi.fn());
   vi.stubGlobal("sendNoContent", vi.fn());
