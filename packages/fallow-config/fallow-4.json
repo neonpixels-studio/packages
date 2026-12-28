@@ -1,0 +1,39 @@
+{
+  "$schema": "https://fallow.tools/schema.json",
+  "duplication": {
+    "minOccurrences": 3
+  },
+  "health": {
+    "maxCyclomatic": 20,
+    "maxCognitive": 15
+  },
+  "rules": {
+    "boundary-call-violation": "error",
+    "boundary-coverage": "error",
+    "boundary-violation": "error",
+    "circular-dependency": "error",
+    "duplicate-export": "error",
+    "dynamic-segment-name-conflict": "error",
+    "high-cognitive-complexity": "error",
+    "high-crap-score": "error",
+    "high-cyclomatic-complexity": "error",
+    "long-file": "error",
+    "misconfigured-dependency-override": "error",
+    "route-collision": "error",
+    "unlisted-dependency": "error",
+    "unresolved-catalog-reference": "error",
+    "unresolved-import": "error",
+    "unused-class-member": "error",
+    "unused-dependency": "error",
+    "unused-enum-member": "error",
+    "unused-export": "error",
+    "unused-file": "error",
+    "unused-type": "error"
+  },
+  "ignoreDependencies": [
+    "@neon-pixels/fallow-config",
+    "@neon-pixels/prettier-config",
+    "@neon-pixels/scripts",
+    "@neon-pixels/tsconfig"
+  ]
+}

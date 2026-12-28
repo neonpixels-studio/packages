@@ -1,28 +1,21 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import baseConfig from "../fallow.json" with { type: "json" };
 import packageJson from "../package.json" with { type: "json" };
+import {
+  createProject,
+  FALLOW_3_VERSIONS,
+  FALLOW_TEST_TIMEOUT_MS,
+  removeProjects,
+  resolveConfig,
+  runFallow,
+  writeProjectFile,
+  type Fallow,
+} from "./consumer.ts";
 
-const PACKAGE_DIR = resolve(fileURLToPath(import.meta.url), "../..");
-const FALLOW_BIN = join(PACKAGE_DIR, "node_modules/.bin/fallow");
-const PACKAGE_NAME = "@neon-pixels/fallow-config";
-const FALLOW_TIMEOUT_MS = 30_000;
 const FALLOW_SCHEMA_URL = "https://fallow.tools/schema.json";
-const EXTENDS_BASE = { extends: `npm:${PACKAGE_NAME}` };
 
-const PUBLISHED_FILES = ["package.json", ...packageJson.files];
-
-const projectDirs: string[] = [];
-
-afterEach(() => {
-  for (const projectDir of projectDirs.splice(0)) {
-    rmSync(projectDir, { recursive: true, force: true });
-  }
-});
+vi.setConfig({ testTimeout: FALLOW_TEST_TIMEOUT_MS });
+afterEach(removeProjects);
 
 // Run only from GitHub workflows (a reusable workflow's scripts-version input), which fallow does not trace to a dependency.
 const WORKFLOW_ONLY_PACKAGE = "@neon-pixels/scripts";
@@ -40,23 +33,8 @@ const UNUSED_DEPENDENCY_KEYS = [
   "unused_optional_dependencies",
 ];
 
-// Copied rather than symlinked: fallow 3.52 refuses to read a package.json that resolves outside its node_modules package.
-function installPresetPackage(projectDir: string): void {
-  const installedDir = join(projectDir, "node_modules", PACKAGE_NAME);
-  mkdirSync(installedDir, { recursive: true });
-  for (const fileName of PUBLISHED_FILES) {
-    cpSync(join(PACKAGE_DIR, fileName), join(installedDir, fileName));
-  }
-}
-
 function createConsumerProject(consumerConfig: object): string {
-  const projectDir = mkdtempSync(join(tmpdir(), "fallow-config-"));
-  projectDirs.push(projectDir);
-  installPresetPackage(projectDir);
-  writeFileSync(
-    join(projectDir, ".fallowrc.json"),
-    JSON.stringify(consumerConfig),
-  );
+  const projectDir = createProject(consumerConfig);
   writeConsumerSources(projectDir);
   return projectDir;
 }
@@ -65,25 +43,20 @@ function writeConsumerSources(projectDir: string): void {
   const devDependencies = Object.fromEntries(
     [...PRESET_IGNORED_PACKAGES, UNUSED_PACKAGE].map((name) => [name, "*"]),
   );
-  writeFileSync(
-    join(projectDir, "package.json"),
-    JSON.stringify({
-      name: "consumer",
-      private: true,
-      type: "module",
-      prettier: "@neon-pixels/prettier-config",
-      devDependencies,
-    }),
-  );
-  writeFileSync(
-    join(projectDir, "tsconfig.json"),
-    JSON.stringify({ extends: "@neon-pixels/tsconfig" }),
-  );
-  mkdirSync(join(projectDir, "src"));
-  writeFileSync(join(projectDir, "src/index.ts"), "export const value = 1;\n");
-  mkdirSync(join(projectDir, ".github/workflows"), { recursive: true });
-  writeFileSync(
-    join(projectDir, ".github/workflows/ci.yml"),
+  writeProjectFile(projectDir, "package.json", {
+    name: "consumer",
+    private: true,
+    type: "module",
+    prettier: "@neon-pixels/prettier-config",
+    devDependencies,
+  });
+  writeProjectFile(projectDir, "tsconfig.json", {
+    extends: "@neon-pixels/tsconfig",
+  });
+  writeProjectFile(projectDir, "src/index.ts", "export const value = 1;\n");
+  writeProjectFile(
+    projectDir,
+    ".github/workflows/ci.yml",
     "name: ci\non: push\njobs:\n  deploy:\n    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@main\n    with:\n      scripts-version: 0.0.0\n",
   );
 }
@@ -102,15 +75,13 @@ function assertDependencyReport(
   }
 }
 
-function findUnusedDependencies(projectDir: string): string[] {
-  const result = spawnSync(
-    FALLOW_BIN,
-    ["dead-code", "--format", "json", "--quiet"],
-    { cwd: projectDir, encoding: "utf8", timeout: FALLOW_TIMEOUT_MS },
-  );
-  if (result.error) {
-    throw result.error;
-  }
+function findUnusedDependencies(fallow: Fallow, projectDir: string): string[] {
+  const result = runFallow(fallow, projectDir, [
+    "dead-code",
+    "--format",
+    "json",
+    "--quiet",
+  ]);
   if (!result.stdout) {
     throw new Error(`fallow dead-code produced no output: ${result.stderr}`);
   }
@@ -121,16 +92,6 @@ function findUnusedDependencies(projectDir: string): string[] {
       (finding: { package_name: string }) => finding.package_name,
     ),
   ).sort();
-}
-
-function resolveConfig(projectDir: string) {
-  const output = execFileSync(FALLOW_BIN, ["config"], {
-    cwd: projectDir,
-    encoding: "utf8",
-    timeout: FALLOW_TIMEOUT_MS,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return JSON.parse(output);
 }
 
 describe("base config file", () => {
@@ -164,93 +125,103 @@ describe("package entry point", () => {
   });
 });
 
-describe("extended by a consumer through npm:", () => {
-  it("applies the shared thresholds", () => {
-    const projectDir = createConsumerProject({
-      ...EXTENDS_BASE,
-    });
-    const resolved = resolveConfig(projectDir);
+describe.each(FALLOW_3_VERSIONS)(
+  "$dependency extended by a consumer through npm:",
+  (fallow) => {
+    it("applies the shared thresholds", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+      });
+      const resolved = resolveConfig(fallow, projectDir);
 
-    expect(resolved.duplicates.minOccurrences).toBe(3);
-    expect(resolved.health.maxCyclomatic).toBe(20);
-    expect(resolved.health.maxCognitive).toBe(15);
-  });
-
-  it("keeps the consumer's own ignores alongside the shared thresholds", () => {
-    const projectDir = createConsumerProject({
-      ...EXTENDS_BASE,
-      entry: ["server/index.ts"],
-      ignoreDependencies: ["vue"],
-      duplicates: { ignore: ["*.test.*"] },
-    });
-    const resolved = resolveConfig(projectDir);
-
-    expect(resolved.entry).toEqual(["server/index.ts"]);
-    expect(resolved.ignoreDependencies).toEqual([UNUSED_PACKAGE]);
-    expect(resolved.duplicates.ignore).toEqual(["*.test.*"]);
-    expect(resolved.duplicates.minOccurrences).toBe(3);
-  });
-
-  it("lets a consumer override a threshold", () => {
-    const projectDir = createConsumerProject({
-      ...EXTENDS_BASE,
-      duplicates: { minOccurrences: 4 },
+      expect(resolved.duplicates.minOccurrences).toBe(3);
+      expect(resolved.health.maxCyclomatic).toBe(20);
+      expect(resolved.health.maxCognitive).toBe(15);
     });
 
-    expect(resolveConfig(projectDir).duplicates.minOccurrences).toBe(4);
-  });
+    it("keeps the consumer's own ignores alongside the shared thresholds", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+        entry: ["server/index.ts"],
+        ignoreDependencies: ["vue"],
+        duplicates: { ignore: ["*.test.*"] },
+      });
+      const resolved = resolveConfig(fallow, projectDir);
 
-  it("keeps sibling health thresholds when a consumer overrides one", () => {
-    const projectDir = createConsumerProject({
-      ...EXTENDS_BASE,
-      health: { maxCyclomatic: 25 },
-    });
-    const resolved = resolveConfig(projectDir);
-
-    expect(resolved.health.maxCyclomatic).toBe(25);
-    expect(resolved.health.maxCognitive).toBe(15);
-  });
-});
-
-describe("unused dependency check on a consumer", () => {
-  it("does not report config-only or workflow-only packages as unused", () => {
-    const projectDir = createConsumerProject({ ...EXTENDS_BASE });
-    const unused = findUnusedDependencies(projectDir);
-
-    expect(unused).toEqual([UNUSED_PACKAGE]);
-  });
-
-  it("reports the config-only and workflow-only packages when the preset is not extended", () => {
-    const projectDir = createConsumerProject({});
-    const unused = findUnusedDependencies(projectDir);
-
-    expect(unused).toEqual([
-      "@neon-pixels/fallow-config",
-      "@neon-pixels/prettier-config",
-      WORKFLOW_ONLY_PACKAGE,
-      UNUSED_PACKAGE,
-    ]);
-  });
-
-  it("keeps the preset's packages used when the consumer repeats them", () => {
-    const projectDir = createConsumerProject({
-      ...EXTENDS_BASE,
-      ignoreDependencies: [...PRESET_IGNORED_PACKAGES, UNUSED_PACKAGE],
+      expect(resolved.entry).toEqual(["server/index.ts"]);
+      expect(resolved.ignoreDependencies).toEqual([UNUSED_PACKAGE]);
+      expect(resolved.duplicates.ignore).toEqual(["*.test.*"]);
+      expect(resolved.duplicates.minOccurrences).toBe(3);
     });
 
-    expect(findUnusedDependencies(projectDir)).toEqual([]);
-  });
+    it("lets a consumer override a threshold", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+        duplicates: { minOccurrences: 4 },
+      });
 
-  it("loses the preset's entries when the consumer sets its own list", () => {
-    const projectDir = createConsumerProject({
-      ...EXTENDS_BASE,
-      ignoreDependencies: [UNUSED_PACKAGE],
+      expect(resolveConfig(fallow, projectDir).duplicates.minOccurrences).toBe(
+        4,
+      );
     });
 
-    expect(findUnusedDependencies(projectDir)).toEqual([
-      "@neon-pixels/fallow-config",
-      "@neon-pixels/prettier-config",
-      WORKFLOW_ONLY_PACKAGE,
-    ]);
-  });
-});
+    it("keeps sibling health thresholds when a consumer overrides one", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+        health: { maxCyclomatic: 25 },
+      });
+      const resolved = resolveConfig(fallow, projectDir);
+
+      expect(resolved.health.maxCyclomatic).toBe(25);
+      expect(resolved.health.maxCognitive).toBe(15);
+    });
+  },
+);
+
+describe.each(FALLOW_3_VERSIONS)(
+  "$dependency unused dependency check on a consumer",
+  (fallow) => {
+    it("does not report config-only or workflow-only packages as unused", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+      });
+      const unused = findUnusedDependencies(fallow, projectDir);
+
+      expect(unused).toEqual([UNUSED_PACKAGE]);
+    });
+
+    it("reports the config-only and workflow-only packages when the preset is not extended", () => {
+      const projectDir = createConsumerProject({});
+      const unused = findUnusedDependencies(fallow, projectDir);
+
+      expect(unused).toEqual([
+        "@neon-pixels/fallow-config",
+        "@neon-pixels/prettier-config",
+        WORKFLOW_ONLY_PACKAGE,
+        UNUSED_PACKAGE,
+      ]);
+    });
+
+    it("keeps the preset's packages used when the consumer repeats them", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+        ignoreDependencies: [...PRESET_IGNORED_PACKAGES, UNUSED_PACKAGE],
+      });
+
+      expect(findUnusedDependencies(fallow, projectDir)).toEqual([]);
+    });
+
+    it("loses the preset's entries when the consumer sets its own list", () => {
+      const projectDir = createConsumerProject({
+        extends: fallow.presetExtends,
+        ignoreDependencies: [UNUSED_PACKAGE],
+      });
+
+      expect(findUnusedDependencies(fallow, projectDir)).toEqual([
+        "@neon-pixels/fallow-config",
+        "@neon-pixels/prettier-config",
+        WORKFLOW_ONLY_PACKAGE,
+      ]);
+    });
+  },
+);

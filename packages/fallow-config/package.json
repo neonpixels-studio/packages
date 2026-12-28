@@ -11,10 +11,12 @@
   },
   "exports": {
     ".": "./fallow.json",
+    "./fallow-4.json": "./fallow-4.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "fallow.json"
+    "fallow.json",
+    "fallow-4.json"
   ],
   "publishConfig": {
     "access": "public"
@@ -26,9 +28,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "fallow": ">=3.45.0 <4"
+    "fallow": ">=3.45.0 <5"
   },
   "devDependencies": {
-    "fallow": "^3.59.1"
+    "fallow": "^3.59.1",
+    "fallow-4": "npm:fallow@4.1.0",
+    "fallow-4-floor": "npm:fallow@4.0.0",
+    "fallow-floor": "npm:fallow@3.45.0"
   }
 }
