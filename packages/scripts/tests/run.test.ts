@@ -362,6 +362,22 @@ describe("runAuditGate", () => {
       );
     });
 
+    it("retries a spawn that throws", async () => {
+      let attempts = 0;
+      const environment = auditEnvironment({
+        runAudit: async () => {
+          attempts += 1;
+          if (attempts === 1) {
+            throw new Error("spawn ENOMEM");
+          }
+          return printed(CLEAN_REPORT);
+        },
+      });
+      expect(await runAuditGate([], environment)).toBe(0);
+      expect(attempts).toBe(2);
+      expect(errors[0]).toContain("could not run pnpm: spawn ENOMEM");
+    });
+
     it("does not retry a failure that would repeat", async () => {
       const missing = {
         ...printed(""),

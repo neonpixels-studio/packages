@@ -45,8 +45,17 @@ function whyNotRetry(result: AuditProcessResult): string | null {
   return null;
 }
 
+// Some spawn failures (ENOMEM) are thrown instead of reported.
+function toFailedResult(error: unknown): AuditProcessResult {
+  return {
+    stdout: "",
+    stderr: "",
+    error: error instanceof Error ? error : new Error(String(error)),
+  };
+}
+
 async function attemptAudit(audit: RetryingAudit): Promise<Attempt> {
-  const result = await audit.run();
+  const result = await audit.run().catch(toFailedResult);
   try {
     return {
       advisories: parseAuditReport(readAuditOutput(audit.command, result)),
