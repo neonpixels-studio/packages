@@ -1,5 +1,13 @@
 # @neon-pixels/nuxt-base
 
+## 1.1.2
+
+### Patch Changes
+
+- f2c9894: Update development dependencies; no change to the published API or peer ranges.
+- Updated dependencies [f2c9894]
+  - @neon-pixels/sentry@1.0.2
+
 ## 1.1.1
 
 ### Patch Changes

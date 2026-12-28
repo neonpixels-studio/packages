@@ -1,6 +1,6 @@
 {
   "name": "@neon-pixels/db",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Neon HTTP drizzle client, URL resolvers, batch helper, audit timestamps, offset pagination, and a PGlite test database.",
   "license": "MIT",
   "type": "module",

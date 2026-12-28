@@ -1,5 +1,17 @@
 # @neon-pixels/nuxt-auth
 
+## 1.2.0
+
+### Minor Changes
+
+- 47b0cc5: Preflight answers for native app origins now send `Access-Control-Max-Age: 7200`, so the webview repeats them less often. A max age the app already sets on the path is kept.
+
+### Patch Changes
+
+- f2c9894: Update development dependencies; no change to the published API or peer ranges.
+- Updated dependencies [f2c9894]
+  - @neon-pixels/nuxt-base@1.1.2
+
 ## 1.1.0
 
 ### Minor Changes

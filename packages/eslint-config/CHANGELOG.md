@@ -1,5 +1,11 @@
 # @neon-pixels/eslint-config
 
+## 1.0.2
+
+### Patch Changes
+
+- f2c9894: Update development dependencies; no change to the published API or peer ranges.
+
 ## 1.0.1
 
 ### Patch Changes
