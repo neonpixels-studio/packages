@@ -5,15 +5,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageJson from "../package.json" with { type: "json" };
 
-export const PACKAGE_DIR = resolve(fileURLToPath(import.meta.url), "../..");
+const PACKAGE_DIR = resolve(fileURLToPath(import.meta.url), "../..");
 export const PACKAGE_NAME = "@neon-pixels/fallow-config";
 const FALLOW_TIMEOUT_MS = 30_000;
 // Covers a test that launches fallow twice; vitest's default is shorter than one launch may take.
 export const FALLOW_TEST_TIMEOUT_MS = 2 * FALLOW_TIMEOUT_MS;
 const PUBLISHED_FILES = ["package.json", ...packageJson.files];
 
-// Each version is its own aliased devDependency. All three ship a `fallow` bin,
-// so node_modules/.bin cannot be used to choose between them.
+// Each version is its own devDependency, aliased where needed. They all ship a
+// `fallow` bin, so node_modules/.bin cannot be used to choose between them.
 function createVersion(
   major: 3 | 4,
   dependency: string,
@@ -37,10 +37,9 @@ export const FALLOW_3_VERSIONS = [
   FALLOW_FLOOR,
   createVersion(3, "fallow", PRESET_3),
 ];
-export const FALLOW_4 = createVersion(4, "fallow-4", PRESET_4);
 export const FALLOW_4_VERSIONS = [
   createVersion(4, "fallow-4-floor", PRESET_4),
-  FALLOW_4,
+  createVersion(4, "fallow-4", PRESET_4),
 ];
 export const ALL_VERSIONS = [...FALLOW_3_VERSIONS, ...FALLOW_4_VERSIONS];
 

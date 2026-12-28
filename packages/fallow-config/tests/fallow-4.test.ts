@@ -13,27 +13,31 @@ import {
   runFallow,
 } from "./consumer.ts";
 
-// fallow 4 renamed most rules. Left: fallow 3 name. Right: fallow 4 name.
-const RENAMED_RULES: Record<string, string> = {
-  "unused-files": "unused-file",
-  "unused-exports": "unused-export",
-  "unused-types": "unused-type",
-  "unused-dependencies": "unused-dependency",
-  "unused-enum-members": "unused-enum-member",
-  "unused-class-members": "unused-class-member",
-  "complexity-cyclomatic": "high-cyclomatic-complexity",
-  "complexity-cognitive": "high-cognitive-complexity",
-  "complexity-crap": "high-crap-score",
-  "complexity-file-lines": "long-file",
-  "unresolved-imports": "unresolved-import",
-  "unlisted-dependencies": "unlisted-dependency",
-  "duplicate-exports": "duplicate-export",
-  "circular-dependencies": "circular-dependency",
-  "boundary-violation": "boundary-violation",
-  "unresolved-catalog-references": "unresolved-catalog-reference",
-  "misconfigured-dependency-overrides": "misconfigured-dependency-override",
-  "route-collision": "route-collision",
-  "dynamic-segment-name-conflict": "dynamic-segment-name-conflict",
+// fallow 4 renamed most rules and split one. Left: fallow 3 name. Right: fallow 4 names.
+const RENAMED_RULES: Record<string, string[]> = {
+  "unused-files": ["unused-file"],
+  "unused-exports": ["unused-export"],
+  "unused-types": ["unused-type"],
+  "unused-dependencies": ["unused-dependency"],
+  "unused-enum-members": ["unused-enum-member"],
+  "unused-class-members": ["unused-class-member"],
+  "complexity-cyclomatic": ["high-cyclomatic-complexity"],
+  "complexity-cognitive": ["high-cognitive-complexity"],
+  "complexity-crap": ["high-crap-score"],
+  "complexity-file-lines": ["long-file"],
+  "unresolved-imports": ["unresolved-import"],
+  "unlisted-dependencies": ["unlisted-dependency"],
+  "duplicate-exports": ["duplicate-export"],
+  "circular-dependencies": ["circular-dependency"],
+  "boundary-violation": [
+    "boundary-violation",
+    "boundary-call-violation",
+    "boundary-coverage",
+  ],
+  "unresolved-catalog-references": ["unresolved-catalog-reference"],
+  "misconfigured-dependency-overrides": ["misconfigured-dependency-override"],
+  "route-collision": ["route-collision"],
+  "dynamic-segment-name-conflict": ["dynamic-segment-name-conflict"],
 };
 const CONFIG_ERROR_STATUS = 2;
 
@@ -52,6 +56,9 @@ describe("the two preset files", () => {
     expect(shared4).toEqual(shared3);
     expect(duplication).toEqual(duplicates);
     expect(new Set(Object.values(rules))).toEqual(new Set(["error"]));
+    expect(Object.keys(rules).sort()).toEqual(
+      Object.values(RENAMED_RULES).flat().sort(),
+    );
   });
 
   it("are both published", () => {
@@ -107,8 +114,8 @@ describe.each(FALLOW_4_VERSIONS)(
           fallow4,
           createProject({ extends: fallow4.presetExtends }),
         ).rules;
-        const expected = errorRules(rules3).map(
-          (rule) => RENAMED_RULES[rule] ?? `no fallow 4 name for ${rule}`,
+        const expected = errorRules(rules3).flatMap(
+          (rule) => RENAMED_RULES[rule] ?? [`no fallow 4 name for ${rule}`],
         );
 
         expect(expected).toContain("unused-file");
