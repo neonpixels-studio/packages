@@ -130,6 +130,8 @@ jobs:
       # The hook answers with an empty body, so the verify step finds the deploy
       # by this title and time. The run id and attempt make the title unique,
       # and a re-run gets a new attempt number.
+      # Not curl --retry: it also retries timeouts and some 5xx answers, after
+      # which Netlify may already have queued a build.
       - name: Trigger the Netlify production deploy
         id: trigger
         env:
@@ -138,8 +140,35 @@ jobs:
           set -euo pipefail
           trigger_title="Production deploy run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}"
           triggered_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          curl --fail --silent --show-error --proto '=https' --tlsv1.2 -X POST -d '{}' \
-            "${NETLIFY_BUILD_HOOK_URL}?trigger_title=${trigger_title// /+}"
+          connect_timeout_seconds=10
+          total_timeout_seconds=60
+          max_attempts=3
+          retry_delay_seconds=10
+          call_build_hook() {
+            curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
+              --connect-timeout "${connect_timeout_seconds}" --max-time "${total_timeout_seconds}" \
+              -X POST -d '{}' "${NETLIFY_BUILD_HOOK_URL}?trigger_title=${trigger_title// /+}"
+          }
+          # curl exit codes 6 (DNS lookup failed) and 7 (could not connect) mean the
+          # request never reached Netlify, so a retry cannot queue a second build.
+          # A timeout is 28 whether or not it connected, so it is never retried.
+          never_reached_netlify() {
+            [ "$1" -eq 6 ] || [ "$1" -eq 7 ]
+          }
+          attempt=1
+          curl_status=0
+          call_build_hook || curl_status=$?
+          while never_reached_netlify "${curl_status}" && [ "${attempt}" -lt "${max_attempts}" ]; do
+            echo "::warning::Build hook attempt ${attempt} of ${max_attempts} did not reach Netlify (curl exit ${curl_status}). Retrying in ${retry_delay_seconds} seconds."
+            sleep "${retry_delay_seconds}"
+            attempt=$((attempt + 1))
+            curl_status=0
+            call_build_hook || curl_status=$?
+          done
+          if [ "${curl_status}" -ne 0 ]; then
+            echo "::error::The build hook call failed (curl exit ${curl_status}) on attempt ${attempt} of ${max_attempts}."
+            exit "${curl_status}"
+          fi
           echo "trigger_title=${trigger_title}" >> "${GITHUB_OUTPUT}"
           echo "triggered_at=${triggered_at}" >> "${GITHUB_OUTPUT}"
       # A 2xx from the hook only means the build was queued. Fail the run when
