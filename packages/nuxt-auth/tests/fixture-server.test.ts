@@ -363,8 +363,15 @@ describe("CORS for native app origins", () => {
       "access-control-allow-origin": NATIVE_ORIGIN,
       "access-control-allow-methods": "PATCH",
       "access-control-allow-headers": "authorization,content-type",
+      "access-control-max-age": "7200",
       vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
     });
+  });
+
+  it("keeps the preflight max age the app set on the path", async () => {
+    const response = await preflight("/api/forget", NATIVE_ORIGIN);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-max-age")).toBe("60");
   });
 
   it("never lets a preflight reach the store or a route", async () => {
