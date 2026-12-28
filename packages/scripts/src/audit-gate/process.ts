@@ -4,6 +4,8 @@ export interface AuditProcessResult {
   stdout: string;
   stderr: string;
   error?: Error | undefined;
+  /** Set when running the command again would fail the same way. */
+  permanent?: boolean;
 }
 
 export interface ProcessLimits {
@@ -14,6 +16,11 @@ export interface ProcessLimits {
 // Windows has no process groups; there only the command itself is killed.
 const USES_PROCESS_GROUP = process.platform !== "win32";
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+// The command is missing or may not be executed.
+const PERMANENT_SPAWN_ERRORS: ReadonlySet<string> = new Set([
+  "ENOENT",
+  "EACCES",
+]);
 
 // The command leads its own process group, so this also reaches whatever it
 // spawned (pnpm can re-run itself as a child process).
@@ -48,6 +55,40 @@ function killOnParentSignal(child: ChildProcess): () => void {
   return stopForwarding;
 }
 
+// A spawn that runs out of file descriptors returns a child without pipes.
+// Closing them means a process that left the group cannot keep the gate waiting.
+function terminate(child: ChildProcess): void {
+  killProcessTree(child);
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+}
+
+// Buffers both streams, counting them against one shared size limit.
+function collectOutput(
+  child: ChildProcess,
+  maxOutputBytes: number,
+  onOverflow: () => void,
+): () => { stdout: string; stderr: string } {
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  let outputBytes = 0;
+  const collect = (chunks: Buffer[]) => (chunk: Buffer) => {
+    outputBytes += chunk.length;
+    if (outputBytes > maxOutputBytes) {
+      onOverflow();
+      return;
+    }
+    chunks.push(chunk);
+  };
+
+  child.stdout?.on("data", collect(stdout));
+  child.stderr?.on("data", collect(stderr));
+  return () => ({
+    stdout: Buffer.concat(stdout).toString("utf-8"),
+    stderr: Buffer.concat(stderr).toString("utf-8"),
+  });
+}
+
 /**
  * Runs a command to completion and returns its output, whatever its exit code.
  * A command over either limit is killed and reported in `error`.
@@ -63,45 +104,33 @@ export function runProcess(
       detached: USES_PROCESS_GROUP,
     });
     const stopForwarding = killOnParentSignal(child);
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let outputBytes = 0;
-    let failure: Error | undefined;
-
-    // Closing the pipes means a process that left the group cannot keep the
-    // gate waiting on them.
-    const abort = (reason: string) => {
-      failure = new Error(reason);
-      killProcessTree(child);
-      child.stdout.destroy();
-      child.stderr.destroy();
+    let failure: Pick<AuditProcessResult, "error" | "permanent"> = {};
+    const abort = (reason: string, permanent: boolean) => {
+      failure = { error: new Error(reason), permanent };
+      terminate(child);
     };
     const timer = setTimeout(
-      () => abort(`timed out after ${timeoutMilliseconds / 1000} seconds`),
+      () =>
+        abort(`timed out after ${timeoutMilliseconds / 1000} seconds`, false),
       timeoutMilliseconds,
     );
-    const collect = (chunks: Buffer[]) => (chunk: Buffer) => {
-      outputBytes += chunk.length;
-      if (outputBytes > maxOutputBytes) {
-        abort(`printed more than ${maxOutputBytes} bytes`);
-        return;
-      }
-      chunks.push(chunk);
-    };
-
-    child.stdout.on("data", collect(stdout));
-    child.stderr.on("data", collect(stderr));
-    child.on("error", (error) => {
-      failure = error;
-    });
-    child.on("close", () => {
+    const readOutput = collectOutput(child, maxOutputBytes, () =>
+      abort(`printed more than ${maxOutputBytes} bytes`, true),
+    );
+    const finish = () => {
       clearTimeout(timer);
       stopForwarding();
-      resolve({
-        stdout: Buffer.concat(stdout).toString("utf-8"),
-        stderr: Buffer.concat(stderr).toString("utf-8"),
-        error: failure,
-      });
+      resolve({ ...readOutput(), ...failure });
+    };
+
+    // A command that never started may not emit `close`.
+    child.on("error", (error: NodeJS.ErrnoException) => {
+      failure = {
+        error,
+        permanent: PERMANENT_SPAWN_ERRORS.has(error.code ?? ""),
+      };
+      finish();
     });
+    child.on("close", finish);
   });
 }
