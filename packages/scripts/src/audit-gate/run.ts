@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parseAllowlist, type AllowlistEntry } from "./allowlist.ts";
@@ -16,7 +15,8 @@ import {
   type AuditScope,
   type PackageManager,
 } from "./package-manager.ts";
-import { parseAuditReport } from "./report.ts";
+import { runProcess, type AuditProcessResult } from "./process.ts";
+import { AUDIT_TIMEOUT_MILLISECONDS, auditWithRetries } from "./retry.ts";
 
 export const DEFAULT_ALLOWLIST_PATH = "audit-allowlist.json";
 const MAX_AUDIT_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -26,44 +26,25 @@ export interface AuditGateEnvironment {
   listProjectFiles(): string[];
   /** Returns null when the file does not exist. */
   readTextFile(path: string): string | null;
-  /** Returns the audit's JSON output, whatever the audit's exit code. */
-  runAudit(packageManager: PackageManager, scope: AuditScope): string;
+  /** Runs the audit once, under a time limit. */
+  runAudit(
+    packageManager: PackageManager,
+    scope: AuditScope,
+  ): Promise<AuditProcessResult>;
+  sleep(milliseconds: number): Promise<void>;
   now(): Date;
   appendStepSummary(markdown: string): void;
-}
-
-export interface AuditProcessResult {
-  stdout: string;
-  stderr: string;
-  error?: Error | undefined;
-}
-
-// `npm audit` and `pnpm audit` exit non-zero whenever they find advisories,
-// so the exit code is ignored and the JSON decides. Unusable output fails in
-// parseAuditReport.
-export function readAuditOutput(
-  command: string,
-  result: AuditProcessResult,
-): string {
-  if (result.error) {
-    throw new Error(`could not run ${command}: ${result.error.message}`);
-  }
-  if (result.stdout.trim() === "" && result.stderr.trim() !== "") {
-    throw new Error(`${command} audit failed: ${result.stderr.trim()}`);
-  }
-  return result.stdout;
 }
 
 function runAuditCommand(
   packageManager: PackageManager,
   scope: AuditScope,
-): string {
+): Promise<AuditProcessResult> {
   const { command, args } = auditCommandFor(packageManager, scope);
-  const result = spawnSync(command, args, {
-    encoding: "utf-8",
-    maxBuffer: MAX_AUDIT_OUTPUT_BYTES,
+  return runProcess(command, args, {
+    timeoutMilliseconds: AUDIT_TIMEOUT_MILLISECONDS,
+    maxOutputBytes: MAX_AUDIT_OUTPUT_BYTES,
   });
-  return readAuditOutput(command, result);
 }
 
 export const systemEnvironment: AuditGateEnvironment = {
@@ -71,6 +52,8 @@ export const systemEnvironment: AuditGateEnvironment = {
   readTextFile: (path) =>
     existsSync(path) ? readFileSync(path, "utf-8") : null,
   runAudit: runAuditCommand,
+  sleep: (milliseconds) =>
+    new Promise((resolve) => setTimeout(resolve, milliseconds)),
   now: () => new Date(),
   appendStepSummary: (markdown) => {
     const summaryPath = process.env["GITHUB_STEP_SUMMARY"];
@@ -116,7 +99,10 @@ interface GateRun {
   scope: AuditScope;
 }
 
-function runGate(argv: string[], environment: AuditGateEnvironment): GateRun {
+async function runGate(
+  argv: string[],
+  environment: AuditGateEnvironment,
+): Promise<GateRun> {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -127,9 +113,11 @@ function runGate(argv: string[], environment: AuditGateEnvironment): GateRun {
   const scope: AuditScope = values["include-dev"] ? "all" : "production";
   const allowlist = loadAllowlist(environment, values.allowlist);
   const packageManager = detectPackageManager(environment.listProjectFiles());
-  const advisories = parseAuditReport(
-    environment.runAudit(packageManager, scope),
-  );
+  const advisories = await auditWithRetries({
+    command: packageManager,
+    run: () => environment.runAudit(packageManager, scope),
+    sleep: (milliseconds) => environment.sleep(milliseconds),
+  });
   return {
     result: evaluateAudit(advisories, allowlist, environment.now()),
     scope,
@@ -137,12 +125,12 @@ function runGate(argv: string[], environment: AuditGateEnvironment): GateRun {
 }
 
 /** Runs the gate and returns the process exit code. */
-export function runAuditGate(
+export async function runAuditGate(
   argv: string[],
   environment: AuditGateEnvironment = systemEnvironment,
-): number {
+): Promise<number> {
   try {
-    const { result, scope } = runGate(argv, environment);
+    const { result, scope } = await runGate(argv, environment);
     printResult(result, scope);
     environment.appendStepSummary(formatSummary(result, scope));
     return result.failures.length > 0 ? 1 : 0;

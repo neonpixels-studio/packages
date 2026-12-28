@@ -24,6 +24,8 @@ Run it from the project root. It picks the package manager from the lockfile (`p
 
 An allowlist entry for an advisory that only exists in a dev dependency is reported as stale in a production-only run, because that run never sees the advisory. In that run the warning says the entry matched nothing in production dependencies and that an `--include-dev` run may still need it, and the step summary heading says the same instead of "safe to remove". Treat it as expected when you run both scopes from one allowlist.
 
+Each attempt at the audit command has 90 seconds. An attempt that times out, hits a registry error, or returns an unusable report is retried twice, after 5 and then 15 seconds, so the worst case is under 5 minutes. When the last attempt fails, the gate fails and says the audit could not run. A report that lists advisories is never retried. A timed-out command is killed together with its child processes (on Windows, the command only).
+
 The gate fails closed: empty output, an audit error (registry down), or an unrecognized JSON shape fails instead of passing, an advisory it cannot identify is never allowlisted, and any severity other than info, low, or moderate blocks.
 
 When `GITHUB_STEP_SUMMARY` is set, it appends a severity table, the allowlisted advisories, any stale allowlist entries, and any entries about to expire.
