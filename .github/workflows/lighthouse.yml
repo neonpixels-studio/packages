@@ -128,6 +128,8 @@ jobs:
         with:
           name: ${{ env.ASSERTION_ARTIFACT }}-reports
           path: .lighthouseci
+          # upload-artifact skips hidden directories, and .lighthouseci is one.
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
       # The report job needs the assertion results, and a job cannot read

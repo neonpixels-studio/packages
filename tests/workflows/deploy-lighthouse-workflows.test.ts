@@ -217,6 +217,7 @@ describe("reusable lighthouse workflow", () => {
     );
     expect(step).toContain("if: always()");
     expect(step).toContain("path: .lighthouseci\n");
+    expect(step).toContain("include-hidden-files: true\n");
     expect(step).toMatch(/actions\/upload-artifact@[0-9a-f]{40} #/);
   });
 
