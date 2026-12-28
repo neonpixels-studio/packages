@@ -1,6 +1,6 @@
 {
   "name": "@neon-pixels/rate-limit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Fixed-window rate limiting on Postgres with a memory store, fail-open wrapper, hashed client keys, and RateLimit headers.",
   "license": "MIT",
   "type": "module",

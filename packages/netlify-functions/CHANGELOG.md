@@ -1,5 +1,11 @@
 # @neon-pixels/netlify-functions
 
+## 1.1.1
+
+### Patch Changes
+
+- f2c9894: Update development dependencies; no change to the published API or peer ranges.
+
 ## 1.1.0
 
 ### Minor Changes

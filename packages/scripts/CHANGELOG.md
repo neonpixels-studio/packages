@@ -1,5 +1,11 @@
 # @neon-pixels/scripts
 
+## 1.2.1
+
+### Patch Changes
+
+- 68f4411: `np-audit-gate` now limits each audit attempt to 90 seconds and retries a registry error, a timeout, or an unusable report twice before failing. A missing package manager or oversized output fails at once.
+
 ## 1.2.0
 
 ### Minor Changes

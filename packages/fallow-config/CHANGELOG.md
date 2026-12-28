@@ -1,5 +1,15 @@
 # @neon-pixels/fallow-config
 
+## 1.1.0
+
+### Minor Changes
+
+- 6d36ee3: Support fallow 4: extend `npm:@neon-pixels/fallow-config/fallow-4.json` on fallow 4. Fallow 3 keeps using `npm:@neon-pixels/fallow-config`, which is unchanged.
+
+### Patch Changes
+
+- f2c9894: Update development dependencies; no change to the published API or peer ranges.
+
 ## 1.0.1
 
 ### Patch Changes
