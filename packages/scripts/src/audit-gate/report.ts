@@ -124,6 +124,16 @@ function collectAdvisories(report: JsonObject): Advisory[] {
   );
 }
 
+/** True when the output names at least one advisory, even beside an error. */
+export function listsAdvisories(rawJson: string): boolean {
+  try {
+    const report: unknown = JSON.parse(rawJson);
+    return isObject(report) && collectAdvisories(report).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Reads `npm audit --json` or `pnpm audit --json` output into distinct
  * advisories. A broken audit (empty output, an error object, an unknown

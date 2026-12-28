@@ -7,6 +7,12 @@ import {
   runAuditGate,
   type AuditGateEnvironment,
 } from "../src/audit-gate/run.ts";
+import type { AuditProcessResult } from "../src/audit-gate/process.ts";
+import {
+  AUDIT_ATTEMPTS,
+  AUDIT_TIMEOUT_MILLISECONDS,
+  RETRY_DELAYS_MILLISECONDS,
+} from "../src/audit-gate/retry.ts";
 
 const NOW = new Date("2026-11-22T00:00:00Z");
 const HIGH_REPORT = JSON.stringify({
@@ -25,6 +31,8 @@ const HIGH_REPORT = JSON.stringify({
 });
 const CLEAN_REPORT = JSON.stringify({ vulnerabilities: {} });
 
+const reporting = (stdout: string) => async () => ({ stdout, stderr: "" });
+
 function auditEnvironment(
   overrides: Partial<AuditGateEnvironment> & {
     files?: Record<string, string>;
@@ -35,7 +43,8 @@ function auditEnvironment(
   return {
     listProjectFiles: () => ["package.json", "pnpm-lock.yaml"],
     readTextFile: (path) => files[path] ?? null,
-    runAudit: () => CLEAN_REPORT,
+    runAudit: reporting(CLEAN_REPORT),
+    sleep: async () => {},
     now: () => NOW,
     appendStepSummary: (markdown) => summaries.push(markdown),
     ...rest,
@@ -59,16 +68,16 @@ afterEach(() => {
 });
 
 describe("runAuditGate", () => {
-  it("passes on a clean report and writes the step summary", () => {
+  it("passes on a clean report and writes the step summary", async () => {
     const environment = auditEnvironment();
-    expect(runAuditGate([], environment)).toBe(0);
+    expect(await runAuditGate([], environment)).toBe(0);
     expect(logs.join("\n")).toContain("no un-allowlisted");
     expect(environment.summaries[0]).toContain("## Dependency audit");
   });
 
-  it("names the audited scope in the printed result and the step summary", () => {
+  it("names the audited scope in the printed result and the step summary", async () => {
     const production = auditEnvironment();
-    expect(runAuditGate([], production)).toBe(0);
+    expect(await runAuditGate([], production)).toBe(0);
     expect(logs).toContain("np-audit-gate: audited production dependencies");
     expect(logs).toContain(
       "np-audit-gate: no un-allowlisted high or critical advisories in production dependencies",
@@ -79,7 +88,7 @@ describe("runAuditGate", () => {
 
     logs.length = 0;
     const all = auditEnvironment();
-    expect(runAuditGate(["--include-dev"], all)).toBe(0);
+    expect(await runAuditGate(["--include-dev"], all)).toBe(0);
     expect(logs).toContain("np-audit-gate: audited all dependencies");
     expect(logs).toContain(
       "np-audit-gate: no un-allowlisted high or critical advisories in all dependencies",
@@ -92,17 +101,17 @@ describe("runAuditGate", () => {
   describe("an advisory that only exists in a dev dependency", () => {
     // The real audit leaves dev-only packages out of a production report.
     const devOnlyAudit = (_manager: string, scope: string) =>
-      scope === "all" ? HIGH_REPORT : CLEAN_REPORT;
+      reporting(scope === "all" ? HIGH_REPORT : CLEAN_REPORT)();
 
-    it("fails with --include-dev", () => {
+    it("fails with --include-dev", async () => {
       const environment = auditEnvironment({ runAudit: devOnlyAudit });
-      expect(runAuditGate(["--include-dev"], environment)).toBe(1);
+      expect(await runAuditGate(["--include-dev"], environment)).toBe(1);
       expect(errors[0]).toContain("GHSA-aaaa-bbbb-cccc");
     });
 
-    it("is ignored without the flag", () => {
+    it("is ignored without the flag", async () => {
       const environment = auditEnvironment({ runAudit: devOnlyAudit });
-      expect(runAuditGate([], environment)).toBe(0);
+      expect(await runAuditGate([], environment)).toBe(0);
       expect(errors).toEqual([]);
     });
   });
@@ -114,9 +123,9 @@ describe("runAuditGate", () => {
       ]),
     };
 
-    it("is not called removable in a production run", () => {
+    it("is not called removable in a production run", async () => {
       const environment = auditEnvironment({ files });
-      expect(runAuditGate([], environment)).toBe(0);
+      expect(await runAuditGate([], environment)).toBe(0);
       const warning = errors.join("\n");
       expect(warning).toContain("GHSA-aaaa-bbbb-cccc");
       expect(warning).toContain("--include-dev");
@@ -124,9 +133,9 @@ describe("runAuditGate", () => {
       expect(environment.summaries[0]).not.toContain("safe to remove");
     });
 
-    it("is still called removable in an --include-dev run", () => {
+    it("is still called removable in an --include-dev run", async () => {
       const environment = auditEnvironment({ files });
-      expect(runAuditGate(["--include-dev"], environment)).toBe(0);
+      expect(await runAuditGate(["--include-dev"], environment)).toBe(0);
       expect(errors.join("\n")).toContain(
         "stale allowlist entry GHSA-aaaa-bbbb-cccc, remove it",
       );
@@ -136,20 +145,20 @@ describe("runAuditGate", () => {
     });
   });
 
-  it("asks the audit for the scope the flag selects", () => {
+  it("asks the audit for the scope the flag selects", async () => {
     const scopes: string[] = [];
-    const runAudit = (_manager: string, scope: string) => {
+    const runAudit = async (_manager: string, scope: string) => {
       scopes.push(scope);
-      return CLEAN_REPORT;
+      return { stdout: CLEAN_REPORT, stderr: "" };
     };
-    runAuditGate([], auditEnvironment({ runAudit }));
-    runAuditGate(["--include-dev"], auditEnvironment({ runAudit }));
+    await runAuditGate([], auditEnvironment({ runAudit }));
+    await runAuditGate(["--include-dev"], auditEnvironment({ runAudit }));
     expect(scopes).toEqual(["production", "all"]);
   });
 
-  it("applies the same allowlist rules with --include-dev", () => {
+  it("applies the same allowlist rules with --include-dev", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       files: {
         "audit-allowlist.json": JSON.stringify([
           {
@@ -160,13 +169,13 @@ describe("runAuditGate", () => {
         ]),
       },
     });
-    expect(runAuditGate(["--include-dev"], environment)).toBe(1);
+    expect(await runAuditGate(["--include-dev"], environment)).toBe(1);
     expect(errors[0]).toContain("expired on 2026-11-01");
   });
 
-  it("accepts an allowlisted advisory with --include-dev", () => {
+  it("accepts an allowlisted advisory with --include-dev", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       files: {
         "audit-allowlist.json": JSON.stringify([
           {
@@ -177,35 +186,35 @@ describe("runAuditGate", () => {
         ]),
       },
     });
-    expect(runAuditGate(["--include-dev"], environment)).toBe(0);
+    expect(await runAuditGate(["--include-dev"], environment)).toBe(0);
     expect(errors).toEqual([]);
     expect(environment.summaries[0]).toContain(
       "- GHSA-aaaa-bbbb-cccc [high] pkg",
     );
   });
 
-  it("fails with one line per blocking advisory", () => {
-    const environment = auditEnvironment({ runAudit: () => HIGH_REPORT });
-    expect(runAuditGate([], environment)).toBe(1);
+  it("fails with one line per blocking advisory", async () => {
+    const environment = auditEnvironment({ runAudit: reporting(HIGH_REPORT) });
+    expect(await runAuditGate([], environment)).toBe(1);
     expect(errors).toEqual([
       "np-audit-gate: GHSA-aaaa-bbbb-cccc [high] pkg is not allowlisted: Bad thing",
     ]);
   });
 
-  it("still prints failures when the summary cannot be written", () => {
+  it("still prints failures when the summary cannot be written", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       appendStepSummary: () => {
         throw new Error("ENOENT");
       },
     });
-    expect(runAuditGate([], environment)).toBe(1);
+    expect(await runAuditGate([], environment)).toBe(1);
     expect(errors[0]).toContain("is not allowlisted");
   });
 
-  it("reads audit-allowlist.json by default and honors it", () => {
+  it("reads audit-allowlist.json by default and honors it", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       files: {
         "audit-allowlist.json": JSON.stringify([
           {
@@ -216,12 +225,12 @@ describe("runAuditGate", () => {
         ]),
       },
     });
-    expect(runAuditGate([], environment)).toBe(0);
+    expect(await runAuditGate([], environment)).toBe(0);
   });
 
-  it("fails an expired allowlist entry", () => {
+  it("fails an expired allowlist entry", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       files: {
         "audit-allowlist.json": JSON.stringify([
           {
@@ -232,14 +241,14 @@ describe("runAuditGate", () => {
         ]),
       },
     });
-    expect(runAuditGate([], environment)).toBe(1);
+    expect(await runAuditGate([], environment)).toBe(1);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("expired on 2026-11-01");
   });
 
-  it("warns about an entry close to expiry and still passes", () => {
+  it("warns about an entry close to expiry and still passes", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       files: {
         "audit-allowlist.json": JSON.stringify([
           {
@@ -250,23 +259,23 @@ describe("runAuditGate", () => {
         ]),
       },
     });
-    expect(runAuditGate([], environment)).toBe(0);
+    expect(await runAuditGate([], environment)).toBe(0);
     const line =
       "allowlist entry GHSA-aaaa-bbbb-cccc expires on 2026-11-23, 1 day left";
     expect(errors).toEqual([`np-audit-gate: ${line}`]);
     expect(environment.summaries[0]).toContain(`- ${line}`);
   });
 
-  it("fails when an explicit --allowlist file is missing", () => {
-    expect(runAuditGate(["--allowlist", "nope.json"], auditEnvironment())).toBe(
-      1,
-    );
+  it("fails when an explicit --allowlist file is missing", async () => {
+    expect(
+      await runAuditGate(["--allowlist", "nope.json"], auditEnvironment()),
+    ).toBe(1);
     expect(errors[0]).toContain("allowlist file not found: nope.json");
   });
 
-  it("reads an explicit --allowlist path", () => {
+  it("reads an explicit --allowlist path", async () => {
     const environment = auditEnvironment({
-      runAudit: () => HIGH_REPORT,
+      runAudit: reporting(HIGH_REPORT),
       files: {
         "custom.json": JSON.stringify([
           {
@@ -277,37 +286,158 @@ describe("runAuditGate", () => {
         ]),
       },
     });
-    expect(runAuditGate(["--allowlist", "custom.json"], environment)).toBe(0);
+    expect(
+      await runAuditGate(["--allowlist", "custom.json"], environment),
+    ).toBe(0);
   });
 
   it.each([
     [
       "the audit cannot run",
-      () => {
+      async () => {
         throw new Error("could not run pnpm");
       },
     ],
-    ["the audit prints nothing", () => ""],
+    ["the audit prints nothing", reporting("")],
     [
       "the audit returns an error object",
-      () => JSON.stringify({ error: { summary: "offline" } }),
+      reporting(JSON.stringify({ error: { summary: "offline" } })),
     ],
-  ])("fails with one line when %s", (_name, runAudit) => {
-    expect(runAuditGate([], auditEnvironment({ runAudit }))).toBe(1);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatch(/^np-audit-gate: /);
+  ])("fails when %s", async (_name, runAudit) => {
+    expect(await runAuditGate([], auditEnvironment({ runAudit }))).toBe(1);
+    expect(errors.at(-1)).toMatch(/^np-audit-gate: /);
   });
 
-  it("fails without a lockfile", () => {
+  describe("retries", () => {
+    const REGISTRY_ERROR = JSON.stringify({ error: { summary: "offline" } });
+    const TIMEOUT = {
+      stdout: "",
+      stderr: "",
+      error: new Error("timed out after 90 seconds"),
+    };
+
+    // Replays the outcomes in order, repeating the last one.
+    function scripted(...outcomes: AuditProcessResult[]) {
+      const waits: number[] = [];
+      let attempts = 0;
+      const environment = auditEnvironment({
+        runAudit: async () => {
+          attempts += 1;
+          return outcomes[Math.min(attempts, outcomes.length) - 1]!;
+        },
+        sleep: async (milliseconds) => {
+          waits.push(milliseconds);
+        },
+      });
+      return { environment, waits, attempts: () => attempts };
+    }
+
+    const printed = (stdout: string) => ({ stdout, stderr: "" });
+
+    it.each([
+      ["a registry error", printed(REGISTRY_ERROR), "offline"],
+      ["a timeout", TIMEOUT, "timed out after 90 seconds"],
+      ["no output", printed(""), "no output"],
+      ["an unusable report", printed("{nope"), "not valid JSON"],
+    ])("passes when %s is followed by a report", async (_name, bad, why) => {
+      const run = scripted(bad, printed(CLEAN_REPORT));
+      expect(await runAuditGate([], run.environment)).toBe(0);
+      expect(run.attempts()).toBe(2);
+      expect(run.waits).toEqual([5_000]);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain("attempt 1 of 3 failed");
+      expect(errors[0]).toContain(why);
+    });
+
+    it.each([
+      ["registry errors", printed(REGISTRY_ERROR)],
+      ["timeouts", TIMEOUT],
+    ])("fails closed after three %s", async (_name, bad) => {
+      const run = scripted(bad);
+      expect(await runAuditGate([], run.environment)).toBe(1);
+      expect(run.attempts()).toBe(3);
+      expect(run.waits).toEqual([5_000, 15_000]);
+      expect(errors.at(-1)).toContain(
+        "the audit could not run after 3 attempts",
+      );
+    });
+
+    it("retries a spawn that throws", async () => {
+      let attempts = 0;
+      const environment = auditEnvironment({
+        runAudit: async () => {
+          attempts += 1;
+          if (attempts === 1) {
+            throw new Error("spawn ENOMEM");
+          }
+          return printed(CLEAN_REPORT);
+        },
+      });
+      expect(await runAuditGate([], environment)).toBe(0);
+      expect(attempts).toBe(2);
+      expect(errors[0]).toContain("could not run pnpm: spawn ENOMEM");
+    });
+
+    it("does not retry a failure that would repeat", async () => {
+      const missing = {
+        ...printed(""),
+        error: new Error("spawn pnpm ENOENT"),
+        permanent: true,
+      };
+      const run = scripted(missing, printed(CLEAN_REPORT));
+      expect(await runAuditGate([], run.environment)).toBe(1);
+      expect(run.attempts()).toBe(1);
+      expect(run.waits).toEqual([]);
+      expect(errors).toEqual([
+        "np-audit-gate: the audit could not run: could not run pnpm: spawn pnpm ENOENT",
+      ]);
+    });
+
+    it("never retries a report that lists advisories", async () => {
+      const run = scripted(printed(HIGH_REPORT), printed(CLEAN_REPORT));
+      expect(await runAuditGate([], run.environment)).toBe(1);
+      expect(run.attempts()).toBe(1);
+      expect(run.waits).toEqual([]);
+    });
+
+    it.each([
+      [
+        "beside an error object",
+        printed(
+          JSON.stringify({
+            ...JSON.parse(HIGH_REPORT),
+            error: { summary: "partial" },
+          }),
+        ),
+      ],
+      ["before a timeout", { ...TIMEOUT, stdout: HIGH_REPORT }],
+    ])("never retries advisories listed %s", async (_name, outcome) => {
+      const run = scripted(outcome, printed(CLEAN_REPORT));
+      expect(await runAuditGate([], run.environment)).toBe(1);
+      expect(run.attempts()).toBe(1);
+      expect(errors[0]).toContain("could not run to completion");
+    });
+
+    it("keeps the worst case well inside the 10 minute job timeout", () => {
+      const waiting = RETRY_DELAYS_MILLISECONDS.reduce(
+        (total, delay) => total + delay,
+        0,
+      );
+      const worstCase = AUDIT_ATTEMPTS * AUDIT_TIMEOUT_MILLISECONDS + waiting;
+      expect(worstCase).toBeLessThan(5 * 60 * 1000);
+    });
+  });
+
+  it("fails without a lockfile", async () => {
     const environment = auditEnvironment({
       listProjectFiles: () => ["package.json"],
     });
-    expect(runAuditGate([], environment)).toBe(1);
+    expect(await runAuditGate([], environment)).toBe(1);
     expect(errors[0]).toContain("no supported lockfile");
   });
 
-  it("fails on an unknown option", () => {
-    expect(runAuditGate(["--bogus"], auditEnvironment())).toBe(1);
+  it("fails on an unknown option", async () => {
+    expect(await runAuditGate(["--bogus"], auditEnvironment())).toBe(1);
   });
 });
 

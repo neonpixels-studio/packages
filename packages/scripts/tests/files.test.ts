@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listActionFilesIn } from "../src/action-pinning/run.ts";
-import { readAuditOutput } from "../src/audit-gate/run.ts";
+import { readAuditOutput } from "../src/audit-gate/retry.ts";
 
 describe("listActionFilesIn", () => {
   let root: string;
