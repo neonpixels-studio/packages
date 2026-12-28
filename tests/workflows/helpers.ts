@@ -69,6 +69,7 @@ export function stepScript(text: string, stepName: string): string {
 export interface ScriptRun {
   status: number;
   stdout: string;
+  stderr: string;
   calls: Record<string, string[]>;
 }
 
@@ -126,6 +127,7 @@ export function runScript(
     return {
       status: result.status ?? -1,
       stdout: result.stdout.toString(),
+      stderr: result.stderr.toString(),
       calls: readFakeCalls(directory, Object.keys(fakes)),
     };
   } finally {

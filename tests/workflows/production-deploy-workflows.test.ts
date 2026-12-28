@@ -567,16 +567,80 @@ describe("production-deploy-trigger workflow", () => {
       });
     });
 
-    it("fails when the hook call fails", () => {
-      const result = runScript(
-        script,
-        {
-          NETLIFY_BUILD_HOOK_URL: "https://hook.example",
-          GITHUB_OUTPUT: "/dev/null",
-        },
-        { curl: "exit 22" },
+    const hookUrl = "https://hook.example/build_hooks/hook-id";
+    const DNS_FAILURE = 6;
+    const CONNECT_FAILURE = 7;
+    const HTTP_ERROR = 22;
+    const TIMEOUT = 28;
+
+    // The fake curl exits with the next status on each call, repeating the last.
+    function runTrigger(...statuses: number[]) {
+      return withTemporaryDirectory("np-trigger-", (directory) => {
+        const outputFile = join(directory, "output");
+        const curl = [
+          `statuses=(${statuses.join(" ")})`,
+          'call=$(($(wc -l < "$0.log") - 1))',
+          'exit "${statuses[$call]:-${statuses[${#statuses[@]}-1]}}"',
+        ].join("\n");
+        const result = runScript(
+          script,
+          { NETLIFY_BUILD_HOOK_URL: hookUrl, GITHUB_OUTPUT: outputFile },
+          { curl, sleep: "" },
+        );
+        return {
+          status: result.status,
+          log: result.stdout + result.stderr,
+          curlCalls: result.calls.curl ?? [],
+          sleepCalls: result.calls.sleep ?? [],
+          output: readIfExists(outputFile),
+        };
+      });
+    }
+
+    it("bounds both the connection and the whole call", () => {
+      const [call] = runTrigger(0).curlCalls;
+      expect(call).toContain("--connect-timeout 10 ");
+      expect(call).toContain("--max-time 60 ");
+      expect(call).not.toContain("--retry");
+    });
+
+    it("retries after a DNS failure and succeeds", () => {
+      const result = runTrigger(DNS_FAILURE, 0);
+      expect(result.status).toBe(0);
+      expect(result.curlCalls).toHaveLength(2);
+      expect(result.sleepCalls).toEqual(["10"]);
+      expect(result.output).toContain(
+        "trigger_title=Production deploy run 42 attempt 1",
       );
-      expect(result.status).not.toBe(0);
+      expect(result.log).not.toContain(hookUrl);
+    });
+
+    it("gives up after the last attempt when it cannot connect", () => {
+      const result = runTrigger(CONNECT_FAILURE);
+      expect(result.status).toBe(CONNECT_FAILURE);
+      expect(result.curlCalls).toHaveLength(3);
+      expect(result.sleepCalls).toHaveLength(2);
+      expect(result.output).toBe("");
+      expect(result.log).toContain("::error::The build hook call failed");
+      expect(result.log).not.toContain(hookUrl);
+    });
+
+    it.each([
+      ["a timeout", TIMEOUT],
+      ["an HTTP error", HTTP_ERROR],
+    ])("calls the hook only once after %s", (_name, status) => {
+      const result = runTrigger(status, 0);
+      expect(result.status).toBe(status);
+      expect(result.curlCalls).toHaveLength(1);
+      expect(result.sleepCalls).toEqual([]);
+      expect(result.output).toBe("");
+      expect(result.log).not.toContain(hookUrl);
+    });
+
+    it("stops retrying when a later attempt fails after reaching Netlify", () => {
+      const result = runTrigger(DNS_FAILURE, HTTP_ERROR, 0);
+      expect(result.status).toBe(HTTP_ERROR);
+      expect(result.curlCalls).toHaveLength(2);
     });
   });
 
