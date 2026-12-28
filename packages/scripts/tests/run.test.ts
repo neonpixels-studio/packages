@@ -362,6 +362,21 @@ describe("runAuditGate", () => {
       );
     });
 
+    it("does not retry a failure that would repeat", async () => {
+      const missing = {
+        ...printed(""),
+        error: new Error("spawn pnpm ENOENT"),
+        permanent: true,
+      };
+      const run = scripted(missing, printed(CLEAN_REPORT));
+      expect(await runAuditGate([], run.environment)).toBe(1);
+      expect(run.attempts()).toBe(1);
+      expect(run.waits).toEqual([]);
+      expect(errors).toEqual([
+        "np-audit-gate: the audit could not run: could not run pnpm: spawn pnpm ENOENT",
+      ]);
+    });
+
     it("never retries a report that lists advisories", async () => {
       const run = scripted(printed(HIGH_REPORT), printed(CLEAN_REPORT));
       expect(await runAuditGate([], run.environment)).toBe(1);

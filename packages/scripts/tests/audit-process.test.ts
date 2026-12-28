@@ -1,5 +1,12 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { runProcess } from "../src/audit-gate/process.ts";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return { ...actual, spawn: vi.fn(actual.spawn) };
+});
 
 const LIMITS = { timeoutMilliseconds: 10_000, maxOutputBytes: 1024 };
 
@@ -30,12 +37,13 @@ describe("runProcess", () => {
     const result = await runScript(
       'process.stdout.write("out"); process.stderr.write("err"); process.exit(1)',
     );
-    expect(result).toEqual({ stdout: "out", stderr: "err", error: undefined });
+    expect(result).toEqual({ stdout: "out", stderr: "err" });
   });
 
   it("reports a command that does not exist", async () => {
     const result = await runProcess("np-no-such-command", [], LIMITS);
     expect(result.error?.message).toContain("ENOENT");
+    expect(result.permanent).toBe(true);
   });
 
   it.skipIf(process.platform === "win32")(
@@ -46,6 +54,7 @@ describe("runProcess", () => {
         timeoutMilliseconds: 2_000,
       });
       expect(result.error?.message).toBe("timed out after 2 seconds");
+      expect(result.permanent).toBe(false);
       const childId = Number(result.stdout);
       expect(childId).toBeGreaterThan(0);
       await vi.waitFor(() => expect(isRunning(childId)).toBe(false));
@@ -57,6 +66,7 @@ describe("runProcess", () => {
       'process.stdout.write("x".repeat(4096)); setInterval(() => {}, 1000)',
     );
     expect(result.error?.message).toBe("printed more than 1024 bytes");
+    expect(result.permanent).toBe(true);
   });
 
   it.skipIf(process.platform === "win32")(
@@ -82,6 +92,21 @@ describe("runProcess", () => {
       expect(result.error).toBeUndefined();
     },
   );
+
+  // What Node returns when a spawn runs out of file descriptors.
+  it("reports a spawn that failed without creating pipes", async () => {
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      const error = Object.assign(new Error("spawn EMFILE"), {
+        code: "EMFILE",
+      });
+      process.nextTick(() => child.emit("error", error));
+      return child as ChildProcess;
+    });
+    const result = await runProcess("pnpm", [], LIMITS);
+    expect(result).toMatchObject({ stdout: "", permanent: false });
+    expect(result.error?.message).toBe("spawn EMFILE");
+  });
 
   it("removes its signal listeners when the command ends", async () => {
     const before = process.listenerCount("SIGINT");

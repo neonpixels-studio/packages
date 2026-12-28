@@ -30,10 +30,21 @@ export function readAuditOutput(
 }
 
 type Attempt =
-  { advisories: Advisory[] } | { reason: string; retryable: boolean };
+  { advisories: Advisory[] } | { reason: string; finalMessage: string | null };
 
-// A report that lists advisories is an answer, even from a broken run: asking
-// again could get a clean one and let them through.
+// Why another attempt must not be made, or null when it may be. A report that
+// lists advisories is an answer, even from a broken run: asking again could get
+// a clean one and let them through.
+function whyNotRetry(result: AuditProcessResult): string | null {
+  if (listsAdvisories(result.stdout)) {
+    return "the audit could not run to completion, but it listed advisories so it was not retried";
+  }
+  if (result.permanent) {
+    return "the audit could not run";
+  }
+  return null;
+}
+
 async function attemptAudit(audit: RetryingAudit): Promise<Attempt> {
   const result = await audit.run();
   try {
@@ -43,7 +54,7 @@ async function attemptAudit(audit: RetryingAudit): Promise<Attempt> {
   } catch (error) {
     return {
       reason: error instanceof Error ? error.message : String(error),
-      retryable: !listsAdvisories(result.stdout),
+      finalMessage: whyNotRetry(result),
     };
   }
 }
@@ -60,10 +71,8 @@ export async function auditWithRetries(
   if ("advisories" in attempt) {
     return attempt.advisories;
   }
-  if (!attempt.retryable) {
-    throw new Error(
-      `the audit could not run to completion, but it listed advisories so it was not retried: ${attempt.reason}`,
-    );
+  if (attempt.finalMessage) {
+    throw new Error(`${attempt.finalMessage}: ${attempt.reason}`);
   }
   const delay = RETRY_DELAYS_MILLISECONDS[attemptNumber - 1];
   if (delay === undefined) {
