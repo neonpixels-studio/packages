@@ -23,6 +23,9 @@ const README = readText("README.md");
 
 const FULL_SHA = "a".repeat(40);
 const SHA_PIN = /@[0-9a-f]{40} #/;
+// The main commit the one-call workflow runs its two halves from. It must have
+// the build hook time limits and the decide workflow's force-deploy input.
+const NESTED_PIN = "d89a9a4cbe85621a18f798989775c166649ea806";
 
 describe.each([
   ["decide", DECIDE],
@@ -944,23 +947,36 @@ describe("production-deploy workflow (one-call version)", () => {
     expect(DEPLOY.match(/inputs\.failure-assignee/g)).toHaveLength(1);
   });
 
-  it("only passes inputs the trigger workflow declares", () => {
-    const withBlock =
-      (jobBlock(DEPLOY, "deploy").split("    with:\n")[1] ?? "").split(
-        "    secrets:\n",
-      )[0] ?? "";
-    const passed = [...withBlock.matchAll(/^ {6}([^\s:#]+):/gm)].map(
-      (match) => match[1],
+  it.each([
+    ["decide", DECIDE, "force-deploy"],
+    ["deploy", TRIGGER, "failure-assignee"],
+  ])(
+    "only passes inputs the workflow called by the %s job declares",
+    (job, called, expected) => {
+      const withBlock =
+        (jobBlock(DEPLOY, job).split("    with:\n")[1] ?? "").split(
+          "    secrets:\n",
+        )[0] ?? "";
+      const passed = [...withBlock.matchAll(/^ {6}([^\s:#]+):/gm)].map(
+        (match) => match[1],
+      );
+      expect(passed).toContain(expected);
+      for (const name of passed) {
+        expect(inputNames(called)).toContain(name);
+      }
+    },
+  );
+
+  it("passes force-deploy to the decide call", () => {
+    expect(jobBlock(DEPLOY, "decide")).toContain(
+      "force-deploy: ${{ inputs.force-deploy }}",
     );
-    expect(passed).toContain("failure-assignee");
-    for (const name of passed) {
-      expect(inputNames(TRIGGER)).toContain(name);
-    }
+    expect(DEPLOY.match(/inputs\.force-deploy/g)).toHaveLength(1);
   });
 
-  it("deploys nothing when the commit is already live, unless forced", () => {
+  it("leaves the skip decision, forced or not, to the decide call", () => {
     expect(jobBlock(DEPLOY, "deploy")).toContain(
-      "if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false' || inputs.force-deploy) }}",
+      "if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false') }}",
     );
   });
 
@@ -971,12 +987,11 @@ describe("production-deploy workflow (one-call version)", () => {
     expect(jobBlock(DEPLOY, "decide")).not.toContain("write");
   });
 
-  it("pins both calls to the same commit", () => {
+  it("pins both calls to the commit with the current decide and trigger", () => {
     const pins = [...DEPLOY.matchAll(/\.yml@([0-9a-f]{40}) #/g)].map(
       (match) => match[1],
     );
-    expect(pins).toHaveLength(2);
-    expect(pins[0]).toBe(pins[1]);
+    expect(pins).toEqual([NESTED_PIN, NESTED_PIN]);
   });
 });
 
