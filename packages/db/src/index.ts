@@ -1,4 +1,12 @@
 export { createCachedDatabase, createDatabase, runBatch } from "./client.ts";
+export type { DatabaseOptions } from "./client.ts";
+export {
+  CONNECTION_RETRY_BASE_DELAY_LIMIT_MS,
+  CONNECTION_RETRY_BASE_DELAY_MS,
+  CONNECTION_RETRY_MAX_RETRIES,
+  CONNECTION_RETRY_MAX_RETRIES_LIMIT,
+} from "./retry.ts";
+export type { ConnectionRetryOptions } from "./retry.ts";
 export { DatabaseError } from "./errors.ts";
 export type { DatabaseErrorCode } from "./errors.ts";
 export { resolveDatabaseUrl, resolveMigrationDatabaseUrl } from "./env.ts";
