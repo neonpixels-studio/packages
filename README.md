@@ -39,10 +39,11 @@ This also installs the Husky git hooks.
 
 ## Reusable workflows
 
-Five workflows are callable from other repositories with `workflow_call`. All declare `contents: read` at the workflow level and add other permissions only on the job that needs them. `gitleaks.yml` and `dependency-audit.yml` need no secrets; `production-deploy.yml` and `lighthouse.yml` are described [below](#production-deploy-and-lighthouse), and `e2e-neon.yml` [after that](#end-to-end-tests-on-a-neon-branch).
+Six workflows are callable from other repositories with `workflow_call`. All declare `contents: read` at the workflow level and add other permissions only on the job that needs them. `gitleaks.yml`, `dependency-audit.yml`, and `template-drift.yml` need no secrets; `production-deploy.yml` and `lighthouse.yml` are described [below](#production-deploy-and-lighthouse), and `e2e-neon.yml` [after that](#end-to-end-tests-on-a-neon-branch).
 
 - `gitleaks.yml`: scans the pull request commit range (or the full history on any other event) with the caller's `.gitleaks.toml` (required in the repository root), using a pinned, checksum-verified gitleaks. No inputs.
 - `dependency-audit.yml`: runs `np-audit-gate` from the published [`@neon-pixels/scripts`](packages/scripts/README.md) against the caller's lockfile. It does not install the caller's dependencies. The lockfile must match `package-manager`. By default it audits production dependencies only; set `include-dev` to audit every dependency (`np-audit-gate --include-dev`). The step summary heading and the printed result name the audited scope. `include-dev` needs a `scripts-version` that has the flag (0.4.0 or later).
+- `template-drift.yml`: installs the caller's dependencies from its lockfile (without install scripts) and fails with the diff when a file synced by [`np-sync-templates`](packages/scripts/README.md#checking-for-drift-in-ci) no longer matches the templates of the installed `@neon-pixels/scripts` version.
 
 | Input (`dependency-audit.yml`) | Required | Meaning                                                         |
 | ------------------------------ | -------- | --------------------------------------------------------------- |
@@ -50,6 +51,12 @@ Five workflows are callable from other repositories with `workflow_call`. All de
 | `node-version-file`            | no       | File naming the Node version, default `.nvmrc`                  |
 | `scripts-version`              | yes      | Exact `@neon-pixels/scripts` version the gate runs from         |
 | `include-dev`                  | no       | Boolean, default `false`. `true` audits all dependencies        |
+
+| Input (`template-drift.yml`) | Required | Meaning                                                         |
+| ---------------------------- | -------- | --------------------------------------------------------------- |
+| `package-manager`            | yes      | `npm` or `pnpm` (pnpm needs `packageManager` in `package.json`) |
+| `stack`                      | yes      | `nuxt`, `vitepress`, or `node`, as passed to `--stack`          |
+| `node-version-file`          | no       | File naming the Node version, default `.nvmrc`                  |
 
 ### Production deploy and Lighthouse
 

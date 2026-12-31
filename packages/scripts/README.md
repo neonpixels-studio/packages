@@ -234,6 +234,31 @@ It touches only these files, and refuses any path that is a symlink or resolves 
 
 `engines.node` is a range that accepts the version pinned in `.nvmrc`. The Node 22 floor is 22.18.0 because Node runs TypeScript files directly (`node file.ts`) without a flag from that release, and synced projects run `.ts` scripts that way. Odd-numbered releases (Node 23 and 25) are left out on purpose, since they are short-lived and never reach long-term support; the open-ended `>=26.0.0` keeps later majors working without a template change. Tooling that checks `engines` can reject an unsupported Node version (npm and pnpm only warn unless `engine-strict=true` is set in `.npmrc`, which this sync does not manage). The hooks assume npm; the pre-push hooks require the `lint`, `typecheck`, and `test:ci` scripts and run `lint:ci` when the repository has that script and `origin/$BASE_BRANCH` exists (`BASE_BRANCH` defaults to `main`), otherwise `lint`. `lint` must exist because it is the fallback; `lint:ci` is optional. `post-merge` and `post-checkout` run `npm install` when `package.json` or `package-lock.json` changed, so `node_modules` stays current after a pull or a branch switch (`post-merge` alone misses branch switches). `post-checkout` skips the install while a rebase or bisect is in progress, and prints a notice to run `npm install` yourself if dependencies changed. It checks Git's `rebase-merge`, `rebase-apply`, and `BISECT_LOG` state paths, worktrees included, because an install there can rewrite the lockfile and stop the next step. The default merge-backend rebase and a bisect are detected. The checkout `git bisect reset` makes back to the original branch still installs, but `git bisect reset <commit>` skips it. `git rebase --apply` makes its first checkout before Git creates its state directory, so that one checkout still installs. If `npm install` fails in either hook, the hook prints a warning to run `npm install` by hand and exits 0, so a failed install no longer fails the checkout.
 
+### Checking for drift in CI
+
+The `template-drift.yml` reusable workflow runs the check on every pull request. Add a job like this, with your own stack and package manager:
+
+```yaml
+jobs:
+  template-drift:
+    uses: neonpixels-studio/packages/.github/workflows/template-drift.yml@<full-40-character-commit-sha> # main
+    permissions:
+      contents: read
+    with:
+      package-manager: npm # or pnpm
+      stack: nuxt # or vitepress, node
+```
+
+It installs your dependencies from the lockfile with install scripts turned off, then runs `np-sync-templates --check` from the `@neon-pixels/scripts` version the lockfile records, so keep that package in the root `package.json` `devDependencies`. It needs no secrets, and has no registry token for private packages. `node-version-file` (default `.nvmrc`) names the Node version file, which must exist. A Dependabot bump of `@neon-pixels/scripts` that changes a template fails this check until you run `np-sync-templates --stack <stack>` on that branch and commit the result.
+
+#### Files you changed on purpose
+
+The check has no ignore list. What you can do depends on the file:
+
+- **It has a matching section** (see [Repo-specific sections](#repo-specific-sections)): move your lines between that section's `# np-sync:begin` and `# np-sync:end` markers. The sync keeps them and the check passes.
+- **`package.json`:** only `engines.node` is compared, so every other field is yours. A different `engines.node` counts as drift.
+- **Anything else** (a line outside a section, or a file with no sections, such as `.nvmrc`, `.husky/post-merge`, or `.husky/post-checkout`): the change cannot be kept while the check runs. Revert it, ask for it in the template by opening an issue in `neonpixels-studio/packages`, or leave the workflow out of that repository until the template allows it.
+
 ### Repo-specific sections
 
 Lines between `# np-sync:begin <name>` and `# np-sync:end <name>` are kept when the file is synced, and everything else is overwritten. A file that has no markers yet is overwritten whole, so run `--check` and move any lines you want to keep into a section before the first sync. A section the repository does not have yet starts empty from the template. The synced files offer:

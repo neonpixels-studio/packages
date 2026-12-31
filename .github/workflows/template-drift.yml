@@ -1,0 +1,84 @@
+# Reusable template drift check. Call it from a job with `uses:` (see README.md).
+#
+# Runs `np-sync-templates --check` from the @neon-pixels/scripts version in the
+# caller's lockfile and fails with the diff when a synced file has drifted. It
+# installs the caller's dependencies from that lockfile without running their
+# install scripts. Needs no secrets.
+name: Template drift
+
+on:
+  workflow_call:
+    inputs:
+      package-manager:
+        description: "Package manager the project uses: npm or pnpm."
+        type: string
+        required: true
+      stack:
+        description: "Template stack the project syncs: nuxt, vitepress, or node."
+        type: string
+        required: true
+      node-version-file:
+        description: "File that names the Node version (for example .nvmrc), relative to the repository root."
+        type: string
+        default: .nvmrc
+
+permissions:
+  contents: read
+
+jobs:
+  template-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PACKAGE_MANAGER: ${{ inputs.package-manager }}
+      STACK: ${{ inputs.stack }}
+    steps:
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          case "${PACKAGE_MANAGER}" in
+            npm | pnpm) ;;
+            *)
+              echo "::error::package-manager must be npm or pnpm"
+              exit 1
+              ;;
+          esac
+          case "${STACK}" in
+            nuxt | vitepress | node) ;;
+            *)
+              echo "::error::stack must be nuxt, vitepress, or node"
+              exit 1
+              ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # pnpm/action-setup installs the exact pnpm pinned in `packageManager`.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: inputs.package-manager == 'pnpm'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ inputs.node-version-file }}
+      # A frozen install is what guarantees the templates come from the version
+      # the lockfile records.
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          if [ "${PACKAGE_MANAGER}" = "pnpm" ]; then
+            pnpm install --frozen-lockfile --ignore-scripts
+          else
+            npm ci --ignore-scripts --no-audit --no-fund
+          fi
+      # Called by path, so a missing install fails here instead of fetching
+      # some other version from the registry.
+      - name: Check synced templates for drift
+        run: |
+          set -euo pipefail
+          sync_bin="node_modules/.bin/np-sync-templates"
+          if [ ! -x "${sync_bin}" ]; then
+            echo "::error::np-sync-templates is not installed. Add @neon-pixels/scripts to the devDependencies of the root package.json."
+            exit 1
+          fi
+          "${sync_bin}" --stack "${STACK}" --check
