@@ -14,7 +14,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readText } from "./helpers.ts";
+import {
+  readText,
+  runScript as runWithFakes,
+  withTemporaryDirectory,
+} from "./helpers.ts";
 
 const WORKFLOW = readText(".github/workflows/e2e-neon.yml");
 const RUN_BLOCK_INDENT = 10;
@@ -644,4 +648,78 @@ describe("e2e-neon validate step", () => {
   ])("rejects %j before any network call", (parentBranch) => {
     expect(validate(parentBranch)).toBe(1);
   });
+});
+
+describe("e2e-neon migrate script check", () => {
+  const script = stepScript("Check the migrate script exists");
+
+  function check(migrateScript: string, manifest: object) {
+    return withTemporaryDirectory("np-migrate-check-", (directory) => {
+      writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
+      return runWithFakes(
+        script,
+        { MIGRATE_SCRIPT: migrateScript },
+        {},
+        directory,
+      );
+    });
+  }
+
+  const manifest = { scripts: { "db:migrate": "node migrate.js" } };
+
+  it("accepts a script that exists", () => {
+    expect(check("db:migrate", manifest).status).toBe(0);
+  });
+
+  it.each([
+    ["is not listed", "db:missing", manifest],
+    ["is only a prefix of a listed one", "db", manifest],
+    ["is asked of a package with no scripts", "db:migrate", {}],
+  ])("fails with a clear message when the name %s", (_case, name, contents) => {
+    const result = check(name, contents);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      `::error::migrate-script "${name}" is not a script in package.json`,
+    );
+  });
+
+  it("runs only with the input, before the installs and the Neon branch", () => {
+    const position = WORKFLOW.indexOf("name: Check the migrate script exists");
+    expect(WORKFLOW).toContain("if: inputs.migrate-script != ''");
+    expect(position).toBeLessThan(WORKFLOW.indexOf("run: npm ci"));
+    expect(position).toBeLessThan(WORKFLOW.indexOf("name: Create Neon branch"));
+  });
+});
+
+describe("e2e-neon migrate step", () => {
+  const script = stepScript("Apply database migrations to the Neon branch");
+
+  function migrate(migrateScript: string, fakeBody = "") {
+    return runWithFakes(
+      script,
+      { MIGRATE_SCRIPT: migrateScript },
+      { npx: fakeBody, npm: fakeBody },
+    );
+  }
+
+  it("runs only the installed drizzle-kit without the input", () => {
+    const result = migrate("");
+    expect(result.status).toBe(0);
+    expect(result.calls.npx).toEqual(["--no -- drizzle-kit migrate"]);
+    expect(result.calls.npm).toEqual([]);
+  });
+
+  it("runs the named script in place of drizzle-kit", () => {
+    const result = migrate("db:migrate");
+    expect(result.status).toBe(0);
+    expect(result.calls.npm).toEqual(["run -- db:migrate"]);
+    expect(result.calls.npx).toEqual([]);
+  });
+
+  it.each(["", "db:migrate"])(
+    "fails when the migration fails (input %j)",
+    (migrateScript) => {
+      expect(migrate(migrateScript, "exit 3").status).toBe(3);
+    },
+  );
 });

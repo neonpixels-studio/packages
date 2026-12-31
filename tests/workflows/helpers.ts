@@ -107,11 +107,13 @@ export function runScript(
   script: string,
   environment: Record<string, string>,
   fakes: Record<string, string> = {},
+  workingDirectory?: string,
 ): ScriptRun {
   const directory = mkdtempSync(join(tmpdir(), "np-fake-bin-"));
   try {
     writeFakeCommands(directory, fakes);
     const result = spawnSync("bash", ["-c", script], {
+      cwd: workingDirectory,
       env: {
         PATH: `${directory}:${process.env.PATH}`,
         GITHUB_SERVER_URL: "https://github.example",

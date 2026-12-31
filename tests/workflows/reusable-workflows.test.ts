@@ -243,11 +243,12 @@ describe("reusable e2e-neon workflow", () => {
     expect(text).not.toMatch(/^\s+[a-z-]+: write$/m);
   });
 
-  it("takes exactly node-version-file, parent-branch, and branch-expiry-hours", () => {
+  it("takes exactly the four documented inputs", () => {
     expect(inputNames(text)).toEqual([
       "node-version-file",
       "parent-branch",
       "branch-expiry-hours",
+      "migrate-script",
     ]);
     expect(text).toMatch(
       /^ {6}node-version-file:\n(?: {8}.*\n)*? {8}default: \.nvmrc$/m,
@@ -257,6 +258,9 @@ describe("reusable e2e-neon workflow", () => {
     );
     expect(text).toMatch(
       /^ {6}branch-expiry-hours:\n(?: {8}.*\n)*? {8}type: number\n {8}default: 3$/m,
+    );
+    expect(text).toMatch(
+      /^ {6}migrate-script:\n(?: {8}.*\n)*? {8}default: ""$/m,
     );
   });
 
