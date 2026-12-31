@@ -2,10 +2,12 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CONNECTION_RETRY_BASE_DELAY_LIMIT_MS,
+  CONNECTION_RETRY_MAX_DELAY_MS,
   CONNECTION_RETRY_MAX_RETRIES,
+  CONNECTION_RETRY_MAX_RETRIES_LIMIT,
   createCachedDatabase,
   createDatabase,
-  DatabaseError,
   runBatch,
 } from "../src/index.ts";
 import type { DatabaseOptions } from "../src/index.ts";
@@ -198,6 +200,39 @@ describe("connectionRetry options", () => {
   ])("rejects %o", (connectionRetry) => {
     expect(() =>
       createDatabase(DATABASE_URL, {}, { connectionRetry }),
-    ).toThrowError(DatabaseError);
+    ).toThrowError(
+      expect.objectContaining({ code: "invalid-connection-retry" }),
+    );
+  });
+
+  it.each([
+    { maxRetries: CONNECTION_RETRY_MAX_RETRIES_LIMIT },
+    { baseDelayMs: CONNECTION_RETRY_BASE_DELAY_LIMIT_MS },
+  ])("accepts %o", (connectionRetry) => {
+    expect(() =>
+      createDatabase(DATABASE_URL, {}, { connectionRetry }),
+    ).not.toThrow();
+  });
+
+  it("caps each doubled wait", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const fetchStub = stubFetch(refused);
+    const database = createDatabase(
+      DATABASE_URL,
+      {},
+      {
+        connectionRetry: {
+          maxRetries: 2,
+          baseDelayMs: CONNECTION_RETRY_BASE_DELAY_LIMIT_MS,
+        },
+      },
+    );
+    const result = rejectionOf(database.execute(sql`select 1`));
+    await vi.advanceTimersByTimeAsync(CONNECTION_RETRY_MAX_DELAY_MS);
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(CONNECTION_RETRY_MAX_DELAY_MS);
+    expect(fetchStub).toHaveBeenCalledTimes(3);
+    await result;
   });
 });

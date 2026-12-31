@@ -9,6 +9,8 @@ import { DatabaseError } from "./errors.ts";
 export const CONNECTION_RETRY_MAX_RETRIES = 3;
 /** Longest wait before the first retry. It doubles for each one after. */
 export const CONNECTION_RETRY_BASE_DELAY_MS = 100;
+/** Longest wait before any retry, however many times it has doubled. */
+export const CONNECTION_RETRY_MAX_DELAY_MS = 10_000;
 /** Largest `maxRetries` accepted. */
 export const CONNECTION_RETRY_MAX_RETRIES_LIMIT = 10;
 /** Largest `baseDelayMs` accepted. */
@@ -41,7 +43,11 @@ function isRefusedConnection(error: unknown): boolean {
 
 /** A random wait between half of this retry's ceiling and the whole of it. */
 function retryDelayMs(baseDelayMs: number, retry: number): number {
-  const halfCeiling = (baseDelayMs * 2 ** retry) / 2;
+  const ceiling = Math.min(
+    baseDelayMs * 2 ** retry,
+    CONNECTION_RETRY_MAX_DELAY_MS,
+  );
+  const halfCeiling = ceiling / 2;
   return halfCeiling + Math.random() * halfCeiling;
 }
 

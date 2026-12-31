@@ -46,7 +46,7 @@ Neon sometimes refuses to open a connection with `Too many database connection a
 | Retries after the first | `CONNECTION_RETRY_MAX_RETRIES`   | 3       | 0 to 10     |
 | First wait ceiling (ms) | `CONNECTION_RETRY_BASE_DELAY_MS` | 100     | 0 to 10,000 |
 
-The ceiling doubles for each retry, and each wait is a random time between half of it and all of it. With the defaults, the waits add at most 700 ms (100 + 200 + 400) to a query or batch, on top of the time Neon takes to refuse each of the four attempts. After the last attempt the driver's error is raised unchanged. A single query still arrives wrapped in drizzle's `DrizzleQueryError`, with that error as its `cause`.
+The ceiling doubles for each retry, up to `CONNECTION_RETRY_MAX_DELAY_MS` (10,000 ms), and each wait is a random time between half of it and all of it. With the defaults, the waits add at most 700 ms (100 + 200 + 400) to a query or batch, on top of the time Neon takes to refuse each of the four attempts. After the last attempt the driver's error is raised unchanged. A single query still arrives wrapped in drizzle's `DrizzleQueryError`, with that error as its `cause`.
 
 ```ts
 createDatabase(url, schema, {
