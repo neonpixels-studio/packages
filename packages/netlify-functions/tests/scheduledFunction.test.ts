@@ -407,7 +407,14 @@ describe("scheduledFunction", () => {
         expect(sentry.captureException).toHaveBeenCalledTimes(1);
         expect(sentry.captureException).toHaveBeenCalledWith(
           expect.objectContaining({ message }),
-          { tags: { function: "nightly" } },
+          {
+            tags: { function: "nightly" },
+            fingerprint: [
+              "scheduled-function-failed-response",
+              "nightly",
+              String(status),
+            ],
+          },
         );
         expect(logged.mock.calls).toEqual([[message]]);
         expect(calls).toEqual(["env", "init", "capture", "flush"]);

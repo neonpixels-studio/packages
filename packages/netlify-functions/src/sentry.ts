@@ -101,13 +101,17 @@ export async function flushFunctionSentry(
   }
 }
 
-// Never throws.
+// Never throws. `fingerprint` overrides Sentry's default grouping.
 export function captureFunctionError(
   error: unknown,
   functionName: string,
+  fingerprint?: string[],
 ): void {
   try {
-    Sentry.captureException(error, { tags: { function: functionName } });
+    Sentry.captureException(error, {
+      tags: { function: functionName },
+      ...(fingerprint ? { fingerprint } : {}),
+    });
   } catch (captureError) {
     console.error("Failed to capture error in Sentry", captureError);
   }

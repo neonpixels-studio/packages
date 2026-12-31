@@ -13,6 +13,8 @@ import {
   type FunctionSentryOptions,
 } from "./sentry.ts";
 
+const FAILED_RESPONSE_FINGERPRINT = "scheduled-function-failed-response";
+
 export type ScheduledFunctionOptions = {
   name: string;
   // Omit to run without a cron monitor.
@@ -64,7 +66,13 @@ function reportFailedResponse(response: Response, functionName: string): void {
     `Scheduled function "${functionName}" returned status ${response.status}`,
   );
   console.error(failure.message);
-  captureFunctionError(failure, functionName);
+  // The stack holds only package frames, so Sentry's default grouping could
+  // merge different functions and statuses into one issue.
+  captureFunctionError(failure, functionName, [
+    FAILED_RESPONSE_FINGERPRINT,
+    functionName,
+    String(response.status),
+  ]);
 }
 
 async function loadEnv(
