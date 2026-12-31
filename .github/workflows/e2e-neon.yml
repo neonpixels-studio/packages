@@ -72,6 +72,10 @@ jobs:
         if: inputs.migrate-script != ''
         run: |
           set -euo pipefail
+          if ! jq empty package.json; then
+            echo "::error::package.json is missing or is not valid JSON, so migrate-script cannot be checked"
+            exit 1
+          fi
           if ! jq -e --arg name "${MIGRATE_SCRIPT}" '(.scripts // {}) | has($name)' package.json > /dev/null; then
             echo "::error::migrate-script \"${MIGRATE_SCRIPT}\" is not a script in package.json"
             exit 1

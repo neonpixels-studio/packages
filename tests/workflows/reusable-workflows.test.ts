@@ -306,6 +306,15 @@ describe("reusable e2e-neon workflow", () => {
     );
   });
 
+  it.each([
+    "Check the migrate script exists",
+    "Apply database migrations to the Neon branch",
+  ])("passes the migrate-script input to %s", (name) => {
+    expect(stepNamed(name)).toContain(
+      "MIGRATE_SCRIPT: ${{ inputs.migrate-script }}",
+    );
+  });
+
   it("deletes the branch in an always() step that tolerates a missing id", () => {
     const step = stepNamed("Delete Neon branch");
     expect(step).toMatch(/^ {8}if: always\(\)$/m);

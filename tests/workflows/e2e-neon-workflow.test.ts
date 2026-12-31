@@ -653,9 +653,12 @@ describe("e2e-neon validate step", () => {
 describe("e2e-neon migrate script check", () => {
   const script = stepScript("Check the migrate script exists");
 
-  function check(migrateScript: string, manifest: object) {
+  // A null source leaves the directory without a package.json.
+  function checkSource(migrateScript: string, source: string | null) {
     return withTemporaryDirectory("np-migrate-check-", (directory) => {
-      writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
+      if (source !== null) {
+        writeFileSync(join(directory, "package.json"), source);
+      }
       return runWithFakes(
         script,
         { MIGRATE_SCRIPT: migrateScript },
@@ -663,6 +666,10 @@ describe("e2e-neon migrate script check", () => {
         directory,
       );
     });
+  }
+
+  function check(migrateScript: string, manifest: object) {
+    return checkSource(migrateScript, JSON.stringify(manifest));
   }
 
   const manifest = { scripts: { "db:migrate": "node migrate.js" } };
@@ -681,6 +688,18 @@ describe("e2e-neon migrate script check", () => {
     expect(result.stdout).toContain(
       `::error::migrate-script "${name}" is not a script in package.json`,
     );
+  });
+
+  it.each([
+    ["missing", null],
+    ["not valid JSON", "{ scripts:"],
+  ])("blames package.json when it is %s", (_case, source) => {
+    const result = checkSource("db:migrate", source);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      "::error::package.json is missing or is not valid JSON",
+    );
+    expect(result.stdout).not.toContain("is not a script");
   });
 
   it("runs only with the input, before the installs and the Neon branch", () => {
