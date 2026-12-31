@@ -69,10 +69,14 @@ async function retryRefused<TResult>(
  * A Neon query runs when it is awaited, through its own `execute`. Replacing
  * that keeps the object the driver's `transaction()` accepts.
  */
-function retryingQuery<TQuery extends NeonQueryPromise<boolean, boolean>>(
-  query: TQuery,
+function retryingQuery<
+  ArrayMode extends boolean,
+  FullResults extends boolean,
+  TResult,
+>(
+  query: NeonQueryPromise<ArrayMode, FullResults, TResult>,
   limits: RetryLimits,
-): TQuery {
+): NeonQueryPromise<ArrayMode, FullResults, TResult> {
   const { execute } = query;
   query.execute = (queryData, options) =>
     retryRefused(() => execute(queryData, options), limits);
