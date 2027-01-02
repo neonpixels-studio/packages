@@ -5,12 +5,15 @@ import {
   type NetlifyFunctionContext,
 } from "./deployContext.ts";
 import { loadFunctionEnv, type FunctionEnvOptions } from "./env.ts";
+import { isFailedResponse } from "./response.ts";
 import {
   captureFunctionError,
   flushFunctionSentry,
   initFunctionSentry,
   type FunctionSentryOptions,
 } from "./sentry.ts";
+
+const FAILED_RESPONSE_FINGERPRINT = "scheduled-function-failed-response";
 
 export type ScheduledFunctionOptions = {
   name: string;
@@ -53,6 +56,25 @@ function resolveRelease(
   return options.release;
 }
 
+// Without a monitor nothing else records the failure. It is logged as well
+// because the capture reaches nothing when Sentry is disabled.
+function reportFailedResponse(response: Response, functionName: string): void {
+  if (!isFailedResponse(response)) {
+    return;
+  }
+  const failure = new Error(
+    `Scheduled function "${functionName}" returned status ${response.status}`,
+  );
+  console.error(failure.message);
+  // The stack holds only package frames, so Sentry's default grouping could
+  // merge different functions and statuses into one issue.
+  captureFunctionError(failure, functionName, [
+    FAILED_RESPONSE_FINGERPRINT,
+    functionName,
+    String(response.status),
+  ]);
+}
+
 async function loadEnv(
   options: ScheduledFunctionOptions,
   deployContext: DeployContext,
@@ -63,19 +85,22 @@ async function loadEnv(
   await loadFunctionEnv(deployContext, options.env);
 }
 
-function runJob(
+async function runJob(
   options: ScheduledFunctionOptions,
   job: ScheduledJob,
   jobArguments: ScheduledJobArguments,
 ): Promise<Response> {
-  if (!options.monitor) {
-    return job(jobArguments);
+  if (options.monitor) {
+    return withCronMonitor(options.monitor, () => job(jobArguments));
   }
-  return withCronMonitor(options.monitor, () => job(jobArguments));
+  const response = await job(jobArguments);
+  reportFailedResponse(response, options.name);
+  return response;
 }
 
 // Order: resolve the deploy context, load env, start Sentry, run the job
-// (inside the monitor when given), capture any error, flush, rethrow. The
+// (inside the monitor when given), capture any error, flush, rethrow. Without a
+// monitor, a non-2xx response is also reported and still returned. The
 // error is rethrown because only an uncaught exception marks a scheduled run
 // as failed in Netlify. Env loads before Sentry starts (the DSN normally lives
 // in it), so an env failure is rethrown to the caller and reaches Sentry only if a client is already running.

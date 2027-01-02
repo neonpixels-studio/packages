@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/node";
+import { isFailedResponse } from "./response.ts";
 
 type MonitorConfig = NonNullable<Parameters<typeof Sentry.captureCheckIn>[1]>;
 
@@ -87,7 +88,8 @@ function sendCheckInSafely(send: () => string): string | undefined {
   }
 }
 
-// Sends in_progress, runs the job, then ok (2xx) or error (non-2xx or throw).
+// Sends in_progress, runs the job, then ok (2xx or nothing returned) or error
+// (non-2xx or throw).
 // The job's response or error passes through unchanged. Without a DSN the job
 // runs with no check-ins.
 export async function withCronMonitor(
@@ -105,6 +107,7 @@ export async function withCronMonitor(
     finishCheckIn(options, "error", checkInId);
     throw jobError;
   }
-  finishCheckIn(options, response.ok ? "ok" : "error", checkInId);
+  const status = isFailedResponse(response) ? "error" : "ok";
+  finishCheckIn(options, status, checkInId);
   return response;
 }

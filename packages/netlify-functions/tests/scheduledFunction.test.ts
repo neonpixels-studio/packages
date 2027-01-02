@@ -371,4 +371,99 @@ describe("scheduledFunction", () => {
     });
     expect(seen).toEqual(["deploy-preview"]);
   });
+
+  describe("a response from the job", () => {
+    const monitor = {
+      slug: "nightly",
+      schedule: "0 3 * * *",
+      checkinMargin: 5,
+      maxRuntime: 10,
+    };
+    const returningNothing = async () => undefined as unknown as Response;
+
+    async function runNightly(
+      job: () => Promise<Response>,
+      monitorOptions?: typeof monitor,
+    ) {
+      const logged = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const { scheduledFunction } = await import("../src/index.ts");
+      const handler = scheduledFunction(
+        { name: "nightly", environment: () => "x", monitor: monitorOptions },
+        job,
+      );
+      return { response: await handler(REQUEST, CONTEXT), logged };
+    }
+
+    it.each([301, 404, 500])(
+      "reports status %i once without a monitor and returns it unchanged",
+      async (status) => {
+        const returned = new Response("failed", { status });
+        const { response, logged } = await runNightly(async () => returned);
+        const message = `Scheduled function "nightly" returned status ${status}`;
+        expect(response).toBe(returned);
+        expect(response.bodyUsed).toBe(false);
+        expect(sentry.captureException).toHaveBeenCalledTimes(1);
+        expect(sentry.captureException).toHaveBeenCalledWith(
+          expect.objectContaining({ message }),
+          {
+            tags: { function: "nightly" },
+            fingerprint: [
+              "scheduled-function-failed-response",
+              "nightly",
+              String(status),
+            ],
+          },
+        );
+        expect(logged.mock.calls).toEqual([[message]]);
+        expect(calls).toEqual(["env", "init", "capture", "flush"]);
+      },
+    );
+
+    it("returns the failed response when the capture throws", async () => {
+      sentry.captureException.mockImplementation(() => {
+        throw new Error("capture failed");
+      });
+      const returned = new Response("failed", { status: 500 });
+      const { response } = await runNightly(async () => returned);
+      expect(response).toBe(returned);
+    });
+
+    it("records only the error check-in for a failed monitored job", async () => {
+      const returned = new Response("failed", { status: 500 });
+      const { response, logged } = await runNightly(
+        async () => returned,
+        monitor,
+      );
+      expect(response).toBe(returned);
+      expect(sentry.captureCheckIn).toHaveBeenCalledTimes(2);
+      expect(sentry.captureCheckIn.mock.calls[1]?.[0]).toMatchObject({
+        status: "error",
+      });
+      expect(sentry.captureException).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a 2xx response", async () => new Response(null, { status: 204 })],
+      ["nothing", returningNothing],
+    ])("reports nothing for %s without a monitor", async (_label, job) => {
+      const { logged } = await runNightly(job);
+      expect(sentry.captureException).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a 2xx response", async () => new Response("ok")],
+      ["nothing", returningNothing],
+    ])("records an ok check-in for %s with a monitor", async (_label, job) => {
+      const { logged } = await runNightly(job, monitor);
+      expect(sentry.captureCheckIn.mock.calls[1]?.[0]).toMatchObject({
+        status: "ok",
+      });
+      expect(sentry.captureException).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    });
+  });
 });
