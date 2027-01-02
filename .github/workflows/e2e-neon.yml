@@ -24,6 +24,10 @@ on:
         description: "Hours after creation at which Neon deletes the e2e branch by itself, a backstop for a branch the delete step never learned about. A whole number from 1 to 720 (Neon allows at most 30 days). Keep it above the job's runtime."
         type: number
         default: 3
+      migrate-script:
+        description: "Name of a package.json script that migrates the Neon branch, run with npm in place of `npx --no -- drizzle-kit migrate`. It gets the branch's direct connection string as E2E_DATABASE_URL and no dotenvx key. The script must exist."
+        type: string
+        default: ""
     secrets:
       DOTENV_PRIVATE_KEY_E2E:
         description: "dotenvx private key for .env.e2e, which holds NEON_API_KEY and NEON_PROJECT_ID. Exposed only to the steps that decrypt it."
@@ -62,6 +66,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Checked before the installs and the Neon branch, so a typo costs
+      # seconds and leaves nothing to clean up.
+      - name: Check the migrate script exists
+        if: inputs.migrate-script != ''
+        run: |
+          set -euo pipefail
+          if ! jq empty package.json; then
+            echo "::error::package.json is missing or is not valid JSON, so migrate-script cannot be checked"
+            exit 1
+          fi
+          if ! jq -e --arg name "${MIGRATE_SCRIPT}" '(.scripts // {}) | has($name)' package.json > /dev/null; then
+            echo "::error::migrate-script \"${MIGRATE_SCRIPT}\" is not a script in package.json"
+            exit 1
+          fi
+        env:
+          MIGRATE_SCRIPT: ${{ inputs.migrate-script }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ${{ inputs.node-version-file }}
@@ -325,9 +345,19 @@ jobs:
       # is needed: the branch URL is injected here.
       - name: Apply database migrations to the Neon branch
         timeout-minutes: 5
-        run: npx drizzle-kit migrate
+        # `npx --no` runs only the caller's installed drizzle-kit, so a missing
+        # install fails instead of fetching from the registry in a step that
+        # holds the direct database URL.
+        run: |
+          set -euo pipefail
+          if [ -n "${MIGRATE_SCRIPT}" ]; then
+            npm run -- "${MIGRATE_SCRIPT}"
+            exit 0
+          fi
+          npx --no -- drizzle-kit migrate
         env:
           E2E_DATABASE_URL: ${{ steps.neon.outputs.db_url_direct }}
+          MIGRATE_SCRIPT: ${{ inputs.migrate-script }}
       # `npm run e2e` is `dotenvx run -f .env.e2e -- playwright test`. dotenvx
       # decrypts the rest of the environment from .env.e2e, while
       # E2E_DATABASE_URL below (the fresh Neon branch, pooled) overrides the
