@@ -37,6 +37,31 @@ export const getDatabase = createCachedDatabase(
 
 `runBatch(database, statements)` runs a list of statements as one batch, and returns `[]` without calling the database when the list is empty.
 
+## Refused connections
+
+Neon sometimes refuses to open a connection with `Too many database connection attempts`. It refuses before the statement reaches the database, so `createDatabase` and `createCachedDatabase` repeat that query or batch, writes included. Nothing else is retried: a timeout, a dropped connection, or an error from Postgres may mean the statement ran.
+
+| Limit                   | Constant                         | Default | Accepted    |
+| ----------------------- | -------------------------------- | ------- | ----------- |
+| Retries after the first | `CONNECTION_RETRY_MAX_RETRIES`   | 3       | 0 to 10     |
+| First wait ceiling (ms) | `CONNECTION_RETRY_BASE_DELAY_MS` | 100     | 0 to 10,000 |
+
+The ceiling doubles for each retry, up to `CONNECTION_RETRY_MAX_DELAY_MS` (10,000 ms), and each wait is a random time between half of it and all of it. With the defaults, the waits add at most 700 ms (100 + 200 + 400) to a query or batch, on top of the time Neon takes to refuse each of the four attempts. After the last attempt the driver's error is raised unchanged. A single query still arrives wrapped in drizzle's `DrizzleQueryError`, with that error as its `cause`.
+
+```ts
+createDatabase(url, schema, {
+  connectionRetry: { maxRetries: 5, baseDelayMs: 50 },
+});
+
+createCachedDatabase(resolveUrl, schema, { connectionRetry: false });
+```
+
+A value outside the accepted range throws a `DatabaseError` with `code: "invalid-connection-retry"`.
+
+If your app already wraps calls in its own retry for this refusal, the two multiply: three retries inside three retries is up to 16 attempts. Remove your wrapper, or keep it and pass `connectionRetry: false`.
+
+The refusal is recognized by the wording of Neon's message. If Neon changes it, the error reaches your code without a retry.
+
 ## Audit timestamps
 
 ```ts
