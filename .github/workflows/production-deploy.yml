@@ -17,10 +17,9 @@
 # caller's event name from GITHUB_EVENT_NAME.
 # Needs a scripts-version that includes this change; older versions still skip.
 #
-# `force-deploy` also deploys a commit that is already live. It is applied to
-# the deploy job's condition here, so it works with any scripts-version. The
-# decide job does not receive it (its pin predates the input) and still logs
-# that it would skip.
+# `force-deploy` also deploys a commit that is already live. It is passed to
+# the decide job, which then reports skip == 'false'. It needs scripts-version
+# 1.2.0 or later; older versions ignore it and skip the live commit.
 name: Production deploy
 
 on:
@@ -39,7 +38,7 @@ on:
         type: string
         default: ""
       force-deploy:
-        description: "Deploy even when this commit is already live. Optional."
+        description: "Deploy even when this commit is already live. Optional. Needs scripts-version 1.2.0 or later; older versions ignore it."
         type: boolean
         default: false
     secrets:
@@ -58,13 +57,14 @@ permissions:
 
 jobs:
   decide:
-    uses: neonpixels-studio/packages/.github/workflows/production-deploy-decide.yml@394b4922ed3e322464d95ad627bdb8412ce86f4f # 2026-12-20 main
+    uses: neonpixels-studio/packages/.github/workflows/production-deploy-decide.yml@d89a9a4cbe85621a18f798989775c166649ea806 # 2026-12-28 main
     permissions:
       contents: read
       actions: read
     with:
       scripts-version: ${{ inputs.scripts-version }}
       node-version-file: ${{ inputs.node-version-file }}
+      force-deploy: ${{ inputs.force-deploy }}
     secrets:
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
       NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
@@ -74,10 +74,9 @@ jobs:
     # A decide job that failed still runs the deploy call, which files the
     # failure issue instead of leaving a red run nobody reads. A skipped decide
     # job (a ref other than main) runs it too; the trigger workflow does
-    # nothing there. A commit that is already live (skip == 'true') deploys nothing
-    # unless the caller set force-deploy.
-    if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false' || inputs.force-deploy) }}
-    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@394b4922ed3e322464d95ad627bdb8412ce86f4f # 2026-12-20 main
+    # nothing there. A commit that is already live (skip == 'true') deploys nothing.
+    if: ${{ !cancelled() && (needs.decide.result != 'success' || needs.decide.outputs.skip == 'false') }}
+    uses: neonpixels-studio/packages/.github/workflows/production-deploy-trigger.yml@d89a9a4cbe85621a18f798989775c166649ea806 # 2026-12-28 main
     permissions:
       contents: read
       issues: write
