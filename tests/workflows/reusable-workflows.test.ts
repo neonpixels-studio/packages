@@ -20,6 +20,7 @@ function readWorkflow(name: string): string {
 const WORKFLOWS = {
   gitleaks: readWorkflow("gitleaks"),
   "dependency-audit": readWorkflow("dependency-audit"),
+  "template-drift": readWorkflow("template-drift"),
 };
 
 describe.each(Object.entries(WORKFLOWS))(
